@@ -72,7 +72,16 @@
   "tutor": {
     "title": "AI Tutor",
     "ask_button": "Ask the tutor for help",
-    "level_labels": {"1": "Small hint", "2": "Hint", "3": "Detailed hint", "4": "Full solution"}
+    "level_labels": {"1": "Small hint", "2": "Hint", "3": "Detailed hint", "4": "Full solution"},
+    "chat": {
+      "_note": "Version 1 (answer_first): the chat with the GPT-4o mini chatbot.",
+      "placeholder": "Ask the AI tutor anything...",
+      "send_button": "Send",
+      "you": "You",
+      "typing": "Tutor is typing…",
+      "unavailable": "The tutor is temporarily unavailable, please try again",
+      "limit_reached": "You have reached the maximum number of questions for this part."
+    }
   },
 
   "prediction": {

@@ -1,15 +1,18 @@
-"""Experimenter API (SPEC §12). Everything except /login needs the admin cookie.
+"""Experimenter API (SPEC §12). Only from this laptop (localhost) unless ALLOW_REMOTE_ADMIN=true.
+Everything except /login needs the admin cookie.
 
 POST   /api/admin/login                      {pin} -> sets the admin cookie (until the browser is closed)
 POST   /api/admin/logout
 GET    /api/admin/me                         {time_scale} (401 if not logged in)
 GET    /api/admin/next-session               next participant number + assignment (?order_letter=&rotation=)
 POST   /api/admin/sessions                   create the next session {order_letter?, rotation?}
-GET    /api/admin/sessions                   all sessions with status and current step
+GET    /api/admin/sessions                   all sessions with status, current step and LLM use
 GET    /api/admin/sessions/{code}            one session: attempts, answers, block metrics
 POST   /api/admin/sessions/{code}/skip       {step_index} skip the current step (pilot tool)
 DELETE /api/admin/sessions/{code}            delete a session that has not started
 PUT    /api/admin/attempts/{id}/override     {override_score: 0|25|50|75|100|null}
+GET    /api/admin/llm                        LLM status: provider, model, key set?, last test (never the key)
+POST   /api/admin/llm/test                   send a test prompt: reachable? latency?
 GET    /api/admin/export/{file}              participants.csv, blocks.csv, attempts.csv, events.csv, dump.json
 """
 
@@ -17,11 +20,11 @@ import hashlib
 import secrets
 from typing import Literal
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 from sqlmodel import Session, col, select
 
-from backend import config, sessions
+from backend import chat, config, llm, network, sessions
 from backend.counterbalance import assign, blocks_for
 from backend.db import get_session
 from backend.export import EXPORTS
@@ -39,13 +42,25 @@ def admin_cookie_value() -> str:
     return hashlib.sha256(f"hci-tutor-admin:{config.ADMIN_PIN}".encode()).hexdigest()
 
 
+REMOTE_ADMIN_REFUSED = (
+    "The experimenter page only works on the server laptop (http://localhost). "
+    "Set ALLOW_REMOTE_ADMIN=true in .env to allow other computers."
+)
+
+
+def require_local(request: Request) -> None:
+    """Participants share the network: the admin API answers only on this laptop (SPEC §3.1)."""
+    if not config.ALLOW_REMOTE_ADMIN and not network.is_local(request):
+        raise HTTPException(status_code=403, detail=REMOTE_ADMIN_REFUSED)
+
+
 def require_admin(hci_admin: str | None = Cookie(default=None)) -> None:
     if hci_admin is None or not secrets.compare_digest(hci_admin, admin_cookie_value()):
         raise HTTPException(status_code=401, detail="Experimenter login required.")
 
 
-public = APIRouter(prefix="/api/admin")
-router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
+public = APIRouter(prefix="/api/admin", dependencies=[Depends(require_local)])
+router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_local), Depends(require_admin)])
 
 
 class LoginRequest(BaseModel):
@@ -75,7 +90,10 @@ def find_by_code(db: Session, code: str) -> Participant:
     return participant
 
 
-def session_summary(participant: Participant, needs_review_count: int = 0) -> dict:
+NO_LLM_USE = {"llm_messages": 0, "llm_errors": 0, "llm_cost_usd": 0.0}
+
+
+def session_summary(participant: Participant, needs_review_count: int = 0, llm_use: dict | None = None) -> dict:
     step = participant.plan[participant.current_step]
     return {
         "code": participant.code,
@@ -94,6 +112,7 @@ def session_summary(participant: Participant, needs_review_count: int = 0) -> di
         "started_at_ms": participant.started_at_ms,
         "completed_at_ms": participant.completed_at_ms,
         "needs_review_count": needs_review_count,
+        **(llm_use or NO_LLM_USE),  # chat messages, failed LLM calls (the session is flagged), estimated cost
     }
 
 
@@ -154,8 +173,8 @@ def next_session(
 
 
 @router.post("/sessions")
-def create_session(body: NewSessionRequest, db: Session = Depends(get_session)):
-    with sessions.session_lock:
+def create_session(body: NewSessionRequest, request: Request, db: Session = Depends(get_session)):
+    with sessions.creation_lock:
         number = sessions.next_number(db)
         default_order, default_rotation, _ = assign(number)
         participant = sessions.create_participant(db, number, body.order_letter, body.rotation)
@@ -170,7 +189,8 @@ def create_session(body: NewSessionRequest, db: Session = Depends(get_session)):
             sessions.log_event(db, participant, "admin_override", payload)
         db.commit()
         db.refresh(participant)
-        return session_summary(participant)
+        # The URL participants type on their own laptop: this laptop's address on the local network.
+        return {**session_summary(participant), "participant_url": network.participant_url(request, participant.token)}
 
 
 @router.get("/sessions")
@@ -178,14 +198,15 @@ def list_sessions(db: Session = Depends(get_session)):
     to_review = db.exec(
         select(Attempt).where(col(Attempt.needs_review).is_(True), col(Attempt.override_score).is_(None))
     ).all()
+    llm_use = chat.llm_usage(db)
     participants = db.exec(select(Participant).order_by(Participant.number)).all()
     return [
-        session_summary(p, sum(1 for a in to_review if a.participant_id == p.id)) for p in participants
+        session_summary(p, sum(1 for a in to_review if a.participant_id == p.id), llm_use.get(p.id)) for p in participants
     ]
 
 
 @router.get("/sessions/{code}")
-def session_detail(code: str, db: Session = Depends(get_session)):
+def session_detail(code: str, request: Request, db: Session = Depends(get_session)):
     participant = find_by_code(db, code)
     attempts = db.exec(select(Attempt).where(Attempt.participant_id == participant.id).order_by(Attempt.step_index)).all()
     responses = db.exec(
@@ -193,7 +214,8 @@ def session_detail(code: str, db: Session = Depends(get_session)):
     ).all()
     to_review = sum(1 for a in attempts if a.needs_review and a.override_score is None)
     return {
-        **session_summary(participant, to_review),
+        **session_summary(participant, to_review, chat.llm_usage(db).get(participant.id)),
+        "participant_url": network.participant_url(request, participant.token),
         "attempts": [attempt_info(a) for a in attempts],
         "responses": [
             {"step_index": r.step_index, "step_type": r.step_type, "block_index": r.block_index, "data": r.data}
@@ -205,8 +227,9 @@ def session_detail(code: str, db: Session = Depends(get_session)):
 
 @router.post("/sessions/{code}/skip")
 def skip_step(code: str, body: SkipRequest, db: Session = Depends(get_session)):
-    with sessions.session_lock:
-        participant = find_by_code(db, code)
+    participant = find_by_code(db, code)
+    with sessions.session_lock(participant.token):
+        db.refresh(participant)  # the participant may have moved on while we waited for the lock
         try:
             sessions.skip_current_step(db, participant, body.step_index)
         except sessions.StepConflict as exc:
@@ -218,8 +241,9 @@ def skip_step(code: str, body: SkipRequest, db: Session = Depends(get_session)):
 
 @router.delete("/sessions/{code}")
 def delete_session(code: str, db: Session = Depends(get_session)):
-    with sessions.session_lock:
-        participant = find_by_code(db, code)
+    participant = find_by_code(db, code)
+    with sessions.session_lock(participant.token):
+        db.refresh(participant)
         try:
             sessions.delete_unstarted(db, participant)
         except sessions.StepConflict as exc:
@@ -246,6 +270,20 @@ def set_override(attempt_id: int, body: OverrideRequest, db: Session = Depends(g
     db.commit()
     db.refresh(attempt)
     return attempt_info(attempt)
+
+
+# --- LLM (version 1 chatbot) -----------------------------------------------------------------------------
+
+
+@router.get("/llm")
+def llm_status():
+    return llm.status()
+
+
+@router.post("/llm/test")
+async def llm_test():
+    """A tiny test prompt (costs a fraction of a cent with the real API)."""
+    return await llm.test_connection()
 
 
 # --- exports -------------------------------------------------------------------------------------------

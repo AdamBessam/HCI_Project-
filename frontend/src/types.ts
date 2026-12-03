@@ -38,11 +38,29 @@ export interface RevealedHint {
   text: string;
 }
 
-/** Training steps only. Hints that were not asked for are never sent. */
+/** system/learner training steps only. Hints that were not asked for are never sent. */
 export interface TutorState {
   mode: Version;
   revealed: RevealedHint[]; // in level order
 }
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  text: string;
+}
+
+/** answer_first training steps only: the version 1 chatbot (SPEC §6.2). */
+export interface ChatState {
+  messages: ChatMessage[]; // this problem's chat so far (restored after a refresh)
+  limit_reached: boolean; // the participant has used all their questions
+}
+
+/** One server-sent event of POST .../chat (see backend/chat.py). */
+export type ChatEvent =
+  | { type: "delta"; text: string }
+  | { type: "done"; limit_reached: boolean }
+  | { type: "error" }
+  | { type: "limit" };
 
 export interface SessionState {
   status: "created" | "in_progress" | "completed";
@@ -53,6 +71,7 @@ export interface SessionState {
   problem: PublicProblem | null;
   draft_answers: string[] | null; // what was typed before a refresh
   tutor: TutorState | null;
+  chat: ChatState | null;
 }
 
 export interface RunResult {
@@ -145,6 +164,14 @@ export interface TutorTexts {
   title: string;
   ask_button: string;
   level_labels: Record<string, string>; // "1".."4"
+  chat: {
+    placeholder: string;
+    send_button: string;
+    you: string;
+    typing: string;
+    unavailable: string;
+    limit_reached: string;
+  };
 }
 
 export interface Texts {

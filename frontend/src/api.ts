@@ -1,6 +1,6 @@
 // Calls to the backend API (backend/routes/participant.py).
 
-import type { ClientEvent, RevealedHint, RunResult, SessionState, Texts } from "./types";
+import type { ChatEvent, ClientEvent, RevealedHint, RunResult, SessionState, Texts } from "./types";
 
 const RETRY_DELAY_MS = 2000;
 
@@ -74,3 +74,37 @@ export const requestHelp = (token: string, stepIndex: number, level: number) =>
     level,
     ts_client: Date.now(),
   });
+
+/**
+ * Send a chat message to the version 1 chatbot and read the streamed reply (server-sent events).
+ * `onEvent` is called for every event; aborting `signal` cancels the request (e.g. when the timer ends).
+ */
+export async function streamChat(
+  token: string,
+  body: { step_index: number; message: string; answers: string[] },
+  onEvent: (event: ChatEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await fetch(sessionUrl(token, "chat"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...body, ts_client: Date.now() }),
+    signal,
+  });
+  if (!response.ok || !response.body) {
+    throw new HttpError(response.status, await response.text());
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split("\n\n"); // the last piece may be incomplete: keep it for the next read
+    buffer = events.pop() ?? "";
+    for (const event of events) {
+      if (event.startsWith("data: ")) onEvent(JSON.parse(event.slice("data: ".length)) as ChatEvent);
+    }
+  }
+}

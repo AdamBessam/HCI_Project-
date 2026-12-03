@@ -1,17 +1,16 @@
 """FastAPI application.
 
-Run from the repo root:  python -m uvicorn backend.main:app --reload --port 8000
-
-In development the Vite server (:5173) serves the frontend and forwards /api here.
-On the study laptop (`make build && make serve`) this app also serves the built frontend.
+On the study laptop: `python run.py` (asks for the OpenAI API key, then serves everything on port 8000,
+reachable from the local network). It needs the built frontend (`make build`).
+In development: `make dev` (this app with --reload on :8000, the Vite server on :5173 forwarding /api here).
 """
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 
-from backend import config
+from backend import config, network
 from backend.db import create_tables
 from backend.routes import admin, participant
 
@@ -37,10 +36,12 @@ def health():
 
 # Must stay the LAST route: everything that is not /api/... is the frontend.
 @app.get("/{path:path}", include_in_schema=False)
-def frontend(path: str):
+def frontend(path: str, request: Request):
     """Serve the built frontend. Pages like /s/<token> or /admin all get index.html."""
     if path.startswith("api/"):
         raise HTTPException(status_code=404, detail="Not found.")
+    if (path == "admin" or path.startswith("admin/")) and not config.ALLOW_REMOTE_ADMIN and not network.is_local(request):
+        return PlainTextResponse(admin.REMOTE_ADMIN_REFUSED, status_code=403)
     dist = FRONTEND_DIST.resolve()
     file = (dist / path).resolve()
     if path and file.is_file() and file.is_relative_to(dist):

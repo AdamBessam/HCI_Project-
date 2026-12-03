@@ -3,15 +3,23 @@ import tempfile
 
 import pytest
 
-# Use a throw-away database, real timers and a known PIN. This must run before backend.config is imported.
+# Use a throw-away database, real timers, a known PIN and the fake LLM (never the network).
+# This must run before backend.config is imported; it also overrides any value of a local .env file.
 os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="hci_test_"), "test.db")
 os.environ["TIME_SCALE"] = "1.0"
 os.environ["ADMIN_PIN"] = "test-pin"
+os.environ["ASK_MANIP_CHECK"] = "true"
+os.environ["ALLOW_REMOTE_ADMIN"] = "false"
+os.environ["LLM_PROVIDER"] = "fake"
+os.environ["LLM_MAX_MESSAGES_PER_STUDENT"] = "10"
+os.environ.pop("LLM_API_KEY", None)
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlmodel import Session  # noqa: E402
 
-from backend import main, sessions  # noqa: E402
+from backend import chat, main, sessions  # noqa: E402
+
+LOCAL_CLIENT = ("127.0.0.1", 50000)  # requests come from this laptop (the admin API refuses other computers)
 from backend.content import load_problems  # noqa: E402
 from backend.db import create_tables, get_session, make_engine  # noqa: E402
 from backend.tests.api_helpers import FakeClock  # noqa: E402
@@ -36,6 +44,7 @@ def engine(tmp_path):
     engine = make_engine(tmp_path / "api.db")
     create_tables(engine)
     yield engine
+    chat.wait_for_solution_checks()  # background contains_solution checks write to this database
     engine.dispose()
 
 
@@ -48,6 +57,6 @@ def client(engine, clock):
             yield db
 
     main.app.dependency_overrides[get_session] = test_session
-    with TestClient(main.app) as test_client:
+    with TestClient(main.app, client=LOCAL_CLIENT) as test_client:
         yield test_client
     main.app.dependency_overrides.clear()

@@ -20,7 +20,7 @@
 ### v2 steps (stop and report after each one)
 - [x] **A. Flow and measures without the LLM** (Changes 1, 2, 3, 7): plan without pre-test, prediction 0/1/2,
       perceived-control statements with `reversed` flags, `ASK_MANIP_CHECK`, consent, version intro and prediction texts.
-- [ ] **B. LLM and network** (Changes 4, 5): `backend/llm.py` (OpenAI-compatible + fake), `content/llm_prompts.json`,
+- [x] **B. LLM and network** (Changes 4, 5): `backend/llm.py` (OpenAI-compatible + fake), `content/llm_prompts.json`,
       `run.py`, streaming chat panel, question limit, logging, `contains_solution`, cost, admin LLM status, LAN URL,
       localhost-only admin.
 - [ ] **C. Metrics, exports, analysis** (Change 6): final `blocks.csv` columns, `answer_first` help metrics, `llm_*`
@@ -79,6 +79,85 @@
 89. **Start v2 with a fresh database.** A v1 database has 30-step plans with `pre_test` steps, which the v2 frontend no
     longer renders. This laptop has no `data/study.db`, and the tests always use a fresh one.
 
+Step B:
+
+90. **One lock per session instead of one global lock.** Several participants now run at once. With a global lock, one
+    participant's slow scoring (up to ~10 s with infinite loops) could delay another's submit past the 5-second grace.
+    Creating a session has its own lock, so participant numbers stay unique.
+91. **The chat endpoint is a POST that streams server-sent events.** The browser reads them with `fetch` (EventSource
+    cannot POST). The session lock is held only for the checks. The reply streams without it, and the exchange is
+    logged when it ends.
+92. **What counts towards the question limit:**
+    - **Counted:** every message except failed calls (an error doesn't use up a question). Cancelled ones count.
+    - **Reaching it:** when the 10th message is logged, `llm_limit_reached` is logged once, and the reply's `done`
+      event tells the panel to lock.
+    - **After the limit:** a message gets a `limit` event, and nothing is sent to the LLM.
+    - **Simultaneous messages:** the server has no "already waiting" guard; the Send button is disabled while a reply
+      comes. Two simultaneous requests could at most exceed the limit by one.
+93. **Chat history:**
+    - **What is kept:** only completed exchanges (no errors, no cancelled ones). They are sent back to the LLM and
+      restored after a refresh.
+    - **Scope:** one problem (one step), so the history resets for the next problem.
+94. **Prompt filling:**
+    - `{statement}` = title + statement + the example as shown.
+    - `{skeleton}` = the skeleton in a Python code block, with the blanks shown as `____1____` … `____4____`.
+    - `{blanks}` = `Blank 1: …` lines, with `(empty)` for an empty blank.
+
+    The default prompt is the spec's text, with line breaks instead of " / ". `content/llm_prompts.json` (version "v1")
+    is read on every message.
+95. **Logged measures:**
+    - **`latency_ms`:** from the request to the end of the reply (or the failure).
+    - **Tokens:** from OpenAI's usage (`stream_options.include_usage`). The fake provider counts words.
+    - **`model`:** `gpt-4o-mini`, or `fake`. The event also records `provider`.
+96. **Retries and errors:**
+    - **Retried:** only HTTP 429 and 5xx, 3 times (after 1, 2 and 4 s).
+    - **Not retried:** network errors and timeouts fail at once, because retrying a 60 s timeout would eat the
+      3-minute problem timer.
+    - **Error messages:** only the HTTP status and OpenAI's error code (e.g. `HTTP 401 (invalid_api_key)`). OpenAI's
+      own messages can quote part of the key, so they are never kept, and a scrub also removes the key from any text.
+97. **Cancellation:** the reply stops when the problem's deadline + 5 s grace passes (checked by the server), or when
+    the browser closes the connection. The chat panel aborts its request when the problem ends: Submit, timer, or
+    leaving the page. Either way, an `llm_message` is logged with `cancelled: true` and the partial reply.
+98. **`contains_solution`:**
+    - **Which blocks:** fenced blocks marked `python`/`py`, or unmarked.
+    - **The check:** each block runs in the existing sandbox against the hidden tests, in a background thread.
+    - **Its value:** `null` until the check is done; `false` at once when the reply has no code block.
+    - **Which replies:** any reply with code is checked, including cancelled (partial) ones.
+99. **Fake provider:**
+    - **The rule:** a question with "solution", "code" or "answer" gets the full reference solution in a code block;
+      one with `FAKE_ERROR` fails; any other question gets a fixed hint.
+    - **Where the solution comes from:** the reference code is passed as `solution_code`, which the real provider
+      ignores (it is never sent).
+100. **API key:**
+     - **Environment:** `llm.py` removes `LLM_API_KEY` from `os.environ` at import, and `config.py` ignores it in
+       `.env` (with a warning).
+     - **Sandbox:** it gets an environment without the key. Defence in depth: participant code could otherwise print
+       it with Run.
+     - **No key typed:** the app still starts, and the LLM status box says the key is missing.
+101. **Admin LLM status:**
+     - **When it's tested:** automatically when the admin page opens, and with "Test LLM" (a tiny prompt, a fraction of
+       a cent).
+     - **The warning:** the New session card warns when the last test failed, without blocking creation.
+     - **Cost:** tokens × the configured prices, per session in the list's chat column, and in total in the status box.
+102. **LAN URL:** the server asks the operating system which network card leads out (a UDP socket, nothing is sent)
+     and uses the port the admin page was opened on. The URL is shown in New session and in the session detail, and
+     `create_session.py` prints it too.
+103. **`/admin` is localhost-only.** The admin API (login included) and the `/admin` page answer 403 to other computers
+     unless `ALLOW_REMOTE_ADMIN=true`. With `make dev`, requests come through Vite's proxy from 127.0.0.1, so they
+     count as local. In tests, the TestClient now uses the address 127.0.0.1.
+104. **What the state sends for `answer_first`:** `state.chat` (messages + `limit_reached`) replaces `state.tutor`.
+     The help endpoint refuses every level for `answer_first`: there is never a fallback to the stored hints.
+105. **Chat rendering:**
+     - **Format:** replies use the hint mini-format (code blocks, inline code) plus `**bold**`. Bold is enabled only for
+       chat replies, so the system/learner hints render exactly as before.
+     - **Input:** Enter sends, Shift+Enter makes a new line, and the text box is limited to 1000 characters.
+106. **Tests in step B:** only the tests B breaks were updated: the `answer_first` tutor rules, the fixtures (fake
+     provider, local client address) and the end-to-end chat. Everything else was checked with a throwaway script
+     (47 checks); step D turns those checks into real tests.
+107. **`run.py` serves the app object directly** (no `--reload`), so the key typed in memory reaches the app.
+     `make serve` runs it. `make dev` uses `uvicorn --reload`, so in development use `LLM_PROVIDER=fake`, or set
+     `LLM_API_KEY` in that terminal.
+
 ### v2 questions
 None blocking. For the team, before the study:
 - The consent wording about OpenAI (what is sent, how long OpenAI keeps it) needs the team's and the supervisor's approval.
@@ -115,6 +194,55 @@ None blocking. For the team, before the study:
 - **Not yet consistent (step B):** `answer_first` training still uses the old button tutor, although its intro now
   talks about a chat. **Step C:** `pre_score`, `gain` and `time_pre_s` are still exported (always empty), and
   `analyze.py` still runs RQ1 on `gain`.
+
+### v2 step B report
+- **Backend:**
+  - **New modules:**
+    - `llm.py`: the OpenAI-compatible and fake providers, retries, the in-memory key, cost, and the admin test.
+    - `chat.py`: checks, prompt, SSE stream, logging, `contains_solution`, and LLM use per participant.
+    - `network.py`: the LAN address and the localhost check.
+    - `content/llm_prompts.json`: the system prompt.
+  - **Changed:**
+    - `sessions.py`: per-session locks, no stored hints for `answer_first`, chat history and limit helpers,
+      `state.chat`.
+    - Participant route `POST /api/session/{token}/chat`.
+    - Admin: localhost-only, `GET /api/admin/llm`, `POST /api/admin/llm/test`, LLM use and cost per session, and
+      `participant_url` with the LAN address.
+    - `runner.py`: the sandbox gets an environment without the key.
+    - `config.py`: the LLM settings and `ALLOW_REMOTE_ADMIN`; the key is ignored in `.env`.
+- **`run.py`:** asks for the key with `getpass` (or reads `LLM_API_KEY`), then starts uvicorn on `0.0.0.0:8000`
+  (`--host`/`--port`). Started for real with the fake provider: it served `/api/health` and `/admin` and printed both
+  addresses.
+- **Frontend:**
+  - `ChatPanel.tsx`: message list, streamed reply, "Tutor is typing…", the unavailable message, the limit message and
+    a disabled input, Enter to send, and a cancelled request when the problem ends.
+  - The admin page: the "LLM status" box with Test LLM and the total cost, a warning in New session, the participant
+    URL with the LAN address, a chat (cost) column with an LLM-error flag, and LLM use in the session detail.
+  - The chat texts are in `texts.json` (`tutor.chat`), and the validator checks them and `llm_prompts.json`.
+- **Tests:** **197 passed** (`pytest`, including the browser test). The updated tests are the `answer_first` rules,
+  the fixtures and the end-to-end test, which now sends 2 chat messages (fake provider) and checks the chat log in
+  `events.csv`, including `contains_solution` = [false, true].
+- **Throwaway check script, 47/47** (not committed; step D turns it into tests):
+  - **Chat:** the SSE stream, history, prompt content (statement, skeleton, blanks; no participant code or token),
+    the payload fields and `ts_client`.
+  - **Measures:** `contains_solution`, the limit (`llm_limit_reached` logged once, then a `limit` event), and errors
+    (`llm_error`, the admin flag, not counted).
+  - **Cancellations:** after the deadline, and when the page is left mid-reply.
+  - **Refusals:** 409 in a system block, 422 for an empty or too long message.
+  - **Admin:** 403 for `/admin` and its API from another computer, and the LAN URL.
+  - **The key:** never in exports, not readable in the sandbox, removed from the environment, and ignored in `.env`.
+  - **The OpenAI provider against a mock server:** streamed pieces and usage, the request body and Bearer header,
+    429 retries, 503 failing after 3 retries, a 401 reduced to its code, and no connection.
+- **Validator:** 0 errors, 18 warnings (unchanged). **Frontend:** `tsc` 0 errors, `vite build` OK.
+- **Checked in the screenshots:** the chat with a hint reply and with a full-solution code block; the admin page with
+  the LLM status, the LAN URL and "2 ($0.0001)" in the sessions list.
+- **Not checked:**
+  - **The real OpenAI API:** there is no key on this laptop. The first real check is the admin "Test LLM" button with
+    the team's key.
+  - **Two participant laptops on a real network:** firewall, Wi-Fi isolation.
+  - **The `getpass` prompt:** it needs a console.
+- **Still for step C:** `blocks.csv` has no `llm_*` columns yet, and the `answer_first` help metrics still read the
+  hint clicks, so they are 0.
 
 ## What the app does (in my own words, v1)
 

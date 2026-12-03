@@ -21,6 +21,26 @@ export interface SessionSummary {
   started_at_ms: number | null;
   completed_at_ms: number | null;
   needs_review_count: number;
+  llm_messages: number; // version 1 chat messages
+  llm_errors: number; // failed LLM calls: the session is flagged
+  llm_cost_usd: number; // estimated
+  participant_url?: string; // with this laptop's LAN address (create and detail only)
+}
+
+export interface LlmTest {
+  reachable: boolean;
+  latency_ms: number;
+  error: string | null;
+  tested_at_ms: number;
+}
+
+export interface LlmStatus {
+  provider: string;
+  model: string;
+  base_url: string | null;
+  key_set: boolean | null; // null for the fake provider
+  max_messages: number;
+  last_test: LlmTest | null;
 }
 
 export interface AttemptInfo {
@@ -87,6 +107,9 @@ export const skipStep = (code: string, stepIndex: number) =>
 export const deleteSession = (code: string) => adminRequest<{ deleted: string }>(`/sessions/${code}`, undefined, "DELETE");
 export const setOverride = (attemptId: number, overrideScore: number | null) =>
   adminRequest<AttemptInfo>(`/attempts/${attemptId}/override`, { override_score: overrideScore }, "PUT");
+
+export const getLlmStatus = () => adminRequest<LlmStatus>("/llm");
+export const testLlm = () => adminRequest<LlmTest>("/llm/test", {});
 
 export const EXPORT_FILES = ["participants.csv", "blocks.csv", "attempts.csv", "events.csv", "dump.json"];
 export const exportUrl = (fileName: string) => `/api/admin/export/${fileName}`;

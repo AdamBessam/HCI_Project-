@@ -10,6 +10,7 @@ import {
   type AttemptInfo,
   type SessionDetail,
 } from "./adminApi";
+import { formatCost } from "./LlmStatusBox";
 import { BlocksTable, StatusPill, currentStepText, formatTime } from "./SessionList";
 
 const REFRESH_MS = 5000;
@@ -80,10 +81,19 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
         {formatTime(session.created_at_ms)}
         {session.started_at_ms && <>, started {formatTime(session.started_at_ms)}</>}
         {session.completed_at_ms && <>, completed {formatTime(session.completed_at_ms)}</>}. Participant URL:{" "}
-        <a href={session.url} target="_blank" rel="noreferrer">
-          {window.location.origin + session.url}
+        <a href={session.participant_url} target="_blank" rel="noreferrer">
+          {session.participant_url}
         </a>
       </p>
+      {(session.llm_messages > 0 || session.llm_errors > 0) && (
+        <p>
+          Chat with the version 1 chatbot: {session.llm_messages} message(s), estimated cost{" "}
+          {formatCost(session.llm_cost_usd)}.
+          {session.llm_errors > 0 && (
+            <span className="llm-down"> {session.llm_errors} failed LLM call(s): see llm_error in events.csv.</span>
+          )}
+        </p>
+      )}
       <BlocksTable blocks={session.blocks} />
       <div className="admin-row">
         <span>

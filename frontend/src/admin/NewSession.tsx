@@ -1,5 +1,6 @@
 // "New session": shows the next participant code and its default assignment, lets the experimenter
-// override the order/rotation BEFORE creating the session, then shows the participant URL.
+// override the order/rotation BEFORE creating the session, then shows the participant URL (with this
+// laptop's address on the local network, to type on the participant's laptop).
 
 import { useEffect, useState } from "react";
 import { createSession, previewNextSession, type NextSession, type SessionSummary } from "./adminApi";
@@ -7,7 +8,12 @@ import { BlocksTable } from "./SessionList";
 
 const ORDER_LETTERS = ["A", "B", "C", "D", "E", "F"];
 
-export default function NewSession({ onCreated }: { onCreated: (code: string) => void }) {
+interface Props {
+  llmDown: boolean; // the last LLM test failed: warn (a pilot session can still be created)
+  onCreated: (code: string) => void;
+}
+
+export default function NewSession({ llmDown, onCreated }: Props) {
   const [orderLetter, setOrderLetter] = useState<string | null>(null); // null = default for the number
   const [rotation, setRotation] = useState<number | null>(null);
   const [preview, setPreview] = useState<NextSession | null>(null);
@@ -35,7 +41,7 @@ export default function NewSession({ onCreated }: { onCreated: (code: string) =>
     }
   }
 
-  const participantUrl = created ? window.location.origin + created.url : "";
+  const participantUrl = created ? (created.participant_url ?? window.location.origin + created.url) : "";
 
   return (
     <section className="card">
@@ -74,6 +80,12 @@ export default function NewSession({ onCreated }: { onCreated: (code: string) =>
             </label>
           </div>
           <BlocksTable blocks={preview.blocks} />
+          {llmDown && (
+            <p className="llm-down">
+              Warning: the LLM is unreachable (see "LLM status"), so the version 1 chatbot will not answer. You can still
+              create the session for a pilot.
+            </p>
+          )}
           <div className="actions">
             <button type="button" className="primary" disabled={busy} onClick={create}>
               Create session {preview.code}
@@ -84,8 +96,8 @@ export default function NewSession({ onCreated }: { onCreated: (code: string) =>
       {created && (
         <div className="created-session">
           Session <strong>{created.code}</strong> created (order {created.order_letter}, rotation {created.rotation}).
-          Participant URL:{" "}
-          <a href={created.url} target="_blank" rel="noreferrer">
+          Participant URL (type it on the participant's laptop):{" "}
+          <a href={participantUrl} target="_blank" rel="noreferrer">
             {participantUrl}
           </a>{" "}
           <button

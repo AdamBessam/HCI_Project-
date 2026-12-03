@@ -1,4 +1,4 @@
-// A timed problem (tutorial, pre-test, training, post-test): statement, code with 4 blanks,
+// A timed problem (tutorial, training, post-test): statement, code with 4 blanks,
 // Run (visible example only), Submit, and a countdown that auto-submits at 0.
 // No feedback on correctness is ever shown.
 
@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { runCode } from "../api";
 import type { EventLogger } from "../events";
 import type { RunResult, SessionState, TutorTexts, UiTexts } from "../types";
+import ChatPanel from "./ChatPanel";
 import CodeWithBlanks from "./CodeWithBlanks";
 import { Timer, useCountdown } from "./Timer";
 import TutorPanel from "./TutorPanel";
@@ -103,10 +104,12 @@ export default function ProblemStep({ token, state, texts, tutorTexts, logger, o
     }
   }
 
-  const tutor = step.type === "training" ? state.tutor : null; // the tutor panel exists in training only
+  // Training only: the hint panel (system, learner) or the chat (answer_first).
+  const tutor = step.type === "training" ? state.tutor : null;
+  const chat = step.type === "training" ? state.chat : null;
 
   return (
-    <div className={tutor ? "problem-layout with-tutor" : "problem-layout"}>
+    <div className={tutor || chat ? "problem-layout with-tutor" : "problem-layout"}>
       <section className="card">
         <header className="problem-header">
           <div>
@@ -151,6 +154,16 @@ export default function ProblemStep({ token, state, texts, tutorTexts, logger, o
           tutor={tutor}
           texts={tutorTexts}
           errorText={texts.connection_problem}
+          disabled={submitting}
+        />
+      )}
+      {chat && (
+        <ChatPanel
+          token={token}
+          stepIndex={step.index}
+          chat={chat}
+          texts={tutorTexts}
+          getAnswers={() => answersRef.current}
           disabled={submitting}
         />
       )}

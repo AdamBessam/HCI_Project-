@@ -16,6 +16,7 @@ Set E2E_SCREENSHOT_DIR=<folder> to save a screenshot of every step.
 
 import csv
 import io
+import json
 import os
 import socket
 import subprocess
@@ -54,7 +55,16 @@ def server(tmp_path):
     if not INDEX_HTML.exists():
         pytest.skip("frontend not built: run `make build` first")
     port = free_port()
-    env = {**os.environ, "DB_PATH": str(tmp_path / "e2e.db"), "TIME_SCALE": str(TIME_SCALE), "ADMIN_PIN": PIN}
+    env = {
+        **os.environ,
+        "DB_PATH": str(tmp_path / "e2e.db"),
+        "TIME_SCALE": str(TIME_SCALE),
+        "ADMIN_PIN": PIN,
+        "LLM_PROVIDER": "fake",  # canned chatbot replies, no network
+        "ASK_MANIP_CHECK": "true",
+        "ALLOW_REMOTE_ADMIN": "false",
+    }
+    env.pop("LLM_API_KEY", None)
     process = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--port", str(port)],
         cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -109,10 +119,17 @@ def test_full_session_in_a_real_browser(server, browser):
     admin.get_by_role("button", name="Create session P01").click()
     participant_link = admin.locator(".created-session a")
     expect(participant_link).to_be_visible()
+    expect(admin.get_by_text("reachable (test prompt answered in")).to_be_visible()  # LLM status box, fake provider
+    if screenshot_dir:
+        admin.screenshot(path=os.path.join(screenshot_dir, "admin_start.png"), full_page=True)
 
     # --- 2. Participant: a separate browser window, without the admin cookie ---
+    # The admin page shows the URL with this laptop's LAN address; this test server only listens on 127.0.0.1.
+    participant_url = participant_link.get_attribute("href")
+    assert participant_url.startswith("http://") and "/s/" in participant_url
     page = browser.new_context().new_page()
-    page.goto(server + participant_link.get_attribute("href"))
+    page.goto(server + "/s/" + participant_url.split("/s/")[1])
+    chat_texts = tutor["chat"]
 
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
@@ -170,9 +187,13 @@ def test_full_session_in_a_real_browser(server, browser):
         elif kind == "training":
             first_problem = problem.id.endswith("train1")
             hints = page.locator(".hint")
-            if step["version"] == "answer_first":  # both problems: one click shows the full solution
-                button(tutor["ask_button"]).click()
-                wait_for(page.locator(".hint h3", has_text=tutor["level_labels"]["4"]))
+            if step["version"] == "answer_first":  # the chatbot (fake provider): one question per problem
+                question = "How should I start?" if first_problem else "Give me the full solution code"
+                page.get_by_label(chat_texts["placeholder"]).fill(question)
+                button(chat_texts["send_button"]).click()
+                expected = "fake tutor" if first_problem else problem.reference_blanks[0]
+                wait_for(page.locator(".chat-message.assistant", has_text=expected))
+                expect(page.get_by_text(chat_texts["typing"])).to_have_count(0)  # the reply is complete
             elif step["version"] == "system" and first_problem:  # two clicks: levels 1 then 2
                 button(tutor["ask_button"]).click()
                 expect(hints).to_have_count(1)
@@ -228,7 +249,12 @@ def test_full_session_in_a_real_browser(server, browser):
             wait_for(page.get_by_text(texts["done"]))
             snap(step)
 
-    # --- 3. Experimenter: the exports contain the session ---
+    # --- 3. Experimenter: the sessions list shows the chat use, and the exports contain the session ---
+    admin.reload()
+    expect(admin.locator(".admin-table.clickable").get_by_text("2 ($")).to_be_visible()  # 2 chat messages (cost)
+    if screenshot_dir:
+        admin.screenshot(path=os.path.join(screenshot_dir, "admin_end.png"), full_page=True)
+
     text, blocks = read_csv(admin_context, f"{server}/api/admin/export/blocks.csv")
     assert text.splitlines()[0].split(",") == BLOCK_COLUMNS
     assert [(row["block_index"], row["version"], row["subtopic"]) for row in blocks] == [
@@ -240,10 +266,16 @@ def test_full_session_in_a_real_browser(server, browser):
     assert [(row["predicted"], row["post_solved"], row["gap"]) for row in blocks] == [
         ("2", "2", "0"), ("2", "2", "0"), ("2", "1", "1"),  # block 3: one post-test problem not solved
     ]
-    assert (blocks[0]["full_solution_share"], blocks[0]["help_requests"]) == ("1.0", "2")
+    # Block 1 (answer_first) help metrics come from the chat in v2 step C; for now, check the chat log itself.
     assert (blocks[1]["highest_level_max"], blocks[1]["help_requests"]) == ("2", "2")
     assert (blocks[2]["highest_level_max"], blocks[2]["help_requests"]) == ("3", "1")
     assert all(row["perceived_control"] == "4.0" and row["manip_check"] == "4" for row in blocks)
+
+    _, events = read_csv(admin_context, f"{server}/api/admin/export/events.csv")
+    chat_log = [json.loads(e["payload"]) for e in events if e["type"] == "llm_message"]
+    assert [m["participant_text"] for m in chat_log] == ["How should I start?", "Give me the full solution code"]
+    assert [m["contains_solution"] for m in chat_log] == [False, True]  # the second reply has the full code
+    assert all(m["error"] is None and m["cancelled"] is False and m["prompt_version"] for m in chat_log)
 
     _, attempts = read_csv(admin_context, f"{server}/api/admin/export/attempts.csv")
     assert len(attempts) == 13  # tutorial + 3 x (2 train + 2 post)

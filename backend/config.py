@@ -1,13 +1,17 @@
 """Settings, read from environment variables (and from an optional `.env` file at the repo root).
 
 Real environment variables always win over values in `.env`.
+The OpenAI API key is NOT a setting: it is never read from `.env` (see backend/llm.py and run.py).
 """
 
 import os
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT_DIR = ROOT / "content"
+
+SECRET_KEYS = {"LLM_API_KEY"}  # never taken from a file (SPEC §6.2.5)
 
 
 def _load_env_file(path: Path) -> None:
@@ -19,7 +23,14 @@ def _load_env_file(path: Path) -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
+        if key.strip() in SECRET_KEYS:
+            print(f"Ignored {key.strip()} in {path.name}: the API key must never be stored in a file.", file=sys.stderr)
+            continue
         os.environ.setdefault(key.strip(), value.strip())
+
+
+def _flag(name: str, default: str) -> bool:
+    return os.environ.get(name, default).strip().lower() in ("true", "1", "yes")
 
 
 _load_env_file(ROOT / ".env")
@@ -31,9 +42,24 @@ ADMIN_PIN = os.environ.get("ADMIN_PIN", "1234")
 TIME_SCALE = float(os.environ.get("TIME_SCALE", "1.0"))
 
 # Show the manipulation check question after each block (SPEC §9). When false, manip_check is empty in exports.
-ASK_MANIP_CHECK = os.environ.get("ASK_MANIP_CHECK", "true").strip().lower() in ("true", "1", "yes")
+ASK_MANIP_CHECK = _flag("ASK_MANIP_CHECK", "true")
 
 # SQLite file. A relative path is relative to the repo root.
 DB_PATH = Path(os.environ.get("DB_PATH", "data/study.db"))
 if not DB_PATH.is_absolute():
     DB_PATH = ROOT / DB_PATH
+
+# Experimenter page from other computers on the network. false = only from this laptop (localhost).
+ALLOW_REMOTE_ADMIN = _flag("ALLOW_REMOTE_ADMIN", "false")
+
+# --- Version 1 chatbot (SPEC §6.2) ---
+LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai_compatible")  # or "fake": canned replies, no network
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1")
+LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-4o-mini")
+LLM_TEMPERATURE = float(os.environ.get("LLM_TEMPERATURE", "0"))
+LLM_SEED = int(os.environ.get("LLM_SEED", "42"))
+LLM_MAX_TOKENS = int(os.environ.get("LLM_MAX_TOKENS", "700"))  # longest reply
+LLM_TIMEOUT_S = float(os.environ.get("LLM_TIMEOUT_S", "60"))
+LLM_PRICE_INPUT_PER_M = float(os.environ.get("LLM_PRICE_INPUT_PER_M", "0.15"))  # USD per million tokens
+LLM_PRICE_OUTPUT_PER_M = float(os.environ.get("LLM_PRICE_OUTPUT_PER_M", "0.60"))
+LLM_MAX_MESSAGES_PER_STUDENT = int(os.environ.get("LLM_MAX_MESSAGES_PER_STUDENT", "10"))  # per participant

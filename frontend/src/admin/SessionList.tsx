@@ -1,6 +1,7 @@
-// The list of sessions with their status and current step (refreshed every 5 s by AdminApp).
+// The list of sessions with their status, current step and chatbot use (refreshed every 5 s by AdminApp).
 
 import type { Block, SessionSummary } from "./adminApi";
+import { formatCost } from "./LlmStatusBox";
 
 export function formatTime(ms: number | null): string {
   return ms === null ? "" : new Date(ms).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
@@ -60,6 +61,7 @@ export default function SessionList({ sessions, selected, onSelect }: Props) {
               <th>Order / rotation</th>
               <th>Started</th>
               <th>To review</th>
+              <th>Chat (cost)</th>
             </tr>
           </thead>
           <tbody>
@@ -82,6 +84,10 @@ export default function SessionList({ sessions, selected, onSelect }: Props) {
                 </td>
                 <td>{formatTime(session.started_at_ms)}</td>
                 <td>{session.needs_review_count > 0 && <span className="pill review">{session.needs_review_count}</span>}</td>
+                <td>
+                  {session.llm_messages > 0 && `${session.llm_messages} (${formatCost(session.llm_cost_usd)})`}
+                  {session.llm_errors > 0 && <span className="pill review">LLM error × {session.llm_errors}</span>}
+                </td>
               </tr>
             ))}
           </tbody>

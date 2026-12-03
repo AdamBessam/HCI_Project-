@@ -29,7 +29,7 @@ validate:           ## check content/problems.json
 session:            ## create the next participant session and print its URL
 	$(PY) scripts/create_session.py
 
-dev:                ## backend on :8000 + frontend on :5173 (open http://localhost:5173/s/<token>)
+dev:                ## backend on :8000 + frontend on :5173 (open http://localhost:5173/admin); LLM_PROVIDER=fake is handy
 	$(MAKE) -j2 dev-backend dev-frontend
 
 dev-backend:
@@ -41,8 +41,8 @@ dev-frontend:
 build:              ## build the frontend into frontend/dist (served by `make serve`)
 	cd frontend && npm install && npm run build
 
-serve:              ## study laptop: everything on http://localhost:8000
-	$(PY) -m uvicorn backend.main:app --port 8000
+serve:              ## study laptop: asks for the OpenAI key, then serves everything on port 8000 (local network)
+	$(PY) run.py
 
 analysis:           ## statistics on analysis/data/{blocks,participants}.csv -> analysis/output/
 	$(PY) -m pip install -r analysis/requirements.txt

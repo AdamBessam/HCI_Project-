@@ -1,6 +1,7 @@
 """Tutor panel rules (SPEC §6), through the API.
 
 Block 1's mode is the first version of the order: A -> answer_first, C -> system, E -> learner.
+Since v2, answer_first is the chatbot (SPEC §6.2): it never shows the stored hints.
 """
 
 import pytest
@@ -34,7 +35,7 @@ def shown_levels(response):
 @pytest.mark.parametrize(
     "mode, already_shown, level, allowed",
     [
-        ("answer_first", [], 4, True),
+        ("answer_first", [], 4, False),  # the chatbot never falls back to the stored hints
         ("answer_first", [], 1, False),
         ("system", [], 1, True),
         ("system", [], 2, False),
@@ -50,15 +51,13 @@ def test_level_allowed(mode, already_shown, level, allowed):
     assert sessions.level_allowed(mode, level, already_shown) is allowed
 
 
-def test_answer_first_shows_the_full_solution_and_nothing_else(client, engine):
+def test_answer_first_is_the_chat_and_never_shows_stored_hints(client, engine):
     token, current, i = first_training_problem(client, engine, "A")
-    assert current["tutor"] == {"mode": "answer_first", "revealed": []}
-    assert ask(client, token, i, 1).status_code == 409
-
-    response = ask(client, token, i, 4)
-    assert shown_levels(response) == [4]
-    problem = get_problems()[current["problem"]["id"]]
-    assert response.json()["revealed"][0]["text"] == problem.hints["4"]
+    assert current["tutor"] is None
+    assert current["chat"] == {"messages": [], "limit_reached": False}
+    for level in (1, 4):
+        assert ask(client, token, i, level).status_code == 409
+    assert query(engine, Event, type="help_requested") == []
 
 
 def test_system_reveals_the_levels_in_order(client, engine):
@@ -92,7 +91,7 @@ def test_asking_again_for_an_open_level_is_logged_once(client, engine):
 
 
 def test_help_event_has_block_problem_and_client_time(client, engine):
-    token, current, i = first_training_problem(client, engine, "A")
+    token, current, i = first_training_problem(client, engine, "E")
     ask(client, token, i, 4)
     event = query(engine, Event, type="help_requested")[0]
     assert (event.step_index, event.block_index, event.problem_id, event.ts_client) == (i, 1, current["problem"]["id"], 42)
@@ -141,15 +140,18 @@ def test_hints_reset_for_the_next_problem(client, engine):
 
 def test_each_block_uses_its_own_mode(client, engine):
     token = new_participant(engine, order_letter="B").token  # answer_first, learner, system
-    modes = [go_to_step(client, token, "training", block)["tutor"]["mode"] for block in (1, 2, 3)]
-    assert modes == ["answer_first", "learner", "system"]
+    panels = []
+    for block in (1, 2, 3):
+        current = go_to_step(client, token, "training", block)
+        panels.append("chat" if current["chat"] is not None else current["tutor"]["mode"])
+    assert panels == ["chat", "learner", "system"]
 
 
 def test_no_tutor_outside_training(client, engine):
     token = new_participant(engine).token
     for step_type in ("tutorial", "post_test"):
         current = go_to_step(client, token, step_type)
-        assert current["tutor"] is None
+        assert current["tutor"] is None and current["chat"] is None
         assert ask(client, token, current["step"]["index"], 4).status_code == 409
 
 

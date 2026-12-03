@@ -3,11 +3,13 @@
 Local web app for our HCI lab study. See `SPEC.md` (the specification) and `PLAN.md` (progress and decisions).
 
 **Status:** v1 is done (milestones 1–7). **v2 is in progress** (`SPEC_CHANGES_v2.md`, see `PLAN.md`):
-- step A is done: no pre-test (27 steps), prediction as a number of problems (0–2), the paper's perceived-control
-  statements;
-- still to come: B (the GPT-4o mini chatbot for version 1, local network), C (metrics and analysis), D (tests).
-
-Until step B, version 1 still shows the old one-button tutor, so don't run pilots yet.
+- **Step A (done):** no pre-test (27 steps), prediction as a number of problems (0–2), the paper's perceived-control
+  statements.
+- **Step B (done):** version 1 (`answer_first`) is a chat with OpenAI GPT-4o mini, and participants connect from
+  their own laptop over the local network.
+- **Still to come:**
+  - C: metrics and analysis. Until then, `blocks.csv` has no chat columns and the analysis is still v1.
+  - D: the new tests.
 
 **Before the study:** the team must review the problems, hints, consent and debrief texts (all drafts), then run a pilot.
 
@@ -36,35 +38,90 @@ cd frontend; npm install; cd ..
 copy .env.example .env
 ```
 
+## Starting the app (study laptop)
+
+Build the frontend once (and again after every frontend change): `make build`, or `cd frontend; npm run build; cd ..`.
+Then start the app with `run.py`:
+
+```powershell
+.venv\Scripts\python.exe run.py          # or: make serve
+```
+
+1. It asks: `OpenAI API key (hidden):`. Paste the key and press Enter (nothing is shown while you type).
+   - **Where the key lives:** only in the memory of this process. It is never written to a file, logged, sent to the
+     browsers, or put in an export. You type it again at every start.
+   - **Without typing it:** set it in the terminal first, `$env:LLM_API_KEY = "sk-..."` (PowerShell), and `run.py`
+     uses it without asking.
+   - **Never put the key in `.env`:** the app ignores it there.
+2. It prints the two addresses:
+   - **Experimenter page, on this laptop only:** `http://localhost:8000/admin`.
+   - **Participants:** `http://<this laptop's LAN address>:8000/s/<token>`. The admin page shows each participant's
+     full URL.
+3. Stop it with **Ctrl+C**.
+
+Options: `--port 8080`, or `--host 127.0.0.1` to refuse other computers (a single-laptop test).
+
 ## Running a session
 
-1. Start the app (see below) and open the **experimenter page**: `http://localhost:8000/admin`
-   (`http://localhost:5173/admin` in development). Log in with `ADMIN_PIN`.
-2. **New session** shows the next participant code and its counterbalanced assignment. Change the order or rotation
-   there if needed, *before* creating the session (the change is logged). Then press **Create session** and open the
-   participant URL it shows.
+1. Open the **experimenter page** on the server laptop: `http://localhost:8000/admin` (`http://localhost:5173/admin`
+   in development). Log in with `ADMIN_PIN`.
+2. Check the **LLM status** box. It sends a tiny test prompt when the page opens; the **Test LLM** button sends another.
+   - **It must say "reachable".** Otherwise version 1's chatbot will not answer.
+   - **Common causes of failure:** a missing or wrong API key, no internet, or no credit on the OpenAI account.
+3. **New session** shows the next participant code and its counterbalanced assignment. Change the order or rotation
+   there if needed, *before* creating the session (the change is logged). Then press **Create session**.
+   - It warns you if the LLM is unreachable. You can still create the session for a pilot.
    - A session created by mistake can be deleted as long as the participant has not opened the link.
    - Without the admin page: `make session` (or `python scripts/create_session.py --order C --rotation 2`).
-3. **Before handing the laptop to the participant, press "Log out"** (or use another browser window for the admin
-   page). The admin cookie lasts until the browser is closed, and the participant uses the same browser.
-4. While the session runs, the sessions list shows each participant's current step (refreshed every 5 s). Click a
-   session to see its attempts, answers and computed block metrics.
-5. After the session, check the attempts marked **needs review** (the participant's own program passes all tests but
+4. Give the participant the **participant URL** shown (it contains this laptop's LAN address, with a Copy button). They
+   open it in their own browser, on the same network. Several participants can take part at the same time.
+   - If a participant uses the server laptop itself, **press "Log out"** first (or use another browser window for the
+     admin page): the admin cookie lasts until the browser is closed.
+5. While sessions run, the sessions list shows each participant's current step (refreshed every 5 s) and their chat
+   use: messages, estimated cost, and a red **LLM error** flag if a chatbot call failed. Click a session to see its
+   attempts, answers and computed block metrics.
+6. After the session, check the attempts marked **needs review** (the participant's own program passes all tests but
    the blank-by-blank score is below 100: maybe a different valid approach). Set an **override** score if needed.
    Exports use the override when there is one.
-6. **Pilot tools:** "Skip current step" moves the participant forward without storing anything for that step; refresh
+7. **Pilot tools:** "Skip current step" moves the participant forward without storing anything for that step; refresh
    the participant's page afterwards. A red banner shows when `TIME_SCALE` is not 1.
-
-### Starting the app
-
-- **Development:** `make dev`, then open `http://localhost:5173/admin`.
-  Without make, use two terminals: `.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --port 8000`
-  and `cd frontend; npm run dev`.
-- **Study laptop:** `make build` once, then `make serve`, and open `http://localhost:8000/admin`.
-  Without make: `cd frontend; npm run build`, then `.venv\Scripts\python.exe -m uvicorn backend.main:app --port 8000`.
 
 Refreshing the page resumes the same step, with the timer still running. The participant cannot go back.
 For quick pilots, set `TIME_SCALE=0.1` in `.env` before creating the session (all timers become 10x shorter).
+
+### Local network setup
+
+Participants' laptops must reach the server laptop on port 8000.
+
+1. **Use the same network.** All laptops must be on the same Wi-Fi or local network.
+2. **Find the server laptop's address.** `run.py` and the admin page show it. By hand: run `ipconfig` and look for
+   the "IPv4 Address" of the Wi-Fi adapter, e.g. `192.168.1.23`.
+3. **Allow port 8000 in the Windows firewall.** The first time `run.py` starts, Windows may ask whether Python can
+   accept connections: tick **Private networks** and allow. To do it by hand, in an **administrator** PowerShell:
+   ```powershell
+   New-NetFirewallRule -DisplayName "HCI study app (port 8000)" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+   ```
+   - The network must be set as **Private** in Windows: Settings → Network & internet → Wi-Fi → (the network) →
+     Private network.
+4. **Test before the participants arrive.** Open the participant URL on another laptop or a phone. If it doesn't
+   load, check steps 1–3.
+5. **University Wi-Fi often blocks connections between devices** ("client isolation"), so the URL will never load
+   there. Use one of these instead:
+   - **A phone hotspot:** connect every laptop to the phone's hotspot. The server laptop still needs internet for
+     OpenAI, which the hotspot provides.
+   - **A small travel router:** connect every laptop to its Wi-Fi.
+
+`/admin` only answers on the server laptop itself, so participants on the network cannot open it. To allow it from
+other computers (not recommended), set `ALLOW_REMOTE_ADMIN=true`.
+
+### Development
+
+- `make dev`, then open `http://localhost:5173/admin`. Without make, use two terminals:
+  `.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --port 8000` and `cd frontend; npm run dev`.
+- **No API key in development:** set `LLM_PROVIDER=fake` in `.env`. The chatbot then gives canned replies, with no
+  network: a question mentioning "solution", "code" or "answer" gets the full solution, and a question containing
+  `FAKE_ERROR` simulates a failure.
+- **To use the real API in development:** set `$env:LLM_API_KEY` in the backend terminal before starting uvicorn.
 
 ## Exports
 
@@ -75,7 +132,7 @@ The **Export** buttons on the experimenter page download:
 | `participants.csv` | participant | assignment, `time_scale` (filter out pilots), status, timestamps, background answers, debrief comment |
 | `blocks.csv` | participant × block | the analysis table of SPEC §11 (post-test score, solved post-test problems, help use, prediction gap, perceived control, times...). Only sessions that have started. Until v2 step C, the old `pre_score`, `gain` and `time_pre_s` columns are still there, always empty. |
 | `attempts.csv` | submitted problem | answers, per-blank results, score, override, final score, needs review, submit reason, duration |
-| `events.csv` | logged event | every action, with the payload as JSON text |
+| `events.csv` | logged event | every action, with the payload as JSON text. Each chatbot exchange is an `llm_message` event: participant text, full reply, model, prompt version, latency, tokens, error, `cancelled`, `contains_solution`. There are also `llm_error` and `llm_limit_reached` events. |
 | `dump.json` | — | every table as JSON, plus the block metrics |
 
 CSV format: UTF-8, comma-separated, header row. An empty cell means missing (e.g. a skipped step). Booleans are
@@ -126,7 +183,8 @@ The validator fails if one of the 16 problems is missing, and the app refuses to
 
 `backend/tests/test_e2e.py` starts the real app (with `TIME_SCALE=0.05` and a fresh database), creates a session on
 the experimenter page, and clicks through the whole participant session in **Microsoft Edge** (Chrome on Linux/macOS).
-Then it checks `blocks.csv`, `attempts.csv` and `participants.csv`. It takes about 25 s.
+In the version 1 block it sends two chat messages with the fake LLM provider. Then it checks `blocks.csv`,
+`events.csv` (the chat log), `attempts.csv` and `participants.csv`. It takes about 25 s.
 
 - It uses the **built** frontend: run `make e2e` (rebuild + test), or `cd frontend; npm run build` before `pytest`.
 - It is skipped when Playwright, the browser or `frontend/dist` is missing. Run `pytest -m "not e2e"` to leave it out.
@@ -140,6 +198,18 @@ Then it checks `blocks.csv`, `attempts.csv` and `participants.csv`. It takes abo
 | `TIME_SCALE` | `1.0` | Multiplies every timer. Use `0.1` for pilots (10x shorter). Applied when a session is created. |
 | `ASK_MANIP_CHECK` | `true` | Ask the manipulation check question after each block. `false`: not shown, and `manip_check` is empty in exports. |
 | `DB_PATH` | `data/study.db` | SQLite file (the `data/` folder is gitignored). |
+| `ALLOW_REMOTE_ADMIN` | `false` | `true` lets other computers open `/admin`. By default only the server laptop can. |
+| `LLM_PROVIDER` | `openai_compatible` | `fake` = canned replies with no network (development, demos, tests). |
+| `LLM_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint. |
+| `LLM_MODEL` | `gpt-4o-mini` | |
+| `LLM_TEMPERATURE`, `LLM_SEED` | `0`, `42` | As deterministic as the API allows. |
+| `LLM_MAX_TOKENS` | `700` | Longest reply. |
+| `LLM_TIMEOUT_S` | `60` | How long to wait for the LLM server. Rate limits and server errors (429, 5xx) are retried 3 times. |
+| `LLM_PRICE_INPUT_PER_M`, `LLM_PRICE_OUTPUT_PER_M` | `0.15`, `0.60` | USD per million tokens, for the cost estimate. |
+| `LLM_MAX_MESSAGES_PER_STUDENT` | `10` | Chat messages per participant (whole version 1 block). No counter is shown. |
+
+The OpenAI **API key is not a setting**: `run.py` asks for it, or reads `LLM_API_KEY` from the terminal's environment.
+It is never stored in a file.
 
 ## Editing content
 
@@ -159,6 +229,13 @@ Then it checks `blocks.csv`, `attempts.csv` and `participants.csv`. It takes abo
   - Keys starting with `_` are never shown.
   - A `_review` entry marks a text that still needs the team's approval. **The consent and debrief texts are drafts**,
     and the validator warns until you replace them and delete their `_review` line.
+  - `tutor.chat`: the chat panel's texts (placeholder, Send, "Tutor is typing…", the error and limit messages).
+- `content/llm_prompts.json`: the version 1 chatbot's system prompt.
+  - **Placeholders:** the server fills in `{statement}`, `{skeleton}` and `{blanks}` (the problem and the
+    participant's current answers).
+  - **Version:** change `"version"` every time you change the prompt. It is recorded with every chat message.
+  - **No tutor-like restrictions:** this version represents an unrestricted chatbot, so don't add any.
+  - **Reloading:** the file is read on every message, so no restart is needed.
 
 ### Writing hints (`train` problems)
 
@@ -186,16 +263,32 @@ $env:DISABLE_SQLALCHEMY_CEXT = "1"
 replaces Rollup's native binary with its WebAssembly build (`overrides`). If it comes back after an upgrade, check that
 the override is still there, delete `frontend/node_modules`, and run `npm install` again.
 
+**Participants' laptops cannot open the URL.** See "Local network setup": same network, firewall rule for port 8000
+on a Private network, and no client isolation (use a phone hotspot or a small router).
+
+**LLM status says "UNREACHABLE".** The message tells why:
+- `No API key`: restart with `run.py` and type the key.
+- `HTTP 401 (invalid_api_key)`: wrong key.
+- `HTTP 429 (insufficient_quota)`: no credit left on the OpenAI account.
+- `ConnectError`: no internet.
+
+During a session, a failed call shows "The tutor is temporarily unavailable, please try again" to the participant and
+flags the session. The app never falls back to the stored hints, because that would change the condition.
+
 ## Code map
 
 | File | What it does |
 |---|---|
-| `backend/config.py` | Reads `ADMIN_PIN`, `TIME_SCALE`, `DB_PATH` from the environment / `.env` |
+| `run.py` | Starts the app for the study: asks for the API key, listens on the local network |
+| `backend/config.py` | Reads the settings (`ADMIN_PIN`, `TIME_SCALE`, `LLM_*`, ...) from the environment / `.env` |
+| `backend/llm.py` | LLM providers (OpenAI-compatible, fake), retries, the in-memory API key, the admin LLM test |
+| `backend/chat.py` | Version 1 chatbot: checks, prompt, streamed reply, logging, `contains_solution` |
+| `backend/network.py` | The LAN address for participant URLs, and the "from this laptop?" check for `/admin` |
 | `backend/counterbalance.py` | `assign(n)` gives the version order and subtopic rotation for participant `n` |
 | `backend/plan.py` | `build_plan(blocks, time_scale)` gives the linear list of session steps |
 | `backend/sessions.py` | Session logic: create, start/advance steps, timers, forced timeouts, submissions, tutor rules |
-| `backend/routes/participant.py` | Participant API: `state`, `submit`, `events`, `run`, `help`, `texts` |
-| `backend/routes/admin.py` | Experimenter API: login, sessions, skip, delete, score override, exports |
+| `backend/routes/participant.py` | Participant API: `state`, `submit`, `events`, `run`, `help`, `chat`, `texts` |
+| `backend/routes/admin.py` | Experimenter API (localhost only): login, sessions, skip, delete, score override, LLM status, exports |
 | `backend/metrics.py` | The `blocks.csv` metrics (one row per participant × block) |
 | `backend/export.py` | The CSV / JSON exports |
 | `backend/questionnaires.py` | What each questionnaire screen sends, and the checks (allowed values) |
@@ -207,13 +300,14 @@ the override is still there, delete `frontend/node_modules`, and run `npm instal
 | `backend/main.py` | FastAPI app; also serves the built frontend |
 | `frontend/src/ParticipantApp.tsx` | Asks the server for the current step and renders it by type |
 | `frontend/src/steps/ProblemStep.tsx` | Problem screen: blanks, Run, Submit, countdown with auto-submit |
-| `frontend/src/steps/TutorPanel.tsx` | "AI Tutor" panel (training only): the 3 modes, hint display |
+| `frontend/src/steps/TutorPanel.tsx` | "AI Tutor" hint panel (system and learner training): buttons, hint display |
+| `frontend/src/steps/ChatPanel.tsx` | "AI Tutor" chat (version 1 training): streamed replies, question limit |
 | `frontend/src/steps/*Step.tsx` | One file per screen: consent, background, prediction, questionnaire, break, debrief |
 | `frontend/src/steps/form.tsx` | Shared form pieces: radio buttons, question tables, Continue button |
 | `frontend/src/events.ts` | Event queue: batched every 2 s, retried on failure, `sendBeacon` on page close |
-| `frontend/src/admin/` | Experimenter page: login, new session, sessions list, session detail, exports |
-| `scripts/validate_content.py` | Checks `problems.json` and `texts.json` |
+| `frontend/src/admin/` | Experimenter page: login, LLM status, new session, sessions list, session detail, exports |
+| `scripts/validate_content.py` | Checks `problems.json`, `texts.json` and `llm_prompts.json` |
 | `backend/tests/test_e2e.py` | End-to-end test: a full session in a real browser |
 | `analysis/analyze.py` | Statistics: descriptives, manipulation check, RQ1, RQ1.2, RQ2, figures, report |
 | `analysis/simulate.py` | Writes fake exports to try the analysis before the study |
-| `scripts/create_session.py` | Creates a participant session (until the admin page exists) |
+| `scripts/create_session.py` | Creates a participant session from the command line |

@@ -1,4 +1,4 @@
-"""Create a participant session from the command line (until the admin page exists, Milestone 5).
+"""Create a participant session from the command line (the admin page does the same, with more options).
 
 Usage, from the repo root:
     python scripts/create_session.py                       # next participant number, default assignment
@@ -16,6 +16,7 @@ from sqlmodel import Session  # noqa: E402
 
 from backend.counterbalance import ORDERS  # noqa: E402
 from backend.db import create_tables, engine  # noqa: E402
+from backend.network import lan_ip  # noqa: E402
 from backend.sessions import create_participant  # noqa: E402
 
 
@@ -38,8 +39,9 @@ def main() -> int:
         if participant.time_scale != 1:
             print(f"  TIME_SCALE = {participant.time_scale}: timers are shortened (pilot mode)")
         print()
-        print(f"Study laptop (make serve): http://localhost:8000/s/{participant.token}")
-        print(f"Development  (make dev):   http://localhost:5173/s/{participant.token}")
+        print(f"Participant's laptop (run.py):  http://{lan_ip()}:8000/s/{participant.token}")
+        print(f"This laptop (run.py):           http://localhost:8000/s/{participant.token}")
+        print(f"Development (make dev):         http://localhost:5173/s/{participant.token}")
     return 0
 
 

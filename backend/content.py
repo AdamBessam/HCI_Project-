@@ -13,6 +13,8 @@ from backend.plan import PROBLEM_PREFIX
 
 PROBLEMS_PATH = config.CONTENT_DIR / "problems.json"
 TEXTS_PATH = config.CONTENT_DIR / "texts.json"
+PROMPTS_PATH = config.CONTENT_DIR / "llm_prompts.json"  # the version 1 chatbot's system prompt (SPEC §6.2.3)
+PROMPT_PLACEHOLDERS = ["{statement}", "{skeleton}", "{blanks}"]
 
 NUM_BLANKS = 4
 BLANK_PATTERN = re.compile(r"\{\{(\d+)\}\}")  # {{0}}, {{1}}, ...
@@ -98,6 +100,11 @@ def get_problems() -> dict[str, Problem]:
 
 
 def load_texts(path=TEXTS_PATH) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def load_prompts(path=PROMPTS_PATH) -> dict:
+    """{"version": "v1", "system_prompt": "... {statement} ... {skeleton} ... {blanks}"} (read on every chat message)."""
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 

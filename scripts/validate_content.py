@@ -1,8 +1,8 @@
-"""Check content/problems.json (SPEC §7.3) and content/texts.json.
+"""Check content/problems.json (SPEC §7.3), content/texts.json and content/llm_prompts.json.
 
 Usage, from the repo root:
     python scripts/validate_content.py
-    python scripts/validate_content.py --file some/other/problems.json --texts some/other/texts.json
+    python scripts/validate_content.py --file other/problems.json --texts other/texts.json --prompts other/llm_prompts.json
 
 Exit code 0 when there is no error, 1 otherwise. Warnings (e.g. "still in draft") never fail.
 """
@@ -24,10 +24,13 @@ from backend.content import (  # noqa: E402
     EXPECTED_PROBLEM_IDS,
     NUM_BLANKS,
     PROBLEMS_PATH,
+    PROMPT_PLACEHOLDERS,
+    PROMPTS_PATH,
     TEXTS_PATH,
     Problem,
     expected_subtopic_and_role,
     fill_skeleton,
+    load_prompts,
     load_raw_problems,
     load_texts,
 )
@@ -39,6 +42,7 @@ REQUIRED_TEXT_SECTIONS = [
     "ui", "consent", "background", "version_intro", "tutor", "prediction", "questionnaire", "break", "debrief", "done",
 ]
 ITEM_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")  # e.g. pc_1: the key under which the answer is stored
+CHAT_TEXT_KEYS = ["placeholder", "send_button", "you", "typing", "unavailable", "limit_reached"]  # tutor.chat
 
 
 def check_example_display(problem: Problem) -> list[str]:
@@ -158,6 +162,10 @@ def check_texts(texts: dict) -> tuple[list[str], list[str]]:
         if list(section) != keys:
             errors.append(f"{name} must have exactly the keys {keys}, in this order (found {list(section)})")
     errors += check_control_items(texts["questionnaire"].get("items"))
+    chat_texts = texts["tutor"].get("chat", {})
+    missing_chat = [key for key in CHAT_TEXT_KEYS if not str(chat_texts.get(key, "")).strip()]
+    if missing_chat:
+        errors.append(f"tutor.chat needs a non-empty text for: {', '.join(missing_chat)}")
 
     warnings = [
         f"texts.json {name}: {section['_review']}"
@@ -167,10 +175,26 @@ def check_texts(texts: dict) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def check_prompts(prompts: dict) -> list[str]:
+    """The version 1 chatbot's prompt (SPEC §6.2.3): a version and a system prompt with the 3 placeholders."""
+    errors = []
+    if not isinstance(prompts.get("version"), str) or not prompts["version"].strip():
+        errors.append('"version" must be a non-empty text (it is recorded with every chat message)')
+    system_prompt = prompts.get("system_prompt")
+    if not isinstance(system_prompt, str) or not system_prompt.strip():
+        errors.append('"system_prompt" must be a non-empty text')
+    else:
+        missing = [placeholder for placeholder in PROMPT_PLACEHOLDERS if placeholder not in system_prompt]
+        if missing:
+            errors.append(f"system_prompt must contain {', '.join(missing)}")
+    return errors
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate content/problems.json and content/texts.json")
+    parser = argparse.ArgumentParser(description="Validate content/problems.json, texts.json and llm_prompts.json")
     parser.add_argument("--file", default=str(PROBLEMS_PATH), help="problems file to check")
     parser.add_argument("--texts", default=str(TEXTS_PATH), help="texts file to check")
+    parser.add_argument("--prompts", default=str(PROMPTS_PATH), help="LLM prompts file to check")
     args = parser.parse_args()
 
     try:
@@ -230,7 +254,17 @@ def main() -> int:
     error_count += len(text_errors)
     warning_count += len(text_warnings)
 
-    print(f"\n{len(raw_items)} problem(s) and texts checked: {error_count} error(s), {warning_count} warning(s).")
+    try:
+        prompt_errors = check_prompts(load_prompts(args.prompts))
+    except (OSError, json.JSONDecodeError) as exc:
+        prompt_errors = [f"cannot read {args.prompts}: {exc}"]
+    for error in prompt_errors:
+        print(f"ERROR    llm_prompts.json: {error}")
+    if not prompt_errors:
+        print("OK       llm_prompts.json")
+    error_count += len(prompt_errors)
+
+    print(f"\n{len(raw_items)} problem(s), texts and prompts checked: {error_count} error(s), {warning_count} warning(s).")
     return 1 if error_count else 0
 
 

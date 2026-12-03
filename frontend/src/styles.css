@@ -355,6 +355,11 @@ textarea {
 
 /* --- experimenter page --- */
 
+.llm-down {
+  color: var(--warning);
+  font-weight: 500;
+}
+
 .admin .card {
   margin-bottom: 20px;
 }
@@ -565,4 +570,69 @@ a.button:hover {
   /* Long lines wrap instead of hiding behind a scrollbar the participant might not notice. */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* --- Version 1 chat (answer_first): the messages scroll, the text box stays visible --- */
+
+.tutor.chat {
+  display: flex;
+  flex-direction: column;
+  overflow-y: hidden;
+}
+
+.chat-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin-bottom: 8px;
+}
+
+.chat-message {
+  margin-top: 12px;
+}
+
+.chat-message.user {
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.chat-author {
+  margin: 0 0 4px;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.chat-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-typing {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.chat-limit {
+  font-weight: 500;
+}
+
+.chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.chat-form button {
+  align-self: flex-end;
+}
+
+.tutor .chat-form button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
 }

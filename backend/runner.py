@@ -54,6 +54,11 @@ def _limit_resources() -> None:
         pass  # macOS does not support RLIMIT_AS; the timeout still applies
 
 
+def child_environment() -> dict:
+    """The sandbox's environment: ours without any secret, so participant code cannot print the API key."""
+    return {name: value for name, value in os.environ.items() if name != "LLM_API_KEY"}
+
+
 def run_function(code: str, function_name: str, args_list: list[list]) -> RunResult:
     """Define `code` in a fresh Python process, then call function_name(*args) for each args."""
     request = json.dumps({"code": code, "function_name": function_name, "args_list": args_list})
@@ -68,6 +73,7 @@ def run_function(code: str, function_name: str, args_list: list[list]) -> RunRes
                 encoding="utf-8",
                 errors="replace",
                 cwd=temp_dir,
+                env=child_environment(),
                 timeout=TIMEOUT_S,
                 preexec_fn=_limit_resources if os.name == "posix" else None,
             )

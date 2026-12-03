@@ -5,16 +5,19 @@ GET  /api/session/{token}/state      the current step (starts the session on fir
 POST /api/session/{token}/submit     submit the current step, returns the new state
 POST /api/session/{token}/events     a batch of logged events
 POST /api/session/{token}/run        the Run button: run the code on the visible example
-POST /api/session/{token}/help       a tutor button: show one hint level (training steps only)
+POST /api/session/{token}/help       a tutor button: show one hint level (system/learner training steps)
+POST /api/session/{token}/chat       a chat message to the version 1 chatbot; the reply is streamed (chat.py)
 """
 
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session
+from starlette.concurrency import run_in_threadpool
 
-from backend import sessions
+from backend import chat, sessions
 from backend.content import Problem, get_problems, load_texts
 from backend.db import get_session
 from backend.models import Participant
@@ -55,6 +58,13 @@ class HelpRequest(BaseModel):
     ts_client: int | None = None
 
 
+class ChatRequest(BaseModel):
+    step_index: int
+    message: Annotated[str, Field(min_length=1, max_length=chat.MAX_MESSAGE_LENGTH)]
+    answers: FourBlanks  # the participant's current blanks: the chatbot sees them (SPEC §6.2.1)
+    ts_client: int | None = None
+
+
 def find_participant(db: Session, token: str) -> Participant:
     participant = sessions.find_by_token(db, token)
     if participant is None:
@@ -73,7 +83,7 @@ def get_state(
     db: Session = Depends(get_session),
     problems: dict[str, Problem] = Depends(get_problems),
 ):
-    with sessions.session_lock:
+    with sessions.session_lock(token):
         participant = find_participant(db, token)
         sessions.ensure_started(db, participant)
         sessions.force_timeout_if_late(db, participant, problems)
@@ -88,7 +98,7 @@ def submit_step(
     db: Session = Depends(get_session),
     problems: dict[str, Problem] = Depends(get_problems),
 ):
-    with sessions.session_lock:
+    with sessions.session_lock(token):
         participant = find_participant(db, token)
         try:
             sessions.submit(db, participant, problems, body.step_index, body.answers, body.reason, body.data)
@@ -132,7 +142,7 @@ def ask_for_help(
     db: Session = Depends(get_session),
     problems: dict[str, Problem] = Depends(get_problems),
 ):
-    with sessions.session_lock:
+    with sessions.session_lock(token):
         participant = find_participant(db, token)
         try:
             revealed = sessions.request_help(db, participant, problems, body.step_index, body.level, body.ts_client)
@@ -140,3 +150,29 @@ def ask_for_help(
             raise HTTPException(status_code=409, detail=str(exc))
         db.commit()
         return {"revealed": revealed}
+
+
+@router.post("/session/{token}/chat")
+async def send_chat_message(
+    token: str,
+    body: ChatRequest,
+    db: Session = Depends(get_session),
+    problems: dict[str, Problem] = Depends(get_problems),
+):
+    """Server-sent events (see chat.py). The session lock is held only for the checks, never during the reply."""
+
+    def prepare() -> chat.ChatTurn:
+        with sessions.session_lock(token):
+            participant = find_participant(db, token)
+            return chat.prepare_turn(db, participant, problems, body.step_index, body.message, body.answers, body.ts_client)
+
+    try:
+        turn = await run_in_threadpool(prepare)
+    except chat.ChatLimitReached:
+        return StreamingResponse(chat.limit_stream(), media_type="text/event-stream")
+    except (sessions.StepConflict, sessions.ChatNotAllowed) as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    return StreamingResponse(chat.stream_turn(turn), media_type="text/event-stream", headers=headers)

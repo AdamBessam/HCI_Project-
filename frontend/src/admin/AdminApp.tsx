@@ -3,7 +3,19 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Message } from "../steps/SimpleSteps";
-import { EXPORT_FILES, exportUrl, getMe, listSessions, login, logout, type SessionSummary } from "./adminApi";
+import {
+  EXPORT_FILES,
+  exportUrl,
+  getLlmStatus,
+  getMe,
+  listSessions,
+  login,
+  logout,
+  testLlm,
+  type LlmStatus,
+  type SessionSummary,
+} from "./adminApi";
+import LlmStatusBox from "./LlmStatusBox";
 import NewSession from "./NewSession";
 import SessionDetailView from "./SessionDetail";
 import SessionList from "./SessionList";
@@ -85,6 +97,22 @@ function Dashboard({ timeScale }: { timeScale: number }) {
     return () => window.clearInterval(interval);
   }, [refresh]);
 
+  // LLM status: tested once when the page opens, then with the "Test LLM" button.
+  const [llmStatus, setLlmStatus] = useState<LlmStatus | null>(null);
+  const [testingLlm, setTestingLlm] = useState(false);
+  const runLlmTest = useCallback(() => {
+    setTestingLlm(true);
+    testLlm()
+      .catch(() => {})
+      .then(getLlmStatus)
+      .then(setLlmStatus)
+      .catch(() => {})
+      .finally(() => setTestingLlm(false));
+  }, []);
+  useEffect(runLlmTest, [runLlmTest]);
+  const llmDown = llmStatus?.last_test ? !llmStatus.last_test.reachable : false;
+  const totalCostUsd = sessions.reduce((total, session) => total + session.llm_cost_usd, 0);
+
   return (
     <div className="app admin">
       {timeScale !== 1 && (
@@ -100,7 +128,9 @@ function Dashboard({ timeScale }: { timeScale: number }) {
         </button>
       </header>
 
+      <LlmStatusBox status={llmStatus} testing={testingLlm} totalCostUsd={totalCostUsd} onTest={runLlmTest} />
       <NewSession
+        llmDown={llmDown}
         onCreated={(code) => {
           refresh();
           setSelected(code);

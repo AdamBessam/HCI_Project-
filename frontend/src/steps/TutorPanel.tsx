@@ -1,8 +1,8 @@
-// The "AI Tutor" panel shown next to training problems (SPEC §6).
-// The hints are identical in every version; only WHO decides which level is shown changes:
-//   answer_first  one button -> shows the full solution (level 4), nothing else
+// The "AI Tutor" hint panel shown next to system and learner training problems (SPEC §6.1).
+// The hints are identical in both versions; only WHO decides which level is shown changes:
 //   system        one button -> shows the next level, 1 -> 2 -> 3 -> 4, disabled after level 4
 //   learner       four buttons, any level in any order
+// (Version 1, answer_first, is the chatbot: ChatPanel.tsx.)
 // The server enforces these rules and logs every click (help_requested).
 // All buttons look the same on purpose: the layout must not push towards one level.
 
@@ -56,8 +56,7 @@ export default function TutorPanel({ token, stepIndex, tutor, texts, errorText, 
       </div>
     );
   } else {
-    // answer_first jumps to the full solution; system asks for the next level.
-    const nextLevel = tutor.mode === "answer_first" ? FULL_SOLUTION : revealed.length + 1;
+    const nextLevel = revealed.length + 1; // system: always the next level
     buttons = (
       <button
         type="button"
@@ -86,12 +85,13 @@ export default function TutorPanel({ token, stepIndex, tutor, texts, errorText, 
 }
 
 /**
- * Hint text with a tiny bit of formatting (see README "Writing hints"):
+ * Hint (or chat reply) text with a tiny bit of formatting (see README "Writing hints"):
  *   ```code block```  -> monospace block (an optional first line like "python" is dropped)
  *   `inline code`     -> monospace
+ *   **bold**          -> bold, only with `bold` (chat replies; hints are shown exactly as written)
  * Line breaks are kept.
  */
-export function HintText({ text }: { text: string }) {
+export function HintText({ text, bold = false }: { text: string; bold?: boolean }) {
   const pieces = text.split("```"); // odd positions are inside a code block
   return (
     <>
@@ -110,10 +110,17 @@ export function HintText({ text }: { text: string }) {
             {piece
               .trim()
               .split("`")
-              .map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part))}
+              .map((part, i) => {
+                if (i % 2 === 1) return <code key={i}>{part}</code>;
+                return bold ? <BoldText key={i} text={part} /> : part;
+              })}
           </p>
         );
       })}
     </>
   );
+}
+
+function BoldText({ text }: { text: string }) {
+  return <>{text.split("**").map((part, i) => (i % 2 === 1 ? <strong key={i}>{part}</strong> : part))}</>;
 }

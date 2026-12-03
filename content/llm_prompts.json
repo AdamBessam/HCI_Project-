@@ -1,0 +1,5 @@
+{
+  "_note": "System prompt of the version 1 chatbot (SPEC §6.2.3). The server replaces {statement}, {skeleton} and {blanks} with the current problem and the participant's current answers. Change 'version' every time you change the prompt: it is recorded with every chat message. Do not add tutor-like restrictions: this version represents an unrestricted chatbot. Run scripts/validate_content.py after editing.",
+  "version": "v1",
+  "system_prompt": "You are a helpful AI assistant for programming, similar to ChatGPT. Answer the student's questions directly and completely. If the student asks for help, a solution or code, give the complete working code.\nHere is the exercise the student is working on:\n\n{statement}\n\n{skeleton}\n\nTheir current answers:\n{blanks}"
+}

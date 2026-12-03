@@ -38,8 +38,19 @@ SUBMIT_EVENT_TYPES = {
     "debrief": "debrief_submitted",
 }
 
-# Only one request at a time may change a session (this also blocks double submissions).
-session_lock = threading.Lock()
+# One lock per session: requests of the same participant run one at a time (this also blocks double
+# submissions), while different participants never wait for each other (several run at once, SPEC §3.1).
+_session_locks: dict[str, threading.Lock] = {}
+_session_locks_guard = threading.Lock()
+
+# Creating a session picks the next free participant number: one creation at a time.
+creation_lock = threading.Lock()
+
+
+def session_lock(token: str) -> threading.Lock:
+    """The lock of the session with this token (use it as `with session_lock(token): ...`)."""
+    with _session_locks_guard:
+        return _session_locks.setdefault(token, threading.Lock())
 
 
 class StepConflict(Exception):
@@ -50,23 +61,27 @@ class HelpNotAllowed(Exception):
     """The requested hint level cannot be shown in this block's tutor mode (e.g. skipping a level in `system`)."""
 
 
+class ChatNotAllowed(Exception):
+    """A chat message outside the training steps of an answer_first block."""
+
+
 # --- helpers ---------------------------------------------------------------------------
 
 
 def log_event(db: Session, participant: Participant, event_type: str, payload=None, step_index=None, ts_client=None):
     step = participant.plan[step_index] if step_index is not None else {}
-    db.add(
-        Event(
-            participant_id=participant.id,
-            ts_server=now_ms(),
-            ts_client=ts_client,
-            type=event_type,
-            step_index=step_index,
-            block_index=step.get("block_index"),
-            problem_id=step.get("problem_id"),
-            payload=payload or {},
-        )
+    event = Event(
+        participant_id=participant.id,
+        ts_server=now_ms(),
+        ts_client=ts_client,
+        type=event_type,
+        step_index=step_index,
+        block_index=step.get("block_index"),
+        problem_id=step.get("problem_id"),
+        payload=payload or {},
     )
+    db.add(event)
+    return event
 
 
 def current_step(participant: Participant) -> dict:
@@ -281,16 +296,14 @@ def delete_unstarted(db: Session, participant: Participant) -> None:
 
 
 def level_allowed(mode: str, level: int, revealed: list[int]) -> bool:
-    """Can `level` be shown now, given the levels already shown on this problem? (SPEC §6)
+    """Can `level` be shown now, given the levels already shown on this problem? (SPEC §6.1)
 
-    answer_first: only the full solution (level 4).
     system:       only the next level, in order 1 -> 2 -> 3 -> 4.
     learner:      any level, any time.
+    answer_first: never. Version 1 is the chatbot (§6.2) and never falls back to the stored hints.
     """
     if level not in HINT_LEVELS:
         return False
-    if mode == "answer_first":
-        return level == 4
     if mode == "system":
         return level == len(revealed) + 1
     return mode == "learner"
@@ -327,6 +340,41 @@ def request_help(db: Session, participant: Participant, problems, step_index: in
         log_event(db, participant, "help_requested", {"mode": mode, "level_shown": level}, step_index, ts_client)
         levels = sorted(levels + [level])
     return hints_for_levels(problems[step["problem_id"]], levels)
+
+
+# --- chatbot (answer_first training steps, SPEC §6.2; the streaming itself is in chat.py) ----------------
+
+
+def is_chat_step(step: dict) -> bool:
+    return step["type"] == "training" and step["version"] == "answer_first"
+
+
+def chat_events(db: Session, participant: Participant, step_index: int | None = None) -> list[Event]:
+    """The participant's llm_message events (one per exchange), oldest first; only this step's if given."""
+    statement = select(Event).where(Event.participant_id == participant.id, Event.type == "llm_message")
+    if step_index is not None:
+        statement = statement.where(Event.step_index == step_index)
+    return list(db.exec(statement.order_by(Event.id)).all())
+
+
+def chat_messages_sent(db: Session, participant: Participant) -> int:
+    """Messages that count towards LLM_MAX_MESSAGES_PER_STUDENT: all of them except failed calls."""
+    return sum(1 for event in chat_events(db, participant) if not event.payload.get("error"))
+
+
+def chat_history(db: Session, participant: Participant, step_index: int) -> list[dict]:
+    """This problem's completed exchanges, as chat messages (the history resets for each problem)."""
+    messages = []
+    for event in chat_events(db, participant, step_index):
+        if event.payload.get("error") or event.payload.get("cancelled"):
+            continue
+        messages.append({"role": "user", "text": event.payload["participant_text"]})
+        messages.append({"role": "assistant", "text": event.payload["assistant_text"]})
+    return messages
+
+
+def chat_limit_reached(db: Session, participant: Participant) -> bool:
+    return chat_messages_sent(db, participant) >= config.LLM_MAX_MESSAGES_PER_STUDENT
 
 
 def store_client_events(db: Session, participant: Participant, events: list[dict]) -> int:
@@ -381,13 +429,19 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
         "remaining_ms": None if deadline is None else max(0, deadline - now_ms()),
         "problem": None,
         "draft_answers": None,
-        "tutor": None,  # training steps only: the mode and the hints already shown (never the others)
+        "tutor": None,  # system/learner training steps: the mode and the hints already shown (never the others)
+        "chat": None,  # answer_first training steps: this problem's chat so far, and whether the limit is reached
     }
     if step["problem_id"] is not None:
         problem = problems[step["problem_id"]]
         state["problem"] = public_problem(problem)
         state["draft_answers"] = draft_answers(db, participant, step["index"])
-        if step["type"] == "training":
+        if is_chat_step(step):
+            state["chat"] = {
+                "messages": chat_history(db, participant, step["index"]),
+                "limit_reached": chat_limit_reached(db, participant),
+            }
+        elif step["type"] == "training":
             levels = revealed_levels(db, participant, step["index"])
             state["tutor"] = {"mode": step["version"], "revealed": hints_for_levels(problem, levels)}
     return state
