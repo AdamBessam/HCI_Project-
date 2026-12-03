@@ -7,9 +7,8 @@ Local web app for our HCI lab study. See `SPEC.md` (the specification) and `PLAN
   statements.
 - **Step B (done):** version 1 (`answer_first`) is a chat with OpenAI GPT-4o mini, and participants connect from
   their own laptop over the local network.
-- **Still to come:**
-  - C: metrics and analysis. Until then, `blocks.csv` has no chat columns and the analysis is still v1.
-  - D: the new tests.
+- **Step C (done):** the final `blocks.csv` (chat measures for version 1, no pre-test columns) and the v2 analysis.
+- **Still to come:** D, the new tests.
 
 **Before the study:** the team must review the problems, hints, consent and debrief texts (all drafts), then run a pilot.
 
@@ -130,7 +129,7 @@ The **Export** buttons on the experimenter page download:
 | File | One row per | Content |
 |---|---|---|
 | `participants.csv` | participant | assignment, `time_scale` (filter out pilots), status, timestamps, background answers, debrief comment |
-| `blocks.csv` | participant × block | the analysis table of SPEC §11 (post-test score, solved post-test problems, help use, prediction gap, perceived control, times...). Only sessions that have started. Until v2 step C, the old `pre_score`, `gain` and `time_pre_s` columns are still there, always empty. |
+| `blocks.csv` | participant × block | the analysis table of SPEC §11: post-test score, solved post-test problems (0–2), help use, prediction gap (predicted − solved), perceived control, chat use and cost (version 1), times. For version 1, the help columns come from the chat (messages, replies with a full solution). Only sessions that have started. |
 | `attempts.csv` | submitted problem | answers, per-blank results, score, override, final score, needs review, submit reason, duration |
 | `events.csv` | logged event | every action, with the payload as JSON text. Each chatbot exchange is an `llm_message` event: participant text, full reply, model, prompt version, latency, tokens, error, `cancelled`, `contains_solution`. There are also `llm_error` and `llm_limit_reached` events. |
 | `dump.json` | — | every table as JSON, plus the block metrics |
@@ -143,9 +142,6 @@ at the top of `backend/metrics.py`.
 
 `analysis/analyze.py` reads `blocks.csv` and `participants.csv` and writes a report with tables and figures.
 
-> **v2:** the analysis below is still the v1 one, and v2 step C will update it. v2 exports have no pre-test, so `gain`
-> is empty and RQ1 says "not computable" until then.
-
 ```powershell
 .venv\Scripts\python.exe -m pip install -r analysis\requirements.txt   # once (numpy, scipy, matplotlib)
 # put the two exported files in analysis\data\ (this folder is gitignored), then:
@@ -155,11 +151,15 @@ at the top of `backend/metrics.py`.
 - **Output:** `report.md` (every result in words, ready for the results section), `descriptives.csv`, `tests.csv`
   (statistic, p, Holm-corrected p, effect size) and 5 figures (`fig_*.png`).
 - **Tests run:**
-  - **Manipulation check:** Wilcoxon learner vs system on `manip_check`.
-  - **RQ1:** Friedman on `gain`, plus pairwise Wilcoxon tests with Holm correction.
-  - **RQ1.2:** Spearman `full_solution_share` vs `gain`, within system and within learner.
-  - **RQ2:** Friedman on `gap`, plus the same pairwise tests.
+  - **RQ1:** Friedman on `post_score`, plus pairwise Wilcoxon tests with Holm correction.
+  - **RQ1.2:** Spearman `full_solution_share` vs `post_score`, within each version (free chatbot, system, learner).
+  - **RQ2:** Friedman on `gap` (predicted − solved), plus the same pairwise tests.
+  - **Perceived control:** Friedman on `perceived_control`, plus the same pairwise tests.
+  - **Manipulation check:** Wilcoxon learner vs system on `manip_check`. It is skipped when the column is empty
+    (`ASK_MANIP_CHECK=false`).
   - **Effect sizes:** Kendall's W, rank-biserial r, ρ.
+- **Figures:** post-test score, predicted vs solved, prediction gap, perceived control (+ manipulation check), and the
+  RQ1.2 scatter plots.
 - **Who is analysed:** α = 0.05. Unfinished sessions and pilots (`time_scale` ≠ 1) are excluded; use
   `--include-incomplete` / `--include-pilots` to keep them, and `--alpha 0.01` to change α. A participant missing a
   value is left out of the tests that need it (see each n).
@@ -308,6 +308,6 @@ flags the session. The app never falls back to the stored hints, because that wo
 | `frontend/src/admin/` | Experimenter page: login, LLM status, new session, sessions list, session detail, exports |
 | `scripts/validate_content.py` | Checks `problems.json`, `texts.json` and `llm_prompts.json` |
 | `backend/tests/test_e2e.py` | End-to-end test: a full session in a real browser |
-| `analysis/analyze.py` | Statistics: descriptives, manipulation check, RQ1, RQ1.2, RQ2, figures, report |
+| `analysis/analyze.py` | Statistics: descriptives, RQ1, RQ1.2, RQ2, perceived control, manipulation check, figures, report |
 | `analysis/simulate.py` | Writes fake exports to try the analysis before the study |
 | `scripts/create_session.py` | Creates a participant session from the command line |

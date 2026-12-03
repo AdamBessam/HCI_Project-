@@ -23,7 +23,7 @@
 - [x] **B. LLM and network** (Changes 4, 5): `backend/llm.py` (OpenAI-compatible + fake), `content/llm_prompts.json`,
       `run.py`, streaming chat panel, question limit, logging, `contains_solution`, cost, admin LLM status, LAN URL,
       localhost-only admin.
-- [ ] **C. Metrics, exports, analysis** (Change 6): final `blocks.csv` columns, `answer_first` help metrics, `llm_*`
+- [x] **C. Metrics, exports, analysis** (Change 6): final `blocks.csv` columns, `answer_first` help metrics, `llm_*`
       columns, `analyze.py` (RQ1 on `post_score`, RQ1.2 in all 3 versions, RQ2, perceived control, conditional
       manipulation check), `simulate.py`, report and figures.
 - [ ] **D. Tests:** update the existing ones and add the tests listed in SPEC §14 (chat with the fake provider, limit,
@@ -158,6 +158,43 @@ Step B:
      `make serve` runs it. `make dev` uses `uvicorn --reload`, so in development use `LLM_PROVIDER=fake`, or set
      `LLM_API_KEY` in that terminal.
 
+Step C:
+
+108. **`blocks.csv` column order** follows the SPEC §11 table: assignment, scores, help measures, prediction,
+     questionnaire, `llm_*`, times, `needs_review`.
+109. **`answer_first` help measures:**
+     - **`help_requests` and `llm_messages`:** both count every message sent, failed or cancelled ones too (the
+       participant did ask for help), so they are equal. `llm_messages` is kept because the spec lists it in the
+       `llm_*` group.
+     - **Not the limit's count:** the question limit ignores failed calls (decision 92), so the limit's count can be
+       lower.
+110. **"First reply" for `jumped_to_solution_count`:** the first message on that problem that did not fail. A failed
+     message got no reply.
+111. **`time_to_first_help_s` for the chat:**
+     - **Start and end:** from `problem_shown` to the moment the first message was sent.
+     - **Clock:** the browser time sent with the message (`ts_client`).
+     - **Without a browser time:** the server time of the event minus its latency, because `llm_message` is logged
+       when the reply ends.
+112. **`contains_solution` in the metrics:** only `true` counts. `null` (check not finished yet, or failed) counts as
+     "no solution". The check takes a few seconds after a reply, so this only matters for an export taken right
+     after a chat.
+113. **`llm_mean_latency_ms`:** mean over complete replies only; failed and cancelled ones are left out, because
+     their time is not a reply time.
+114. **`llm_cost_usd`:** the sum over all of the block's messages, rounded to 6 decimals. Failed and cancelled calls
+     report no tokens, so they count as 0; the real cost of a cancelled reply is slightly underestimated.
+115. **Empty `llm_*` columns:** for `system` and `learner` blocks they are empty. An `answer_first` block without any
+     message has `llm_messages` 0, `llm_cost_usd` 0 and an empty `llm_mean_latency_ms`.
+116. **Analysis:**
+     - **Test order in `tests.csv`:** RQ1, RQ1.2 (3 versions), RQ2, perceived control, then the manipulation check.
+       The check is skipped, with a sentence in the report, when `manip_check` has no data.
+     - **Version 1's label** in the report and figures is "Free chatbot".
+     - **Figures:** post-test score, predicted vs solved (it replaces the old pre/post figure), gap (in problems,
+       −2 to 2), perceived control + manipulation check, and RQ1.2 with one panel per version.
+     - **Report:** it also gives the mean chat use and the estimated total cost.
+     - **Old exports:** a missing column is read as empty instead of crashing.
+117. **`simulate.py`:** the invented effects now include chat use for version 1, two post-test problem scores per
+     block (`post_solved` = scores of 100), and a prediction of 0–2. The data are still fake, with codes `SIM…`.
+
 ### v2 questions
 None blocking. For the team, before the study:
 - The consent wording about OpenAI (what is sent, how long OpenAI keeps it) needs the team's and the supervisor's approval.
@@ -243,6 +280,27 @@ None blocking. For the team, before the study:
   - **The `getpass` prompt:** it needs a console.
 - **Still for step C:** `blocks.csv` has no `llm_*` columns yet, and the `answer_first` help metrics still read the
   hint clicks, so they are 0.
+
+### v2 step C report
+- **`blocks.csv`:**
+  - **Final columns:** `pre_score`, `gain` and `time_pre_s` are removed. `llm_messages`, `llm_mean_latency_ms` and
+    `llm_cost_usd` are added (`post_solved`, `perceived_control`, `predicted` 0–2 and the new `gap` came in step A).
+  - **`metrics.py`:** it now has `hint_metrics` (system/learner, unchanged definitions) and `chat_metrics`
+    (`answer_first`, from the `llm_message` events). The export and the admin session detail use them.
+- **Analysis:** `analyze.py` runs RQ1 on `post_score`, RQ1.2 within each of the 3 versions, RQ2 on `gap`, perceived
+  control, and the manipulation check (only if asked). The report wording and the 5 figures are updated (checked by
+  eye on simulated data: no label collisions, versions named, colours unchanged).
+- **`simulate.py`:** v2 format, with invented chat use for version 1.
+- **Tests:** **198 passed** (`pytest`, including the browser test).
+  - **`test_metrics`:** block 1 is now a chat. It covers a failed first message, a cancelled reply, a message without
+    a browser time, latency, cost, "first reply", and empty blocks of both kinds.
+  - **`test_analyze`:** the new analyses, plus a new test for the skipped manipulation check.
+  - **End-to-end:** it checks block 1's chat measures in the real export (share 0.5, 1 jump, 2 messages, cost > 0).
+- **Validator:** 0 errors, 18 warnings (the drafts, unchanged). **Frontend:** `tsc` 0 errors, build OK.
+- **On 24 simulated participants (invented effects, the numbers mean nothing):**
+  - **Found, as built into the fake data:** RQ1 χ²(2) = 20.16, p < .001; RQ2 χ²(2) = 13.61, p = .001; perceived
+    control χ²(2) = 28.08, p < .001; manipulation check p = .001.
+  - **RQ1.2:** ρ from −0.12 to −0.46 across the 3 versions.
 
 ## What the app does (in my own words, v1)
 

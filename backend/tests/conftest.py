@@ -12,6 +12,8 @@ os.environ["ASK_MANIP_CHECK"] = "true"
 os.environ["ALLOW_REMOTE_ADMIN"] = "false"
 os.environ["LLM_PROVIDER"] = "fake"
 os.environ["LLM_MAX_MESSAGES_PER_STUDENT"] = "10"
+os.environ["LLM_PRICE_INPUT_PER_M"] = "0.15"
+os.environ["LLM_PRICE_OUTPUT_PER_M"] = "0.60"
 os.environ.pop("LLM_API_KEY", None)
 
 from fastapi.testclient import TestClient  # noqa: E402

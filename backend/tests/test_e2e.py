@@ -266,8 +266,12 @@ def test_full_session_in_a_real_browser(server, browser):
     assert [(row["predicted"], row["post_solved"], row["gap"]) for row in blocks] == [
         ("2", "2", "0"), ("2", "2", "0"), ("2", "1", "1"),  # block 3: one post-test problem not solved
     ]
-    # Block 1 (answer_first) help metrics come from the chat in v2 step C; for now, check the chat log itself.
-    assert (blocks[1]["highest_level_max"], blocks[1]["help_requests"]) == ("2", "2")
+    # Block 1 (answer_first): help measures from the chat. Problem 1 got a hint, problem 2 the full solution at once.
+    chat_block = blocks[0]
+    assert (chat_block["full_solution_share"], chat_block["jumped_to_solution_count"]) == ("0.5", "1")
+    assert (chat_block["help_requests"], chat_block["llm_messages"], chat_block["highest_level_max"]) == ("2", "2", "")
+    assert float(chat_block["llm_cost_usd"]) > 0 and float(chat_block["llm_mean_latency_ms"]) >= 0
+    assert (blocks[1]["highest_level_max"], blocks[1]["help_requests"], blocks[1]["llm_messages"]) == ("2", "2", "")
     assert (blocks[2]["highest_level_max"], blocks[2]["help_requests"]) == ("3", "1")
     assert all(row["perceived_control"] == "4.0" and row["manip_check"] == "4" for row in blocks)
 

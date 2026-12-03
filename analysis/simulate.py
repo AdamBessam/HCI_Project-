@@ -5,7 +5,8 @@ Usage, from the repo root:
     python analysis/analyze.py --data analysis/simulated --out analysis/simulated/output
 
 The effects below are INVENTED, only so that the analysis has something to find. The files use the
-exact format of the experimenter page's exports. Never mix them with real data: codes start with "SIM".
+exact format of the experimenter page's exports (v2: no pre-test, prediction 0-2, chatbot columns).
+Never mix them with real data: codes start with "SIM".
 """
 
 import argparse
@@ -22,12 +23,12 @@ from backend.counterbalance import assign  # noqa: E402
 from backend.export import PARTICIPANT_COLUMNS  # noqa: E402
 from backend.metrics import BLOCK_COLUMNS  # noqa: E402
 
-# Invented effects: mean gain, chance to reach the full solution on a training problem,
-# overconfidence of the prediction, and felt control (1-7).
+# Invented effects: mean score of one post-test problem, chance to get the full solution on a training
+# problem, overconfidence of the prediction (in problems), felt control (1-7), chat messages (chatbot only).
 EFFECTS = {
-    "answer_first": {"gain": 5, "solution": 0.85, "overconfidence": 20, "control": 2.5},
-    "system": {"gain": 20, "solution": 0.35, "overconfidence": 10, "control": 3.5},
-    "learner": {"gain": 15, "solution": 0.45, "overconfidence": 5, "control": 5.5},
+    "answer_first": {"post": 65, "solution": 0.8, "overconfidence": 0.7, "control": 3.0, "messages": 4},
+    "system": {"post": 85, "solution": 0.35, "overconfidence": 0.3, "control": 3.5},
+    "learner": {"post": 78, "solution": 0.45, "overconfidence": 0.1, "control": 5.5},
 }
 
 
@@ -37,14 +38,43 @@ def snap(value, step, low=0.0, high=100.0) -> float:
 
 
 def levels_shown(version, reached, rng) -> list[int]:
-    """Hint levels shown, in order, on one training problem (follows the rules of each mode)."""
-    if version == "answer_first":
-        return [4] if reached else []
+    """Hint levels shown, in order, on one training problem (system and learner rules)."""
     if version == "system":
         return [1, 2, 3, 4] if reached else list(range(1, int(rng.integers(0, 4)) + 1))
     if reached:  # learner
         return [4] if rng.random() < 0.5 else [int(rng.integers(1, 4)), 4]
     return [int(rng.integers(1, 4))] if rng.random() < 0.6 else []
+
+
+def help_columns(version, effect, rng) -> dict:
+    """The help measures of one block: from the chat (answer_first) or from the hint clicks."""
+    reached = [rng.random() < effect["solution"] for _ in range(2)]
+    share = sum(reached) / 2
+    if version == "answer_first":
+        messages = [int(rng.poisson(effect["messages"] / 2)) for _ in range(2)]
+        messages = [max(m, 1) if got else m for m, got in zip(messages, reached)]  # a solution needs a question
+        total = min(sum(messages), 10)  # the question limit
+        first = [rng.uniform(10, 90) for m in messages if m]
+        return {
+            "full_solution_share": share,
+            "jumped_to_solution_count": sum(1 for got in reached if got and rng.random() < 0.5),
+            "highest_level_max": "",
+            "help_requests": total,
+            "time_to_first_help_s": round(float(np.mean(first)), 2) if first else "",
+            "llm_messages": total,
+            "llm_mean_latency_ms": round(float(rng.uniform(1500, 6000))) if total else "",
+            "llm_cost_usd": round(total * float(rng.uniform(0.0002, 0.0006)), 6),
+        }
+    problems = [levels_shown(version, got, rng) for got in reached]
+    first = [rng.uniform(10, 90) for levels in problems if levels]
+    return {
+        "full_solution_share": share,
+        "jumped_to_solution_count": sum(1 for levels in problems if levels and levels[0] == 4),
+        "highest_level_max": max((max(levels) for levels in problems if levels), default=0),
+        "help_requests": sum(len(levels) for levels in problems),
+        "time_to_first_help_s": round(float(np.mean(first)), 2) if first else "",
+        "llm_messages": "", "llm_mean_latency_ms": "", "llm_cost_usd": "",
+    }
 
 
 def simulate(n: int, seed: int = 1) -> tuple[list[dict], list[dict]]:
@@ -67,27 +97,21 @@ def simulate(n: int, seed: int = 1) -> tuple[list[dict], list[dict]]:
             participant[f"block{block_index}_version"] = version
             participant[f"block{block_index}_subtopic"] = subtopic
             effect = EFFECTS[version]
-            problems = [levels_shown(version, rng.random() < effect["solution"], rng) for _ in range(2)]
-            share = sum(4 in levels for levels in problems) / 2
-            pre = snap(rng.normal(40 + 15 * skill, 20), 25)
-            post = snap(pre + rng.normal(effect["gain"] - 15 * share, 18), 12.5)  # mean of 2 problems
-            predicted = snap(post + rng.normal(effect["overconfidence"], 12), 5)
+            help_measures = help_columns(version, effect, rng)
+            share = help_measures["full_solution_share"]
+            post_problems = [snap(rng.normal(effect["post"] + 15 * skill - 20 * share, 25), 25) for _ in range(2)]
+            solved = sum(1 for score in post_problems if score == 100)
+            predicted = int(min(2, max(0, round(solved + rng.normal(effect["overconfidence"], 0.7)))))
             control = rng.normal(effect["control"], 1)
-            first_help = [rng.uniform(10, 90) for levels in problems if levels]
             blocks.append({
                 "participant_code": code, "number": number, "order_letter": order_letter, "rotation": rotation,
                 "block_index": block_index, "version": version, "subtopic": subtopic,
-                "pre_score": pre, "train_score": snap(rng.normal(55 + 25 * share + 10 * skill, 20), 12.5),
-                "post_score": post, "gain": post - pre,
-                "full_solution_share": share,
-                "jumped_to_solution_count": sum(1 for levels in problems if levels and levels[0] == 4),
-                "highest_level_max": max((max(levels) for levels in problems if levels), default=0),
-                "help_requests": sum(len(levels) for levels in problems),
-                "time_to_first_help_s": round(float(np.mean(first_help)), 2) if first_help else "",
-                "predicted": predicted, "gap": predicted - post,
+                "train_score": snap(rng.normal(55 + 25 * share + 10 * skill, 20), 12.5),
+                "post_score": sum(post_problems) / 2, "post_solved": solved,
+                **help_measures,
+                "predicted": predicted, "gap": predicted - solved,
                 "perceived_control": round(float(min(7, max(1, control))), 3),
                 "manip_check": int(min(7, max(1, round(control + rng.normal(0, 0.7))))),
-                "time_pre_s": round(float(rng.uniform(50, 120)), 2),
                 "time_train_s": round(float(rng.uniform(150, 360)), 2),
                 "time_post_s": round(float(rng.uniform(120, 240)), 2),
                 "needs_review": False,

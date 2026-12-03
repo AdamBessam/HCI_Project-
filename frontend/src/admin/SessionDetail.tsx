@@ -17,7 +17,8 @@ const REFRESH_MS = 5000;
 const OVERRIDE_CHOICES = [0, 25, 50, 75, 100];
 const METRIC_COLUMNS = [
   "block_index", "version", "subtopic", "train_score", "post_score", "post_solved", "full_solution_share",
-  "help_requests", "highest_level_max", "predicted", "gap", "perceived_control", "manip_check", "needs_review",
+  "help_requests", "highest_level_max", "predicted", "gap", "perceived_control", "manip_check", "llm_messages",
+  "llm_cost_usd", "needs_review",
 ];
 
 interface Props {

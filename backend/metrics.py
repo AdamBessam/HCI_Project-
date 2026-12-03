@@ -11,15 +11,29 @@ Rules worth knowing when reading the CSV:
   post-test problems were submitted, and gap = predicted - post_solved (both 0-2).
 - perceived_control reverses the items whose `reversed` flag is true in content/texts.json.
 - needs_review is true only for attempts that need review AND have no override yet.
-- time_to_first_help_s uses the browser clock (problem_shown -> help_requested) when both events
-  have it; otherwise the server clock, from step_started.
+- time_to_first_help_s starts at problem_shown (browser clock) when the browser sent it, otherwise at
+  step_started (server clock); both ends use the browser clock when they both have it.
 
-v2 step A: there is no pre-test any more, so pre_score, gain and time_pre_s are always empty.
-Step C removes them and adds the chatbot columns (SPEC §11).
+Help measures, which depend on the version:
+- system / learner (hint buttons, help_requested events): full_solution_share = share of the 2 training
+  problems where level 4 was shown; jumped_to_solution_count = problems where the first click showed
+  level 4; highest_level_max = highest level shown (0 = no help); help_requests = clicks.
+  The llm_* columns are empty.
+- answer_first (the chatbot, llm_message events): full_solution_share = share of the 2 training problems
+  where a reply had contains_solution = true; jumped_to_solution_count = problems where the FIRST reply
+  (the first message that did not fail) had it; highest_level_max is empty (not applicable);
+  help_requests = participant messages (all of them, failed or cancelled ones too);
+  time_to_first_help_s = time to the first message.
+  llm_messages = the same count; llm_mean_latency_ms = mean over complete replies (not failed, not
+  cancelled); llm_cost_usd = estimated from the token counts and the configured prices (failed and
+  cancelled calls report no tokens, so they cost 0 here).
+  contains_solution is computed a few seconds after each reply; an export taken during those seconds
+  counts that reply as "no solution".
 """
 
 from sqlmodel import Session, col, select
 
+from backend import llm
 from backend.models import Attempt, Event, Participant, StepResponse
 from backend.questionnaires import control_items
 
@@ -28,10 +42,11 @@ SOLVED_SCORE = 100
 
 BLOCK_COLUMNS = [
     "participant_code", "number", "order_letter", "rotation", "block_index", "version", "subtopic",
-    "pre_score", "train_score", "post_score", "post_solved", "gain",
+    "train_score", "post_score", "post_solved",
     "full_solution_share", "jumped_to_solution_count", "highest_level_max", "help_requests", "time_to_first_help_s",
     "predicted", "gap", "perceived_control", "manip_check",
-    "time_pre_s", "time_train_s", "time_post_s", "needs_review",
+    "llm_messages", "llm_mean_latency_ms", "llm_cost_usd",
+    "time_train_s", "time_post_s", "needs_review",
 ]
 
 
@@ -74,25 +89,40 @@ def solved_count(post_scores: list[int], post_problems: int) -> int | None:
     return sum(1 for score in post_scores if score == SOLVED_SCORE)
 
 
-def help_metrics(training_steps: list[int], events: list[Event]) -> dict:
-    """Tutor use on the training problems of one block (`events`: that block's events)."""
+# --- help measures ---------------------------------------------------------------------------------------
+
+
+def problem_start(step: int, events: list[Event]) -> Event | None:
+    """When the participant first saw this problem: problem_shown (browser), else step_started (server)."""
+    shown = [e for e in events if e.step_index == step and e.type == "problem_shown"]
+    if shown:
+        return min(shown, key=lambda e: e.ts_client if e.ts_client is not None else e.ts_server)
+    started = [e for e in events if e.step_index == step and e.type == "step_started"]
+    return started[0] if started else None
+
+
+def mean_seconds_to_first_help(first_help: dict[int, Event], events: list[Event]) -> float | None:
+    """Mean over the training problems with help of the seconds from the problem's start to the first help."""
+    delays = []
+    for step, help_event in first_help.items():
+        start = problem_start(step, events)
+        if start is not None:
+            delays.append(seconds_between(start, help_event))
+    return round(mean(delays), 2) if delays else None
+
+
+NO_LLM = {"llm_messages": None, "llm_mean_latency_ms": None, "llm_cost_usd": None}
+
+
+def hint_metrics(training_steps: list[int], events: list[Event]) -> dict:
+    """system / learner: tutor use on the training problems of one block (`events`: that block's events)."""
     helps = sorted((e for e in events if e.type == "help_requested"), key=lambda e: e.id)
     levels_by_step = {step: [e.payload["level_shown"] for e in helps if e.step_index == step] for step in training_steps}
-
-    delays = []
+    first_help = {}
     for step in training_steps:
         step_helps = [e for e in helps if e.step_index == step]
-        if not step_helps:
-            continue
-        shown = [e for e in events if e.step_index == step and e.type == "problem_shown"]
-        started = [e for e in events if e.step_index == step and e.type == "step_started"]
-        if shown:
-            start = min(shown, key=lambda e: e.ts_client if e.ts_client is not None else e.ts_server)
-        elif started:
-            start = started[0]
-        else:
-            continue
-        delays.append(seconds_between(start, step_helps[0]))
+        if step_helps:
+            first_help[step] = step_helps[0]
 
     all_levels = [level for levels in levels_by_step.values() for level in levels]
     reached_solution = [FULL_SOLUTION in levels for levels in levels_by_step.values()]
@@ -101,8 +131,46 @@ def help_metrics(training_steps: list[int], events: list[Event]) -> dict:
         "jumped_to_solution_count": sum(1 for levels in levels_by_step.values() if levels and levels[0] == FULL_SOLUTION),
         "highest_level_max": max(all_levels, default=0),
         "help_requests": len(helps),
-        "time_to_first_help_s": round(mean(delays), 2) if delays else None,
+        "time_to_first_help_s": mean_seconds_to_first_help(first_help, events),
+        **NO_LLM,
     }
+
+
+def sent_at(message: Event) -> Event:
+    """When a chat message was SENT. llm_message is logged when the reply ends, so its server time minus the
+    latency is the sending time; the browser time (ts_client) is already the sending time."""
+    return Event(ts_server=message.ts_server - (message.payload.get("latency_ms") or 0), ts_client=message.ts_client)
+
+
+def chat_metrics(training_steps: list[int], events: list[Event]) -> dict:
+    """answer_first: the same help measures, from the chat, plus the llm_* columns (`events`: that block's events)."""
+    messages = sorted((e for e in events if e.type == "llm_message"), key=lambda e: e.id)
+    by_step = {step: [e for e in messages if e.step_index == step] for step in training_steps}
+    replies = {step: [e for e in step_messages if not e.payload.get("error")] for step, step_messages in by_step.items()}
+    first_message = {step: sent_at(step_messages[0]) for step, step_messages in by_step.items() if step_messages}
+
+    def has_solution(event: Event) -> bool:
+        return event.payload.get("contains_solution") is True
+
+    complete = [e for e in messages if not e.payload.get("error") and not e.payload.get("cancelled")]
+    latencies = [e.payload["latency_ms"] for e in complete if e.payload.get("latency_ms") is not None]
+    cost = sum(llm.cost_usd(e.payload.get("tokens_in"), e.payload.get("tokens_out")) for e in messages)
+    return {
+        "full_solution_share": (
+            sum(1 for step_replies in replies.values() if any(map(has_solution, step_replies))) / len(training_steps)
+            if training_steps else None
+        ),
+        "jumped_to_solution_count": sum(1 for step_replies in replies.values() if step_replies and has_solution(step_replies[0])),
+        "highest_level_max": None,  # no hint levels in the chat
+        "help_requests": len(messages),
+        "time_to_first_help_s": mean_seconds_to_first_help(first_message, events),
+        "llm_messages": len(messages),
+        "llm_mean_latency_ms": round(mean(latencies)) if latencies else None,
+        "llm_cost_usd": round(cost, 6),
+    }
+
+
+# --- one row per block -----------------------------------------------------------------------------------
 
 
 def block_rows(participant: Participant, attempts: list, responses: list, events: list) -> list[dict]:
@@ -126,47 +194,43 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         def step_indexes(step_type):
             return [s["index"] for s in participant.plan if s["block_index"] == block_index and s["type"] == step_type]
 
-        pre_scores = scores("pre")
-        pre_score = pre_scores[0] if pre_scores else None
-        post_score = mean(scores("post"))
         post_solved = solved_count(scores("post"), len(step_indexes("post_test")))
         prediction = answers_of("prediction")
         predicted = prediction["predicted"] if prediction else None
         questionnaire = answers_of("questionnaire")
-        training_steps = step_indexes("training")
         block_events = [e for e in events if e.block_index == block_index]
+        if version == "answer_first":
+            help_measures = chat_metrics(step_indexes("training"), block_events)
+        else:
+            help_measures = hint_metrics(step_indexes("training"), block_events)
 
-        rows.append(
-            {
-                "participant_code": participant.code,
-                "number": participant.number,
-                "order_letter": participant.order_letter,
-                "rotation": participant.rotation,
-                "block_index": block_index,
-                "version": version,
-                "subtopic": subtopic,
-                "pre_score": pre_score,
-                "train_score": mean(scores("train")),
-                "post_score": post_score,
-                "post_solved": post_solved,
-                "gain": difference(post_score, pre_score),
-                **help_metrics(training_steps, block_events),
-                "predicted": predicted,
-                "gap": difference(predicted, post_solved),
-                "perceived_control": perceived_control(questionnaire, items),
-                "manip_check": questionnaire.get("manip_check") if questionnaire else None,
-                "time_pre_s": total_seconds("pre"),
-                "time_train_s": total_seconds("train"),
-                "time_post_s": total_seconds("post"),
-                "needs_review": any(a.needs_review and a.override_score is None for a in block_attempts),
-            }
-        )
+        row = {
+            "participant_code": participant.code,
+            "number": participant.number,
+            "order_letter": participant.order_letter,
+            "rotation": participant.rotation,
+            "block_index": block_index,
+            "version": version,
+            "subtopic": subtopic,
+            "train_score": mean(scores("train")),
+            "post_score": mean(scores("post")),
+            "post_solved": post_solved,
+            **help_measures,
+            "predicted": predicted,
+            "gap": difference(predicted, post_solved),
+            "perceived_control": perceived_control(questionnaire, items),
+            "manip_check": questionnaire.get("manip_check") if questionnaire else None,
+            "time_train_s": total_seconds("train"),
+            "time_post_s": total_seconds("post"),
+            "needs_review": any(a.needs_review and a.override_score is None for a in block_attempts),
+        }
+        rows.append({column: row[column] for column in BLOCK_COLUMNS})
     return rows
 
 
 # --- loading from the database ----------------------------------------------------------------------
 
-METRIC_EVENT_TYPES = ["help_requested", "problem_shown", "step_started"]
+METRIC_EVENT_TYPES = ["help_requested", "llm_message", "problem_shown", "step_started"]
 
 
 def participant_block_rows(db: Session, participant: Participant) -> list[dict]:

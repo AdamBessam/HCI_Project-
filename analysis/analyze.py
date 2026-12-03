@@ -1,4 +1,4 @@
-"""Statistical analysis of the study (SPEC §1 research questions, SPEC §14 milestone 7).
+"""Statistical analysis of the study (SPEC §1 research questions, SPEC §11.1).
 
 Reads the two exports of the experimenter page, blocks.csv and participants.csv, and writes
 into the output folder:
@@ -15,10 +15,11 @@ Usage, from the repo root:
 By default, sessions that are not completed and pilot sessions (time_scale != 1) are excluded.
 
 Analyses (within-subjects: every participant used the 3 versions):
-    Manipulation check  Wilcoxon signed-rank on manip_check, learner vs system
-    RQ1    Friedman on gain (post - pre), then pairwise Wilcoxon tests with Holm correction
-    RQ1.2  Spearman correlation full_solution_share vs gain, within system and within learner
-    RQ2    Friedman on gap (predicted - post), then pairwise Wilcoxon tests with Holm correction
+    RQ1                Friedman on post_score, then pairwise Wilcoxon tests with Holm correction
+    RQ1.2              Spearman full_solution_share vs post_score, within each version (answer_first, system, learner)
+    RQ2                Friedman on gap (predicted - solved), then the same pairwise tests
+    Perceived control  Friedman on perceived_control, then the same pairwise tests
+    Manipulation check Wilcoxon signed-rank on manip_check, learner vs system (only if the question was asked)
 Effect sizes: Kendall's W (Friedman), matched-pairs rank-biserial r (Wilcoxon), Spearman's rho.
 A test needs every value it uses: a participant missing one of them is left out of that test (see n).
 
@@ -44,7 +45,7 @@ HERE = Path(__file__).resolve().parent
 NAN = math.nan
 
 VERSIONS = ["answer_first", "system", "learner"]
-VERSION_LABELS = {"answer_first": "Answer-first", "system": "System-controlled", "learner": "Learner-controlled"}
+VERSION_LABELS = {"answer_first": "Free chatbot", "system": "System-controlled", "learner": "Learner-controlled"}
 PAIRS = [("answer_first", "system"), ("answer_first", "learner"), ("system", "learner")]
 
 # One fixed color per version (colorblind-safe, validated as a set), plus neutral inks.
@@ -52,27 +53,33 @@ VERSION_COLORS = {"answer_first": "#257de0", "system": "#f47230", "learner": "#0
 INK, INK_SECONDARY, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 
 MEASURES = {  # blocks.csv column -> label
-    "pre_score": "Pre-test score",
-    "train_score": "Training score (with help)",
-    "post_score": "Post-test score",
-    "gain": "Learning gain (post - pre)",
+    "train_score": "Training score (with help, 0-100)",
+    "post_score": "Post-test score (0-100)",
+    "post_solved": "Post-test problems solved (0-2)",
     "full_solution_share": "Share of training problems where the full solution was shown",
     "jumped_to_solution_count": "Training problems where the first help was the full solution",
-    "highest_level_max": "Highest hint level shown",
-    "help_requests": "Help requests",
+    "highest_level_max": "Highest hint level shown (hint versions)",
+    "help_requests": "Help requests (clicks, or chat messages)",
     "time_to_first_help_s": "Seconds to the first help request",
-    "predicted": "Predicted post-test score",
-    "gap": "Prediction gap (predicted - post)",
+    "predicted": "Predicted problems solved (0-2)",
+    "gap": "Prediction gap (predicted - solved)",
     "perceived_control": "Perceived control (1-7)",
     "manip_check": "Manipulation check (1-7)",
-    "time_pre_s": "Time on the pre-test (s)",
+    "llm_messages": "Chat messages (free chatbot)",
+    "llm_mean_latency_ms": "Mean chat reply time in ms (free chatbot)",
+    "llm_cost_usd": "Estimated chat cost in USD (free chatbot)",
     "time_train_s": "Time on training (s)",
     "time_post_s": "Time on the post-test (s)",
 }
 REPORT_MEASURES = [  # the ones shown in report.md (all of them are in descriptives.csv)
-    "pre_score", "train_score", "post_score", "gain", "full_solution_share", "help_requests",
-    "highest_level_max", "predicted", "gap", "perceived_control", "manip_check",
+    "train_score", "post_score", "post_solved", "full_solution_share", "help_requests", "predicted", "gap",
+    "perceived_control", "manip_check",
 ]
+SOLUTION_DEFINITION = (
+    "`full_solution_share` is the share of the 2 training problems where the full solution was shown: hint level 4 "
+    "for the system- and learner-controlled versions; for the free chatbot, a reply containing code that passes all "
+    "the problem's hidden tests"
+)
 
 
 # --- data ------------------------------------------------------------------------------------------
@@ -90,8 +97,8 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
-def to_number(text: str) -> float:
-    """CSV cell -> float; an empty cell (missing value) -> NaN."""
+def to_number(text: str | None) -> float:
+    """CSV cell -> float; an empty cell (missing value) or a missing column -> NaN."""
     return float(text) if text not in ("", None) else NAN
 
 
@@ -118,7 +125,7 @@ def load_data(data_dir: Path, include_pilots=False, include_incomplete=False):
             continue
         block = {"participant_code": row["participant_code"], "version": row["version"],
                  "block_index": int(row["block_index"]), "needs_review": row["needs_review"] == "True"}
-        block.update({measure: to_number(row[measure]) for measure in MEASURES})
+        block.update({measure: to_number(row.get(measure)) for measure in MEASURES})
         blocks.append(block)
     return blocks, participants, notes
 
@@ -127,6 +134,10 @@ def values_of(blocks: list[dict], measure: str, version: str) -> np.ndarray:
     """All non-missing values of a measure for one version."""
     values = [b[measure] for b in blocks if b["version"] == version]
     return np.array([v for v in values if not math.isnan(v)], dtype=float)
+
+
+def has_data(blocks: list[dict], measure: str) -> bool:
+    return any(not math.isnan(b[measure]) for b in blocks)
 
 
 def by_participant(blocks: list[dict], measure: str) -> np.ndarray:
@@ -227,32 +238,40 @@ def post_hoc(table: np.ndarray, analysis: str) -> list[dict]:
     return results
 
 
-def solution_and_gain(blocks: list[dict], version: str) -> tuple[np.ndarray, np.ndarray]:
-    pairs = [(b["full_solution_share"], b["gain"]) for b in blocks if b["version"] == version]
-    pairs = [(s, g) for s, g in pairs if not (math.isnan(s) or math.isnan(g))]
-    return np.array([s for s, _ in pairs], dtype=float), np.array([g for _, g in pairs], dtype=float)
+def omnibus_and_post_hoc(blocks: list[dict], measure: str, analysis: str) -> list[dict]:
+    table = by_participant(blocks, measure)
+    return [friedman_test(table, analysis)] + post_hoc(table, analysis)
+
+
+def solution_and_post(blocks: list[dict], version: str) -> tuple[np.ndarray, np.ndarray]:
+    pairs = [(b["full_solution_share"], b["post_score"]) for b in blocks if b["version"] == version]
+    pairs = [(s, p) for s, p in pairs if not (math.isnan(s) or math.isnan(p))]
+    return np.array([s for s, _ in pairs], dtype=float), np.array([p for _, p in pairs], dtype=float)
 
 
 def spearman_test(blocks: list[dict], version: str, analysis: str) -> dict:
-    share, gain = solution_and_gain(blocks, version)
-    result = empty_result(analysis, "Spearman", f"full_solution_share vs gain ({version})", len(share), "rho")
-    if len(share) < 3 or len(set(share)) < 2 or len(set(gain)) < 2:
+    share, post = solution_and_post(blocks, version)
+    result = empty_result(analysis, "Spearman", f"full_solution_share vs post_score ({version})", len(share), "rho")
+    if len(share) < 3 or len(set(share)) < 2 or len(set(post)) < 2:
         result["note"] = "not computable: fewer than 3 participants or a constant variable"
         return result
-    rho, p = stats.spearmanr(share, gain)
+    rho, p = stats.spearmanr(share, post)
     result.update(statistic=float(rho), p=float(p), effect_size=float(rho))
     return result
 
 
 def run_tests(blocks: list[dict]) -> dict[str, list[dict]]:
-    gain = by_participant(blocks, "gain")
-    gap = by_participant(blocks, "gap")
-    return {
-        "manipulation": [wilcoxon_test(by_participant(blocks, "manip_check"), "learner", "system", "Manipulation check")],
-        "rq1": [friedman_test(gain, "RQ1 gain")] + post_hoc(gain, "RQ1 gain"),
-        "rq12": [spearman_test(blocks, version, "RQ1.2") for version in ("system", "learner")],
-        "rq2": [friedman_test(gap, "RQ2 gap")] + post_hoc(gap, "RQ2 gap"),
+    """Every test, grouped by analysis. The manipulation check is left out when the question was not asked."""
+    tests = {
+        "rq1": omnibus_and_post_hoc(blocks, "post_score", "RQ1 post_score"),
+        "rq12": [spearman_test(blocks, version, "RQ1.2") for version in VERSIONS],
+        "rq2": omnibus_and_post_hoc(blocks, "gap", "RQ2 gap"),
+        "control": omnibus_and_post_hoc(blocks, "perceived_control", "Perceived control"),
+        "manipulation": [],
     }
+    if has_data(blocks, "manip_check"):
+        tests["manipulation"] = [wilcoxon_test(by_participant(blocks, "manip_check"), "learner", "system", "Manipulation check")]
+    return tests
 
 
 # --- figures -----------------------------------------------------------------------------------------
@@ -324,62 +343,72 @@ def make_figures(blocks: list[dict], tests: dict, out_dir: Path) -> list[tuple[s
     figures = []
 
     fig, ax = plt.subplots(figsize=(6.4, 4.2))
-    paired_panel(ax, blocks, "gain", "Learning gain (post - pre)", reference=0)
-    ax.set_ylabel("Points (post-test minus pre-test)")
-    save(fig, out_dir / "fig_gain.png")
-    figures.append(("fig_gain.png", "RQ1: learning gain per version (box, participants, and their paired values)."))
+    paired_panel(ax, blocks, "post_score", "Post-test score")
+    ax.set_ylim(-5, 105)
+    ax.set_ylabel("Score (0-100)")
+    save(fig, out_dir / "fig_post_score.png")
+    figures.append(("fig_post_score.png", "RQ1: post-test score per version (box, participants, and their paired values)."))
 
     fig, axes = plt.subplots(1, 3, figsize=(9, 3.8), sharey=True)
+    line_jitter = np.random.default_rng(2)
     for ax, version in zip(axes, VERSIONS):
         rows = [b for b in blocks if b["version"] == version]
-        for b in rows:
-            ax.plot([0, 1], [b["pre_score"], b["post_score"]], color=AXIS, linewidth=0.8, alpha=0.7, zorder=1)
-        scores = [values_of(blocks, column, version) for column in ("pre_score", "post_score")]
-        means = [s.mean() if len(s) else NAN for s in scores]
-        ax.errorbar([0, 1], means, yerr=[ci95(s) for s in scores], color=VERSION_COLORS[version], linewidth=2,
+        for b in rows:  # values are 0, 1 or 2: a small vertical shift per participant shows how many lines overlap
+            shift = line_jitter.uniform(-0.07, 0.07)
+            ax.plot([0, 1], [b["predicted"] + shift, b["post_solved"] + shift], color=AXIS, linewidth=0.8, alpha=0.6, zorder=1)
+        values = [values_of(blocks, column, version) for column in ("predicted", "post_solved")]
+        means = [v.mean() if len(v) else NAN for v in values]
+        ax.errorbar([0, 1], means, yerr=[ci95(v) for v in values], color=VERSION_COLORS[version], linewidth=2,
                     elinewidth=1.5, marker="o", markersize=8, markeredgecolor="white", markeredgewidth=1.5,
                     capsize=0, zorder=3)
-        ax.set_xticks([0, 1], ["Pre-test", "Post-test"])
+        ax.set_xticks([0, 1], ["Predicted", "Solved"])
+        ax.set_yticks([0, 1, 2])
         ax.set_xlim(-0.4, 1.4)
-        ax.set_ylim(-5, 105)
+        ax.set_ylim(-0.2, 2.2)
         ax.set_title(VERSION_LABELS[version], loc="left")
         style_axes(ax)
-    axes[0].set_ylabel("Score (0-100)")
-    fig.suptitle("Pre-test and post-test scores: mean with 95% CI, grey lines = participants",
+    axes[0].set_ylabel("Post-test problems (0-2)")
+    fig.suptitle("Predicted and solved post-test problems: mean with 95% CI, grey lines = participants (slightly spread)",
                  x=0.01, ha="left", fontsize=11)
-    save(fig, out_dir / "fig_pre_post.png")
-    figures.append(("fig_pre_post.png", "Pre-test and post-test scores per version (mean, 95% CI, participants)."))
+    save(fig, out_dir / "fig_predicted_vs_solved.png")
+    figures.append(("fig_predicted_vs_solved.png", "Predicted and solved post-test problems per version (mean, 95% CI, participants)."))
 
     fig, ax = plt.subplots(figsize=(6.4, 4.2))
-    paired_panel(ax, blocks, "gap", "Prediction gap (predicted - post)", reference=0)
-    ax.set_ylabel("Points (above 0 = overconfident)")
+    paired_panel(ax, blocks, "gap", "Prediction gap (predicted - solved)", reference=0)
+    ax.set_yticks([-2, -1, 0, 1, 2])
+    ax.set_ylim(-2.4, 2.4)
+    ax.set_ylabel("Problems (above 0 = overconfident)")
     save(fig, out_dir / "fig_gap.png")
-    figures.append(("fig_gap.png", "RQ2: gap between predicted and actual post-test score per version."))
+    figures.append(("fig_gap.png", "RQ2: gap between the predicted and the solved number of post-test problems per version."))
 
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), sharey=True)
-    paired_panel(axes[0], blocks, "manip_check", "Manipulation check")
-    paired_panel(axes[1], blocks, "perceived_control", "Perceived control")
-    axes[0].set_ylabel("1 = not at all ... 7 = completely / very true")
-    for ax in axes:
+    with_manipulation = bool(tests["manipulation"])
+    fig, axes = plt.subplots(1, 2 if with_manipulation else 1, figsize=(10 if with_manipulation else 6.4, 4.2),
+                             sharey=True, squeeze=False)
+    paired_panel(axes[0][0], blocks, "perceived_control", "Perceived control")
+    if with_manipulation:
+        paired_panel(axes[0][1], blocks, "manip_check", "Manipulation check")
+    axes[0][0].set_ylabel("1 = not at all (true) ... 7 = very true / completely")
+    for ax in axes[0]:
         ax.set_ylim(0.5, 7.5)
-    save(fig, out_dir / "fig_manipulation.png")
-    figures.append(("fig_manipulation.png", "Manipulation check and perceived control per version."))
+    save(fig, out_dir / "fig_control.png")
+    caption = "Perceived control" + (" and manipulation check" if with_manipulation else "") + " per version."
+    figures.append(("fig_control.png", caption))
 
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.8), sharey=True)
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.9), sharey=True)
     jitter = np.random.default_rng(1)
-    for ax, version, result in zip(axes, ("system", "learner"), tests["rq12"]):
-        share, gain = solution_and_gain(blocks, version)
+    for ax, version, result in zip(axes, VERSIONS, tests["rq12"]):
+        share, post = solution_and_post(blocks, version)
         x = share + jitter.uniform(-0.07, 0.07, len(share))  # spread the many equal values a little
-        ax.scatter(x, gain, s=30, color=VERSION_COLORS[version], edgecolor="white", linewidth=1, zorder=3)
-        ax.axhline(0, color=AXIS, linewidth=1, zorder=0)
+        ax.scatter(x, post, s=30, color=VERSION_COLORS[version], edgecolor="white", linewidth=1, zorder=3)
         ax.set_xticks([0, 0.5, 1], ["0", "0.5", "1"])
         ax.set_xlim(-0.2, 1.2)
-        ax.set_xlabel("Share of training problems with the full solution shown")
-        ax.set_title(f"{VERSION_LABELS[version]}\n{stat_text(result)}", loc="left")
+        ax.set_ylim(-5, 105)
+        ax.set_xlabel("Share of training problems with the full solution")
+        ax.set_title(f"{VERSION_LABELS[version]}\n{stat_text(result)}", loc="left", fontsize=10)
         style_axes(ax)
-    axes[0].set_ylabel("Learning gain (points)")
-    save(fig, out_dir / "fig_rq12_solution_vs_gain.png")
-    figures.append(("fig_rq12_solution_vs_gain.png", "RQ1.2: reaching the full solution vs learning gain (system, learner)."))
+    axes[0].set_ylabel("Post-test score (0-100)")
+    save(fig, out_dir / "fig_rq12_solution_vs_post.png")
+    figures.append(("fig_rq12_solution_vs_post.png", "RQ1.2: getting the full solution during training vs post-test score, per version."))
 
     return figures
 
@@ -435,13 +464,25 @@ def post_hoc_table(results: list[dict]) -> str:
     return markdown_table(["Comparison", "n", "Medians", "W", "p", "p (Holm)", "r"], rows)
 
 
+def friedman_section(title: str, question: str, results: list[dict], alpha: float) -> list[str]:
+    omnibus, pairwise = results[0], results[1:]
+    return [
+        "", f"## {title}", "", f"*{question}*", "",
+        f"Friedman test: {stat_text(omnibus)}. The difference between versions is {verdict(omnibus['p'], alpha)}.",
+        "", "Pairwise Wilcoxon signed-rank tests, Holm-corrected (interpret them only if the Friedman test is "
+        "significant; positive r: the first version is higher):",
+        "", post_hoc_table(pairwise),
+    ]
+
+
 def write_report(path, data_dir, alpha, blocks, participants, notes, descriptives, tests, figures):
     codes = {b["participant_code"] for b in blocks}
     lines = [
         '# Analysis report: "Who Controls the Help?"',
         "",
         f"Generated {datetime.datetime.now():%Y-%m-%d %H:%M} from `{data_dir}`. α = {alpha}. "
-        "Scores use the experimenter's override when there is one.",
+        "Scores use the experimenter's override when there is one. "
+        "Versions: free chatbot (GPT-4o mini, `answer_first`), system-controlled hints, learner-controlled hints.",
         "",
         "## Data",
         "",
@@ -466,52 +507,55 @@ def write_report(path, data_dir, alpha, blocks, participants, notes, descriptive
             d = summary[(measure, version)]
             cells.append(f"{fmt(d['mean'])} ({fmt(d['sd'])}), {fmt(d['median'])} [{fmt(d['q1'])}–{fmt(d['q3'])}]")
         rows.append(cells)
+    chat = summary[("llm_messages", "answer_first")], summary[("llm_cost_usd", "answer_first")]
     lines += ["", "## Descriptive statistics", "",
               "Mean (SD), median [Q1–Q3]. All measures are in `descriptives.csv`.", "",
-              markdown_table(["Measure"] + [VERSION_LABELS[v] for v in VERSIONS], rows)]
+              markdown_table(["Measure"] + [VERSION_LABELS[v] for v in VERSIONS], rows), "",
+              f"Free chatbot use: {fmt(chat[0]['mean'])} messages per participant on average (n = {chat[0]['n']}); "
+              f"estimated total cost ${fmt(chat[1]['mean'] * chat[1]['n'] if chat[1]['n'] else NAN, 4)}."]
 
-    manipulation = tests["manipulation"][0]
-    direction = "" if manipulation["note"] else " (positive r: higher with the learner-controlled tutor)"
+    lines += friedman_section("RQ1: post-test score", "Does the post-test score (solved without the tutor) differ "
+                              "between the 3 versions?", tests["rq1"], alpha)
+
     lines += [
-        "", "## Manipulation check", "",
-        "Wilcoxon signed-rank test on the manipulation check (\"How much did the tutor let you decide what to do "
-        "next?\"), learner-controlled vs system-controlled:",
+        "", "## RQ1.2: getting the full solution and the post-test score", "",
+        "*Is getting the full solution during training associated with a lower post-test score?* "
+        f"Spearman correlation between `full_solution_share` and `post_score`, within each version. {SOLUTION_DEFINITION}.",
         "",
-        f"{stat_text(manipulation)}. Medians: learner {fmt(manipulation['median_a'])}, system "
-        f"{fmt(manipulation['median_b'])}. The difference is {verdict(manipulation['p'], alpha)}{direction}.",
     ]
-
-    for key, title, question in [
-        ("rq1", "RQ1: learning gain", "Does the learning gain (post - pre) differ between the 3 versions?"),
-        ("rq2", "RQ2: prediction gap", "Does the gap between predicted and actual post-test score differ between versions?"),
-    ]:
-        omnibus, pairwise = tests[key][0], tests[key][1:]
-        lines += [
-            "", f"## {title}", "", f"*{question}*", "",
-            f"Friedman test: {stat_text(omnibus)}. The difference between versions is {verdict(omnibus['p'], alpha)}.",
-            "", "Pairwise Wilcoxon signed-rank tests, Holm-corrected (interpret them only if the Friedman test is "
-            "significant; positive r: the first version is higher):",
-            "", post_hoc_table(pairwise),
-        ]
-
-    lines += [
-        "", "## RQ1.2: reaching the full solution and learning gain", "",
-        "*Is reaching the full solution during training associated with a lower learning gain?* "
-        "Spearman correlation between `full_solution_share` and `gain`, within the system-controlled and the "
-        "learner-controlled versions (in answer-first, any help request shows the full solution):", "",
-    ]
-    for result, version in zip(tests["rq12"], ("system", "learner")):
+    for result, version in zip(tests["rq12"], VERSIONS):
         lines.append(f"- {VERSION_LABELS[version]}: {stat_text(result)} ({verdict(result['p'], alpha)}).")
+
+    lines += friedman_section("RQ2: prediction gap", "Does the gap between the predicted and the actual number of "
+                              "solved post-test problems (predicted - solved, -2 to 2) differ between versions?",
+                              tests["rq2"], alpha)
+    lines += friedman_section("Perceived control", "Does perceived control over the help (mean of the paper's "
+                              "statements, 1-7) differ between versions?", tests["control"], alpha)
+
+    lines += ["", "## Manipulation check", ""]
+    if tests["manipulation"]:
+        manipulation = tests["manipulation"][0]
+        direction = "" if manipulation["note"] else " (positive r: higher with the learner-controlled tutor)"
+        lines += [
+            "Wilcoxon signed-rank test on the manipulation check (\"How much did the tutor let you decide what to do "
+            "next?\"), learner-controlled vs system-controlled:",
+            "",
+            f"{stat_text(manipulation)}. Medians: learner {fmt(manipulation['median_a'])}, system "
+            f"{fmt(manipulation['median_b'])}. The difference is {verdict(manipulation['p'], alpha)}{direction}.",
+        ]
+    else:
+        lines.append("Not analysed: `manip_check` has no data (the question was turned off with ASK_MANIP_CHECK=false).")
 
     position_rows = []
     for position in (1, 2, 3):
-        gains = np.array([b["gain"] for b in blocks if b["block_index"] == position and not math.isnan(b["gain"])])
-        position_rows.append([position, len(gains), fmt(gains.mean() if len(gains) else NAN),
-                              fmt(gains.std(ddof=1) if len(gains) > 1 else NAN)])
+        scores = np.array([b["post_score"] for b in blocks if b["block_index"] == position and not math.isnan(b["post_score"])])
+        position_rows.append([position, len(scores), fmt(scores.mean() if len(scores) else NAN),
+                              fmt(scores.std(ddof=1) if len(scores) > 1 else NAN)])
     lines += [
         "", "## Order check (descriptive only)", "",
-        "Mean gain by block position, all versions together. A strong trend would suggest practice or fatigue effects.",
-        "", markdown_table(["Block", "n", "Mean gain", "SD"], position_rows),
+        "Mean post-test score by block position, all versions together. A strong trend would suggest practice or "
+        "fatigue effects.",
+        "", markdown_table(["Block", "n", "Mean post-test score", "SD"], position_rows),
         "", "## Figures", "",
     ]
     lines += [f"- `{name}`: {caption}" for name, caption in figures]

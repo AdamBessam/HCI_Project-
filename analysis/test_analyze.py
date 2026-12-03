@@ -1,4 +1,4 @@
-"""Tests of the analysis script (SPEC §14 milestone 7), on small hand-made tables and on simulated data."""
+"""Tests of the analysis script (SPEC §11.1), on small hand-made tables and on simulated data."""
 
 import csv
 import math
@@ -41,20 +41,20 @@ def test_tests_that_cannot_be_computed_say_so():
     constant = np.array([[1, 1, 1], [2, 2, 2]], dtype=float)
     assert "not computable" in analyze.friedman_test(constant, "test")["note"]
     assert "not computable" in analyze.wilcoxon_test(constant, "system", "learner", "test")["note"]
-    blocks = [{"version": "system", "full_solution_share": 0.5, "gain": g} for g in (0, 10, 20)]
+    blocks = [{"version": "system", "full_solution_share": 0.5, "post_score": s} for s in (0, 50, 100)]
     assert "not computable" in analyze.spearman_test(blocks, "system", "test")["note"]
 
 
 def test_by_participant_keeps_complete_participants_only():
     blocks = [
-        {"participant_code": "P1", "version": "answer_first", "gain": 1.0},
-        {"participant_code": "P1", "version": "system", "gain": 2.0},
-        {"participant_code": "P1", "version": "learner", "gain": 3.0},
-        {"participant_code": "P2", "version": "answer_first", "gain": 1.0},
-        {"participant_code": "P2", "version": "system", "gain": math.nan},  # skipped step
-        {"participant_code": "P2", "version": "learner", "gain": 3.0},
+        {"participant_code": "P1", "version": "answer_first", "post_score": 25.0},
+        {"participant_code": "P1", "version": "system", "post_score": 50.0},
+        {"participant_code": "P1", "version": "learner", "post_score": 75.0},
+        {"participant_code": "P2", "version": "answer_first", "post_score": 25.0},
+        {"participant_code": "P2", "version": "system", "post_score": math.nan},  # skipped step
+        {"participant_code": "P2", "version": "learner", "post_score": 75.0},
     ]
-    assert analyze.by_participant(blocks, "gain").tolist() == [[1.0, 2.0, 3.0]]
+    assert analyze.by_participant(blocks, "post_score").tolist() == [[25.0, 50.0, 75.0]]
 
 
 # --- the whole script on simulated data -------------------------------------------------------------
@@ -88,19 +88,39 @@ def test_full_analysis(simulated):
     assert "Participants analysed: **24**" in report
     assert "1 unfinished session(s) excluded: SIM25" in report
     assert "1 pilot session(s) (time_scale != 1) excluded: SIM26" in report
-    for section in ["## Manipulation check", "## RQ1: learning gain", "## RQ1.2", "## RQ2: prediction gap"]:
+    for section in ["## RQ1: post-test score", "## RQ1.2", "## RQ2: prediction gap", "## Perceived control",
+                    "## Manipulation check"]:
         assert section in report
     assert "Friedman test: χ²(2) = " in report
+    assert "Free chatbot use:" in report
 
     tests = read(out / "tests.csv")
-    assert [t["analysis"] for t in tests] == ["Manipulation check"] + ["RQ1 gain"] * 4 + ["RQ1.2"] * 2 + ["RQ2 gap"] * 4
-    manipulation = tests[0]
-    assert float(manipulation["p"]) < 0.05 and float(manipulation["effect_size"]) > 0  # big invented effect
+    assert [t["analysis"] for t in tests] == (
+        ["RQ1 post_score"] * 4 + ["RQ1.2"] * 3 + ["RQ2 gap"] * 4 + ["Perceived control"] * 4 + ["Manipulation check"]
+    )
+    rq12 = [t["comparison"] for t in tests if t["analysis"] == "RQ1.2"]
+    assert rq12 == [f"full_solution_share vs post_score ({v})" for v in ("answer_first", "system", "learner")]
+    control = tests[11]  # Friedman on perceived control
+    assert float(control["p"]) < 0.05  # big invented effect
+    manipulation = tests[-1]
+    assert float(manipulation["p"]) < 0.05 and float(manipulation["effect_size"]) > 0
 
-    gain_rows = [d for d in read(out / "descriptives.csv") if d["measure"] == "gain"]
-    assert [int(d["n"]) for d in gain_rows] == [24, 24, 24]
-    for name in ["fig_gain.png", "fig_pre_post.png", "fig_gap.png", "fig_manipulation.png", "fig_rq12_solution_vs_gain.png"]:
+    post_rows = [d for d in read(out / "descriptives.csv") if d["measure"] == "post_score"]
+    assert [int(d["n"]) for d in post_rows] == [24, 24, 24]
+    for name in ["fig_post_score.png", "fig_predicted_vs_solved.png", "fig_gap.png", "fig_control.png",
+                 "fig_rq12_solution_vs_post.png"]:
         assert (out / name).stat().st_size > 10_000
+
+
+def test_manipulation_check_is_skipped_when_it_was_not_asked(tmp_path):
+    participants, blocks = simulate.simulate(12, seed=4)
+    for block in blocks:
+        block["manip_check"] = ""  # ASK_MANIP_CHECK=false: the column is empty in the export
+    simulate.write(tmp_path / "data", participants, blocks)
+    assert analyze.main(["--data", str(tmp_path / "data"), "--out", str(tmp_path / "out")]) == 0
+    assert "Manipulation check" not in [t["analysis"] for t in read(tmp_path / "out" / "tests.csv")]
+    assert "Not analysed: `manip_check` has no data" in (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
+    assert (tmp_path / "out" / "fig_control.png").exists()
 
 
 def test_pilots_and_unfinished_sessions_can_be_included(simulated):

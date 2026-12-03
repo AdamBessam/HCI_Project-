@@ -5,7 +5,7 @@ Participant P01, order A, rotation 0. Plan step indexes (see plan.build_plan; no
     block 2 system       / sliding_window: training 11 and 12, prediction 13, post 14 and 15, questionnaire 16
     block 3 learner      / prefix_sums:    training 19 and 20, prediction 21, post 22 and 23, questionnaire 24
 
-v2 step A: pre_score, gain and time_pre_s are always empty (removed in step C).
+Block 1 (answer_first) is the chatbot: its help measures come from llm_message events (SPEC §11).
 """
 
 import itertools
@@ -69,11 +69,28 @@ ATTEMPTS = [
     attempt(22, 3, "post", 100, 120),
 ]
 
+def chat(step, ts_server, ts_client=None, latency_ms=1000, tokens=(None, None), contains_solution=False, error=None,
+         cancelled=False):
+    """An llm_message event (logged when the reply ends; ts_client = when the browser sent the message)."""
+    return event(
+        "llm_message", step, 1, ts_server=ts_server, ts_client=ts_client, participant_text="?", assistant_text="...",
+        latency_ms=latency_ms, tokens_in=tokens[0], tokens_out=tokens[1], contains_solution=contains_solution,
+        error=error, cancelled=cancelled,
+    )
+
+
 EVENTS = [
-    # block 1 (answer_first): help on the first problem only, 12 s after it was shown
+    # block 1 (answer_first, the chatbot)
+    # problem 1: first message 12 s after the problem was shown, no solution; the second reply has the solution
     event("problem_shown", 4, 1, ts_server=50_000, ts_client=10_000),
-    event("help_requested", 4, 1, ts_server=63_000, ts_client=22_000, mode="answer_first", level_shown=4),
+    chat(4, ts_server=63_500, ts_client=22_000, latency_ms=1500, tokens=(100, 50)),
+    chat(4, ts_server=70_000, ts_client=67_000, latency_ms=2500, tokens=(200, 300), contains_solution=True),
+    # problem 2: the first message fails (no browser time: sent at 75 000 - 1 000 = 74 000 server ms, 4 s after the
+    # problem started); the first real reply has the solution; a last reply is cancelled by the timer
     event("problem_shown", 5, 1, ts_server=70_000, ts_client=30_000),
+    chat(5, ts_server=75_000, latency_ms=1000, error="HTTP 500"),
+    chat(5, ts_server=80_000, ts_client=40_000, latency_ms=2000, tokens=(300, 400), contains_solution=True),
+    chat(5, ts_server=90_000, ts_client=49_500, latency_ms=500, cancelled=True),
     # block 2 (system): levels 1-4 on the first problem (first after 5 s), level 1 on the second (after 30 s)
     event("problem_shown", 11, 2, ts_server=0, ts_client=100_000),
     event("help_requested", 11, 2, ts_server=0, ts_client=105_000, mode="system", level_shown=1),
@@ -101,7 +118,7 @@ RESPONSES = [
 ]
 
 ASSIGNMENT = {"participant_code": "P01", "number": 1, "order_letter": "A", "rotation": 0}
-NO_PRE_TEST = {"pre_score": None, "gain": None, "time_pre_s": None}
+NO_LLM = {"llm_messages": None, "llm_mean_latency_ms": None, "llm_cost_usd": None}
 
 
 @pytest.fixture
@@ -114,15 +131,21 @@ def test_one_row_per_block_with_the_spec_columns(rows):
     assert all(list(row) == BLOCK_COLUMNS for row in rows)
 
 
-def test_block_1_answer_first(rows):
+def test_block_1_answer_first_uses_the_chat(rows):
     assert rows[0] == {
-        **ASSIGNMENT, "block_index": 1, "version": "answer_first", "subtopic": "two_pointers", **NO_PRE_TEST,
+        **ASSIGNMENT, "block_index": 1, "version": "answer_first", "subtopic": "two_pointers",
         "train_score": 87.5, "post_score": 75.0, "post_solved": 1,  # post uses the override: (50 + 100) / 2
-        "full_solution_share": 0.5, "jumped_to_solution_count": 1, "highest_level_max": 4, "help_requests": 1,
-        "time_to_first_help_s": 12.0,
+        "full_solution_share": 1.0,  # a reply with the solution on both problems
+        "jumped_to_solution_count": 1,  # problem 2: the first reply (the failed message does not count) had it
+        "highest_level_max": None,  # no hint levels in the chat
+        "help_requests": 5,  # every message, failed and cancelled ones too
+        "time_to_first_help_s": 8.0,  # mean of 12 s (browser clock) and 4 s (server clock, minus the latency)
         "predicted": 2, "gap": 1,
         "perceived_control": 5.667,  # (6 + (8 - 2) + 5) / 3: pc_2 is reversed in texts.json
         "manip_check": 2,
+        "llm_messages": 5,
+        "llm_mean_latency_ms": 2000,  # complete replies only: (1500 + 2500 + 2000) / 3
+        "llm_cost_usd": 0.00054,  # (600 x 0.15 + 750 x 0.60) / 1 000 000
         "time_train_s": 150.0, "time_post_s": 230.0,
         "needs_review": False,  # the flagged attempt has an override
     }
@@ -130,7 +153,7 @@ def test_block_1_answer_first(rows):
 
 def test_block_2_system(rows):
     assert rows[1] == {
-        **ASSIGNMENT, "block_index": 2, "version": "system", "subtopic": "sliding_window", **NO_PRE_TEST,
+        **ASSIGNMENT, "block_index": 2, "version": "system", "subtopic": "sliding_window", **NO_LLM,
         "train_score": 37.5, "post_score": 100.0, "post_solved": 2,
         "full_solution_share": 0.5, "jumped_to_solution_count": 0, "highest_level_max": 4, "help_requests": 5,
         "time_to_first_help_s": 17.5,  # mean of 5 s and 30 s
@@ -143,7 +166,7 @@ def test_block_2_system(rows):
 
 def test_block_3_learner_with_skipped_steps(rows):
     assert rows[2] == {
-        **ASSIGNMENT, "block_index": 3, "version": "learner", "subtopic": "prefix_sums", **NO_PRE_TEST,
+        **ASSIGNMENT, "block_index": 3, "version": "learner", "subtopic": "prefix_sums", **NO_LLM,
         "train_score": 62.5, "post_score": 100.0,  # only one post-test problem
         "post_solved": None,  # a skipped problem must not count as unsolved
         "full_solution_share": 1.0, "jumped_to_solution_count": 1, "highest_level_max": 4, "help_requests": 3,
@@ -154,11 +177,14 @@ def test_block_3_learner_with_skipped_steps(rows):
     }
 
 
-def test_block_without_help():
-    attempts = [attempt(4, 1, "train", 50, 60), attempt(5, 1, "train", 50, 60)]
-    row = block_rows(make_participant(), attempts, [], [event("problem_shown", 4, 1, ts_server=0, ts_client=0)])[0]
-    assert (row["full_solution_share"], row["jumped_to_solution_count"], row["highest_level_max"]) == (0.0, 0, 0)
-    assert (row["help_requests"], row["time_to_first_help_s"]) == (0, None)
+def test_blocks_without_help():
+    events = [event("problem_shown", 4, 1, ts_server=0, ts_client=0), event("problem_shown", 11, 2, ts_server=0, ts_client=0)]
+    chatbot, hints, _ = block_rows(make_participant(), [], [], events)
+    assert (chatbot["full_solution_share"], chatbot["jumped_to_solution_count"], chatbot["highest_level_max"]) == (0.0, 0, None)
+    assert (chatbot["help_requests"], chatbot["time_to_first_help_s"]) == (0, None)
+    assert (chatbot["llm_messages"], chatbot["llm_mean_latency_ms"], chatbot["llm_cost_usd"]) == (0, None, 0.0)
+    assert (hints["full_solution_share"], hints["jumped_to_solution_count"], hints["highest_level_max"]) == (0.0, 0, 0)
+    assert (hints["help_requests"], hints["time_to_first_help_s"], hints["llm_messages"]) == (0, None, None)
 
 
 def test_session_without_data_gives_empty_cells():
