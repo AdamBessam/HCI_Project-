@@ -1,23 +1,24 @@
 """Builds the linear list of steps for one participant (SPEC §4).
 
 A step is a plain dict:
-    {"index": 5, "type": "training", "block_index": 1, "version": "system",
+    {"index": 4, "type": "training", "block_index": 1, "version": "system",
      "subtopic": "sliding_window", "problem_id": "sw_train1", "time_limit_s": 180.0}
 
 `time_limit_s` is already multiplied by TIME_SCALE, and is None for untimed steps.
 Only steps with a `problem_id` have an enforced timer; the break countdown is soft.
+
+v2: there is no pre-test any more (27 steps). The `*_pre` problems stay in problems.json but are not used.
 """
 
 # Base time limits in seconds, before TIME_SCALE. Step types not listed here are untimed.
 TIME_LIMITS = {
     "tutorial": 120,
-    "pre_test": 120,
     "training": 180,  # per problem
     "post_test": 120,  # per problem
     "break": 120,  # soft: "Continue" is always available
 }
 
-# Problem ids are "<prefix>_<pre|train1|train2|post1|post2>", e.g. "sw_train1".
+# Problem ids are "<prefix>_<train1|train2|post1|post2>", e.g. "sw_train1" ("<prefix>_pre" is unused since v2).
 PROBLEM_PREFIX = {
     "two_pointers": "tp",
     "sliding_window": "sw",
@@ -38,14 +39,13 @@ def make_step(step_type, time_scale, block_index=None, version=None, subtopic=No
 
 
 def block_steps(block_index, version, subtopic, time_scale):
-    """The 8 steps of one block."""
+    """The 7 steps of one block."""
     prefix = PROBLEM_PREFIX[subtopic]
 
     def step(step_type, problem_id=None):
         return make_step(step_type, time_scale, block_index, version, subtopic, problem_id)
 
     return [
-        step("pre_test", f"{prefix}_pre"),
         step("version_intro"),
         step("training", f"{prefix}_train1"),
         step("training", f"{prefix}_train2"),

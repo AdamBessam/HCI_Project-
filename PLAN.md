@@ -18,7 +18,7 @@
   URL, and `/admin` is localhost-only by default.
 
 ### v2 steps (stop and report after each one)
-- [ ] **A. Flow and measures without the LLM** (Changes 1, 2, 3, 7): plan without pre-test, prediction 0/1/2,
+- [x] **A. Flow and measures without the LLM** (Changes 1, 2, 3, 7): plan without pre-test, prediction 0/1/2,
       perceived-control statements with `reversed` flags, `ASK_MANIP_CHECK`, consent, version intro and prediction texts.
 - [ ] **B. LLM and network** (Changes 4, 5): `backend/llm.py` (OpenAI-compatible + fake), `content/llm_prompts.json`,
       `run.py`, streaming chat panel, question limit, logging, `contains_solution`, cost, admin LLM status, LAN URL,
@@ -82,6 +82,39 @@
 ### v2 questions
 None blocking. For the team, before the study:
 - The consent wording about OpenAI (what is sent, how long OpenAI keeps it) needs the team's and the supervisor's approval.
+
+### v2 step A report
+- **Plan:** `plan.py` builds 27 steps with no `pre_test`. The `pre` problems stay in `problems.json`, validated but unused.
+- **Prediction:**
+  - `questionnaires.py` accepts 0, 1 or 2.
+  - The screen shows 3 radio buttons instead of the slider; nothing is pre-selected and Continue is disabled until a choice.
+- **Perceived control:**
+  - `texts.json` has the 3 paper statements as `{"id", "text", "reversed"}` (pc_2 reversed).
+  - The server validates answers against them, and `metrics.perceived_control` reverses by the flag.
+  - The validator checks the items: unique simple ids, non-empty texts, boolean flags.
+- **`ASK_MANIP_CHECK`:** in `config.py` and `.env.example`. The state sends `ask_manip_check`, the screen hides the
+  question when it is false, and the server then drops any `manip_check`.
+- **`blocks.csv`:** new `post_solved`; `gap = predicted − post_solved`; `perceived_control` replaces `imi_choice`;
+  `manip_check` is empty when not asked (decision 80). The admin session detail shows the same.
+- **Texts (Change 7):**
+  - consent: 45 minutes, plus the GPT-4o mini paragraph;
+  - the `answer_first` version intro;
+  - the prediction question;
+  - the debrief, updated to describe v2.
+
+  Consent and debrief are still drafts.
+- **Tests:** **197 passed** (`pytest`, ~105 s with the browser test), up from 194.
+  - **Updated:** plan (27 steps, pre problems unused), questionnaires, metrics (a rewritten hand-made session), the
+    participant and admin APIs, models, tutor, content/validator, and the end-to-end test.
+  - **New:** prediction 0–2, items read from `texts.json`, manipulation check off (in `check_answers` and through the
+    API), `post_solved` (with an override, and with a skipped problem), reversed flags, and validator errors for bad items.
+- **Validator:** 0 errors, 18 warnings (the 16 draft problems, plus consent and debrief). **Frontend:** `tsc` 0 errors,
+  `vite build` OK.
+- **Checked in the end-to-end screenshots:** the new consent paragraph, the prediction radio buttons, and the
+  questionnaire with 3 statements plus the manipulation check.
+- **Not yet consistent (step B):** `answer_first` training still uses the old button tutor, although its intro now
+  talks about a chat. **Step C:** `pre_score`, `gain` and `time_pre_s` are still exported (always empty), and
+  `analyze.py` still runs RQ1 on `gain`.
 
 ## What the app does (in my own words, v1)
 

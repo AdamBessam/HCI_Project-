@@ -85,7 +85,7 @@ def simulate(n: int, seed: int = 1) -> tuple[list[dict], list[dict]]:
                 "help_requests": sum(len(levels) for levels in problems),
                 "time_to_first_help_s": round(float(np.mean(first_help)), 2) if first_help else "",
                 "predicted": predicted, "gap": predicted - post,
-                "imi_choice": round(float(min(7, max(1, control))), 3),
+                "perceived_control": round(float(min(7, max(1, control))), 3),
                 "manip_check": int(min(7, max(1, round(control + rng.normal(0, 0.7))))),
                 "time_pre_s": round(float(rng.uniform(50, 120)), 2),
                 "time_train_s": round(float(rng.uniform(150, 360)), 2),

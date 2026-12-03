@@ -147,7 +147,7 @@ def test_each_block_uses_its_own_mode(client, engine):
 
 def test_no_tutor_outside_training(client, engine):
     token = new_participant(engine).token
-    for step_type in ("tutorial", "pre_test", "post_test"):
+    for step_type in ("tutorial", "post_test"):
         current = go_to_step(client, token, step_type)
         assert current["tutor"] is None
         assert ask(client, token, current["step"]["index"], 4).status_code == 409

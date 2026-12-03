@@ -4,7 +4,6 @@ export type StepType =
   | "consent"
   | "background"
   | "tutorial"
-  | "pre_test"
   | "version_intro"
   | "training"
   | "prediction"
@@ -49,6 +48,7 @@ export interface SessionState {
   status: "created" | "in_progress" | "completed";
   step: Step;
   total_steps: number;
+  ask_manip_check: boolean; // questionnaire steps: show the manipulation check question (ASK_MANIP_CHECK)
   remaining_ms: number | null; // time left on the current step (null = untimed)
   problem: PublicProblem | null;
   draft_answers: string[] | null; // what was typed before a refresh
@@ -107,8 +107,13 @@ export interface BackgroundTexts {
 
 export interface PredictionTexts {
   question: string;
-  instruction: string;
-  score_label: string;
+}
+
+/** One perceived-control statement. The answer is sent under its `id`; `reversed` is used by the scoring only. */
+export interface ControlItem {
+  id: string;
+  text: string;
+  reversed: boolean;
 }
 
 export interface QuestionnaireTexts {
@@ -116,7 +121,7 @@ export interface QuestionnaireTexts {
   intro: string;
   scale_min_label: string;
   scale_max_label: string;
-  items: string[]; // sent as imi_1 ... imi_7, in this order
+  items: ControlItem[];
   manip_check: { question: string; scale_min_label: string; scale_max_label: string };
 }
 

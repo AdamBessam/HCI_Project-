@@ -63,7 +63,7 @@ MEASURES = {  # blocks.csv column -> label
     "time_to_first_help_s": "Seconds to the first help request",
     "predicted": "Predicted post-test score",
     "gap": "Prediction gap (predicted - post)",
-    "imi_choice": "IMI perceived choice (1-7)",
+    "perceived_control": "Perceived control (1-7)",
     "manip_check": "Manipulation check (1-7)",
     "time_pre_s": "Time on the pre-test (s)",
     "time_train_s": "Time on training (s)",
@@ -71,7 +71,7 @@ MEASURES = {  # blocks.csv column -> label
 }
 REPORT_MEASURES = [  # the ones shown in report.md (all of them are in descriptives.csv)
     "pre_score", "train_score", "post_score", "gain", "full_solution_share", "help_requests",
-    "highest_level_max", "predicted", "gap", "imi_choice", "manip_check",
+    "highest_level_max", "predicted", "gap", "perceived_control", "manip_check",
 ]
 
 
@@ -358,12 +358,12 @@ def make_figures(blocks: list[dict], tests: dict, out_dir: Path) -> list[tuple[s
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), sharey=True)
     paired_panel(axes[0], blocks, "manip_check", "Manipulation check")
-    paired_panel(axes[1], blocks, "imi_choice", "IMI perceived choice")
+    paired_panel(axes[1], blocks, "perceived_control", "Perceived control")
     axes[0].set_ylabel("1 = not at all ... 7 = completely / very true")
     for ax in axes:
         ax.set_ylim(0.5, 7.5)
     save(fig, out_dir / "fig_manipulation.png")
-    figures.append(("fig_manipulation.png", "Manipulation check and IMI perceived choice per version."))
+    figures.append(("fig_manipulation.png", "Manipulation check and perceived control per version."))
 
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.8), sharey=True)
     jitter = np.random.default_rng(1)

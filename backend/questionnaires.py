@@ -1,26 +1,30 @@
 """Answers to the non-problem screens (SPEC §9): what each screen sends, and the checks.
 
-The labels shown to participants live in content/texts.json. The allowed VALUES are defined
-here, because the analysis depends on them; scripts/validate_content.py checks that
-texts.json offers exactly these values.
+The labels shown to participants live in content/texts.json. The allowed VALUES of the background
+options are defined here, because the analysis depends on them; scripts/validate_content.py checks
+that texts.json offers exactly these values. The perceived-control statements are the exception:
+they are defined in texts.json (each with an `id` and a `reversed` flag) so the team can add items.
 
 What each screen sends as `data` (all fields required unless noted):
     consent        {"agreed": true}
     background     {"years_programming": 0-60 (decimals allowed), "python_level": 1-5,
                     "know_two_pointers" / "know_sliding_window" / "know_prefix_sums": FAMILIARITY_VALUES,
                     "ai_use": AI_USE_VALUES}
-    prediction     {"predicted": 0-100 in steps of 5}
-    questionnaire  {"imi_1" ... "imi_7": 1-7, "manip_check": 1-7}   (raw values, reverse scoring is in metrics)
+    prediction     {"predicted": 0, 1 or 2}   (how many of the 2 post-test problems they will solve completely)
+    questionnaire  {"<item id>": 1-7 for each perceived-control item (e.g. "pc_1"),
+                    "manip_check": 1-7 only when config.ASK_MANIP_CHECK}   (raw values, reverse scoring is in metrics)
     debrief        {"comment": optional text, max 2000 characters}
     version_intro, break: nothing
 """
+
+from backend import config
+from backend.content import load_texts
 
 TECHNIQUES = ["two_pointers", "sliding_window", "prefix_sums"]
 FAMILIARITY_VALUES = ["never_heard", "heard", "used"]
 AI_USE_VALUES = ["never", "monthly", "weekly", "daily"]
 
-IMI_ITEMS = [f"imi_{number}" for number in range(1, 8)]  # IMI Perceived Choice, adapted, fixed order
-IMI_REVERSED_ITEMS = ["imi_2", "imi_3", "imi_4", "imi_5", "imi_7"]  # scored as 8 - x (SPEC §9, §11)
+POST_TEST_PROBLEMS = 2  # per block, so the prediction is 0, 1 or 2
 
 MAX_YEARS = 60
 MAX_COMMENT_LENGTH = 2000
@@ -30,12 +34,11 @@ class InvalidAnswers(ValueError):
     """Answers missing or out of range (the API answers 422)."""
 
 
-def integer_answer(data: dict, key: str, low: int, high: int, step: int = 1) -> int:
+def integer_answer(data: dict, key: str, low: int, high: int) -> int:
     value = data.get(key)
     is_integer = isinstance(value, int) and not isinstance(value, bool)
-    if not is_integer or not low <= value <= high or (value - low) % step != 0:
-        steps = f" in steps of {step}" if step > 1 else ""
-        raise InvalidAnswers(f"'{key}' must be a whole number from {low} to {high}{steps}.")
+    if not is_integer or not low <= value <= high:
+        raise InvalidAnswers(f"'{key}' must be a whole number from {low} to {high}.")
     return value
 
 
@@ -65,12 +68,18 @@ def check_background(data: dict) -> dict:
 
 
 def check_prediction(data: dict) -> dict:
-    return {"predicted": integer_answer(data, "predicted", 0, 100, step=5)}
+    return {"predicted": integer_answer(data, "predicted", 0, POST_TEST_PROBLEMS)}
+
+
+def control_items() -> list[dict]:
+    """The perceived-control statements, in order: [{"id": "pc_1", "text": "...", "reversed": False}, ...]."""
+    return load_texts()["questionnaire"]["items"]
 
 
 def check_questionnaire(data: dict) -> dict:
-    answers = {key: integer_answer(data, key, 1, 7) for key in IMI_ITEMS}
-    answers["manip_check"] = integer_answer(data, "manip_check", 1, 7)
+    answers = {item["id"]: integer_answer(data, item["id"], 1, 7) for item in control_items()}
+    if config.ASK_MANIP_CHECK:
+        answers["manip_check"] = integer_answer(data, "manip_check", 1, 7)
     return answers
 
 

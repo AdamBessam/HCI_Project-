@@ -2,7 +2,13 @@
 
 Local web app for our HCI lab study. See `SPEC.md` (the specification) and `PLAN.md` (progress and decisions).
 
-**Status:** all milestones (1–7) are done: the experiment app, its end-to-end test, and the analysis script.
+**Status:** v1 is done (milestones 1–7). **v2 is in progress** (`SPEC_CHANGES_v2.md`, see `PLAN.md`):
+- step A is done: no pre-test (27 steps), prediction as a number of problems (0–2), the paper's perceived-control
+  statements;
+- still to come: B (the GPT-4o mini chatbot for version 1, local network), C (metrics and analysis), D (tests).
+
+Until step B, version 1 still shows the old one-button tutor, so don't run pilots yet.
+
 **Before the study:** the team must review the problems, hints, consent and debrief texts (all drafts), then run a pilot.
 
 ## Setup (once)
@@ -67,7 +73,7 @@ The **Export** buttons on the experimenter page download:
 | File | One row per | Content |
 |---|---|---|
 | `participants.csv` | participant | assignment, `time_scale` (filter out pilots), status, timestamps, background answers, debrief comment |
-| `blocks.csv` | participant × block | the analysis table of SPEC §11 (gain, help use, prediction gap, IMI, times...). Only sessions that have started. |
+| `blocks.csv` | participant × block | the analysis table of SPEC §11 (post-test score, solved post-test problems, help use, prediction gap, perceived control, times...). Only sessions that have started. Until v2 step C, the old `pre_score`, `gain` and `time_pre_s` columns are still there, always empty. |
 | `attempts.csv` | submitted problem | answers, per-blank results, score, override, final score, needs review, submit reason, duration |
 | `events.csv` | logged event | every action, with the payload as JSON text |
 | `dump.json` | — | every table as JSON, plus the block metrics |
@@ -79,6 +85,9 @@ at the top of `backend/metrics.py`.
 ## Analysis (statistics for the paper)
 
 `analysis/analyze.py` reads `blocks.csv` and `participants.csv` and writes a report with tables and figures.
+
+> **v2:** the analysis below is still the v1 one, and v2 step C will update it. v2 exports have no pre-test, so `gain`
+> is empty and RQ1 says "not computable" until then.
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -r analysis\requirements.txt   # once (numpy, scipy, matplotlib)
@@ -129,6 +138,7 @@ Then it checks `blocks.csv`, `attempts.csv` and `participants.csv`. It takes abo
 |---|---|---|
 | `ADMIN_PIN` | `1234` | PIN for the experimenter page. **Change it.** |
 | `TIME_SCALE` | `1.0` | Multiplies every timer. Use `0.1` for pilots (10x shorter). Applied when a session is created. |
+| `ASK_MANIP_CHECK` | `true` | Ask the manipulation check question after each block. `false`: not shown, and `manip_check` is empty in exports. |
 | `DB_PATH` | `data/study.db` | SQLite file (the `data/` folder is gitignored). |
 
 ## Editing content
@@ -141,6 +151,11 @@ Then it checks `blocks.csv`, `attempts.csv` and `participants.csv`. It takes abo
 - `content/texts.json`: every participant-facing text (read on each page load, no restart needed).
   - Change the labels freely, but **do not rename option keys** such as `never_heard` or `weekly`: the analysis uses them.
     The validator checks them.
+  - **Perceived-control statements:** `questionnaire.items`, one `{"id": "pc_1", "text": "...", "reversed": false}` per
+    statement, shown in this order.
+    - **Adding:** you can add statements (with a new, unique `id`).
+    - **Reversed items:** `reversed: true` means the item is scored as 8 − x in `perceived_control`.
+    - **Never change** an `id` or a `reversed` flag once real sessions have started: the stored answers use the ids.
   - Keys starting with `_` are never shown.
   - A `_review` entry marks a text that still needs the team's approval. **The consent and debrief texts are drafts**,
     and the validator warns until you replace them and delete their `_review` line.

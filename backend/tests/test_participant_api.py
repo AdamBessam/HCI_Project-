@@ -30,7 +30,7 @@ def test_participants_get_the_next_number_and_default_assignment(engine, clock):
 def test_assignment_can_be_overridden(engine, clock):
     participant = new_participant(engine, order_letter="F", rotation=2)
     assert participant.blocks == [["learner", "prefix_sums"], ["system", "two_pointers"], ["answer_first", "sliding_window"]]
-    assert participant.plan[3]["problem_id"] == "ps_pre"
+    assert participant.plan[4]["problem_id"] == "ps_train1"  # 3 is the version intro (no pre-test since v2)
 
 
 # --- state -----------------------------------------------------------------------------------
@@ -45,7 +45,7 @@ def test_first_visit_starts_the_session(client, engine, token):
     current = state(client, token)
     assert current["status"] == "in_progress"
     assert current["step"] == {"index": 0, "type": "consent", "block_index": None, "version": None, "time_limit_s": None}
-    assert current["total_steps"] == 30
+    assert current["total_steps"] == 27
     assert current["remaining_ms"] is None
     assert current["problem"] is None
     participant = query(engine, Participant)[0]
@@ -101,7 +101,7 @@ def test_problem_submission_is_scored_and_stored(client, engine, token, clock):
     clock.advance(40)
     answers = ["values[0]", "range(1, len(values))", "values[i] > best", "values[i]"]
     response = submit(client, token, current["step"]["index"], answers=answers)
-    assert response.json()["step"]["type"] == "pre_test"
+    assert response.json()["step"]["type"] == "version_intro"  # no pre-test since v2
 
     attempt = query(engine, Attempt)[0]
     assert (attempt.problem_id, attempt.role, attempt.block_index) == ("tutorial", "tutorial", None)
@@ -121,15 +121,15 @@ def test_problem_step_needs_four_answers(client, token):
 def test_full_session_can_be_completed(client, engine, token):
     current = go_to_step(client, token, "done")
     assert current["status"] == "completed"
-    assert current["step"]["index"] == 29
-    assert submit(client, token, 29).status_code == 409
+    assert current["step"]["index"] == 26
+    assert submit(client, token, 26).status_code == 409
 
-    assert len(query(engine, Attempt)) == 16  # tutorial + 3 x (1 pre + 2 train + 2 post)
+    assert len(query(engine, Attempt)) == 13  # tutorial + 3 x (2 train + 2 post)
     assert len(query(engine, StepResponse)) == 13  # consent, background, 3 x 3 block screens, break, debrief
     event_types = [event.type for event in query(engine, Event)]
     for expected in ["break_started", "break_ended", "debrief_submitted", "session_completed"]:
         assert event_types.count(expected) == 1
-    assert event_types.count("step_started") == 30
+    assert event_types.count("step_started") == 27
     assert query(engine, Participant)[0].completed_at_ms is not None
 
 
@@ -184,8 +184,8 @@ def test_server_forces_the_timeout_with_the_last_typed_answers(client, engine, t
 
     clock.advance(120 + 6)
     after = state(client, token)
-    assert after["step"]["type"] == "pre_test"
-    assert after["remaining_ms"] == 120_000  # the next step starts now
+    assert after["step"]["type"] == "version_intro"  # the next step starts now
+    assert after["remaining_ms"] is None  # untimed
 
     attempt = query(engine, Attempt)[0]
     assert attempt.answers == ["values[0]", "", "values[i] > best", ""]
@@ -211,11 +211,11 @@ def test_typed_answers_survive_a_refresh(client, token):
 
 
 def test_events_get_block_and_problem_from_their_step(client, engine, token):
-    current = go_to_step(client, token, "pre_test")
+    current = go_to_step(client, token, "training")
     step_index = current["step"]["index"]
     client.post(url(token, "events"), json={"events": [{"type": "problem_shown", "step_index": step_index, "ts_client": 5}]})
     event = query(engine, Event, type="problem_shown")[0]
-    assert (event.step_index, event.block_index, event.problem_id, event.ts_client) == (step_index, 1, "tp_pre", 5)
+    assert (event.step_index, event.block_index, event.problem_id, event.ts_client) == (step_index, 1, "tp_train1", 5)
 
 
 def test_clients_cannot_log_server_events(client, engine, token):
@@ -253,8 +253,8 @@ def test_texts_endpoint(client):
 
 
 def test_example_display_shows_tuples(client, token):
-    pre_test = go_to_step(client, token, "pre_test")["problem"]  # P01, block 1 = two pointers
-    assert (pre_test["example_call"], pre_test["example_result"]) == ("find_pair([2, 5, 8, 12, 15], 13)", "(5, 8)")
+    training = go_to_step(client, token, "training")["problem"]  # P01, block 1 = two pointers
+    assert (training["example_call"], training["example_result"]) == ("pair_with_sum([1, 3, 4, 6, 9], 13)", "(4, 9)")
 
 
 def test_app_refuses_to_run_with_missing_problems(monkeypatch, problems):

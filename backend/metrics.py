@@ -7,23 +7,30 @@ load the data from the database.
 Rules worth knowing when reading the CSV:
 - Scores use the experimenter's override_score when there is one.
 - A missing value (step skipped, session not finished) is left empty, never replaced by 0.
+- post_solved counts the post-test problems with a final score of 100. It is empty unless both
+  post-test problems were submitted, and gap = predicted - post_solved (both 0-2).
+- perceived_control reverses the items whose `reversed` flag is true in content/texts.json.
 - needs_review is true only for attempts that need review AND have no override yet.
 - time_to_first_help_s uses the browser clock (problem_shown -> help_requested) when both events
   have it; otherwise the server clock, from step_started.
+
+v2 step A: there is no pre-test any more, so pre_score, gain and time_pre_s are always empty.
+Step C removes them and adds the chatbot columns (SPEC §11).
 """
 
 from sqlmodel import Session, col, select
 
 from backend.models import Attempt, Event, Participant, StepResponse
-from backend.questionnaires import IMI_ITEMS, IMI_REVERSED_ITEMS
+from backend.questionnaires import control_items
 
 FULL_SOLUTION = 4
+SOLVED_SCORE = 100
 
 BLOCK_COLUMNS = [
     "participant_code", "number", "order_letter", "rotation", "block_index", "version", "subtopic",
-    "pre_score", "train_score", "post_score", "gain",
+    "pre_score", "train_score", "post_score", "post_solved", "gain",
     "full_solution_share", "jumped_to_solution_count", "highest_level_max", "help_requests", "time_to_first_help_s",
-    "predicted", "gap", "imi_choice", "manip_check",
+    "predicted", "gap", "perceived_control", "manip_check",
     "time_pre_s", "time_train_s", "time_post_s", "needs_review",
 ]
 
@@ -48,12 +55,23 @@ def seconds_between(start: Event, end: Event) -> float:
     return (end.ts_server - start.ts_server) / 1000
 
 
-def imi_choice(answers: dict | None) -> float | None:
-    """Mean of the 7 IMI items, with the reversed items scored as 8 - x."""
+def perceived_control(answers: dict | None, items: list[dict]) -> float | None:
+    """Mean of the perceived-control items answered, each reversed (8 - x) when its `reversed` flag is true."""
     if not answers:
         return None
-    values = [8 - answers[key] if key in IMI_REVERSED_ITEMS else answers[key] for key in IMI_ITEMS]
-    return round(sum(values) / len(values), 3)
+    values = []
+    for item in items:
+        if item["id"] in answers:
+            value = answers[item["id"]]
+            values.append(8 - value if item["reversed"] else value)
+    return round(mean(values), 3) if values else None
+
+
+def solved_count(post_scores: list[int], post_problems: int) -> int | None:
+    """Number of post-test problems solved completely; None unless every post-test problem was submitted."""
+    if len(post_scores) != post_problems:
+        return None
+    return sum(1 for score in post_scores if score == SOLVED_SCORE)
 
 
 def help_metrics(training_steps: list[int], events: list[Event]) -> dict:
@@ -89,6 +107,7 @@ def help_metrics(training_steps: list[int], events: list[Event]) -> dict:
 
 def block_rows(participant: Participant, attempts: list, responses: list, events: list) -> list[dict]:
     """The 3 rows (one per block) of blocks.csv for one participant."""
+    items = control_items()
     rows = []
     for block_index, (version, subtopic) in enumerate(participant.blocks, start=1):
         block_attempts = [a for a in attempts if a.block_index == block_index]
@@ -104,15 +123,17 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
             matching = [r for r in responses if r.block_index == block_index and r.step_type == step_type]
             return matching[-1].data if matching else None
 
+        def step_indexes(step_type):
+            return [s["index"] for s in participant.plan if s["block_index"] == block_index and s["type"] == step_type]
+
         pre_scores = scores("pre")
         pre_score = pre_scores[0] if pre_scores else None
         post_score = mean(scores("post"))
+        post_solved = solved_count(scores("post"), len(step_indexes("post_test")))
         prediction = answers_of("prediction")
         predicted = prediction["predicted"] if prediction else None
         questionnaire = answers_of("questionnaire")
-        training_steps = [
-            step["index"] for step in participant.plan if step["block_index"] == block_index and step["type"] == "training"
-        ]
+        training_steps = step_indexes("training")
         block_events = [e for e in events if e.block_index == block_index]
 
         rows.append(
@@ -127,12 +148,13 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
                 "pre_score": pre_score,
                 "train_score": mean(scores("train")),
                 "post_score": post_score,
+                "post_solved": post_solved,
                 "gain": difference(post_score, pre_score),
                 **help_metrics(training_steps, block_events),
                 "predicted": predicted,
-                "gap": difference(predicted, post_score),
-                "imi_choice": imi_choice(questionnaire),
-                "manip_check": questionnaire["manip_check"] if questionnaire else None,
+                "gap": difference(predicted, post_solved),
+                "perceived_control": perceived_control(questionnaire, items),
+                "manip_check": questionnaire.get("manip_check") if questionnaire else None,
                 "time_pre_s": total_seconds("pre"),
                 "time_train_s": total_seconds("train"),
                 "time_post_s": total_seconds("post"),

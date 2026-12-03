@@ -377,6 +377,7 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
             "time_limit_s": step["time_limit_s"],
         },
         "total_steps": len(participant.plan),
+        "ask_manip_check": config.ASK_MANIP_CHECK,  # questionnaire steps: show the manipulation check question?
         "remaining_ms": None if deadline is None else max(0, deadline - now_ms()),
         "problem": None,
         "draft_answers": None,

@@ -30,6 +30,9 @@ ADMIN_PIN = os.environ.get("ADMIN_PIN", "1234")
 # Multiplies every time limit. 1.0 = real study, 0.1 = timers 10x shorter (pilots, tests).
 TIME_SCALE = float(os.environ.get("TIME_SCALE", "1.0"))
 
+# Show the manipulation check question after each block (SPEC §9). When false, manip_check is empty in exports.
+ASK_MANIP_CHECK = os.environ.get("ASK_MANIP_CHECK", "true").strip().lower() in ("true", "1", "yes")
+
 # SQLite file. A relative path is relative to the repo root.
 DB_PATH = Path(os.environ.get("DB_PATH", "data/study.db"))
 if not DB_PATH.is_absolute():

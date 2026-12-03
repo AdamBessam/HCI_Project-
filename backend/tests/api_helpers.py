@@ -18,8 +18,8 @@ VALID_ANSWERS = {
         "know_prefix_sums": "used",
         "ai_use": "weekly",
     },
-    "prediction": {"predicted": 60},
-    "questionnaire": {**{f"imi_{n}": 4 for n in range(1, 8)}, "manip_check": 5},
+    "prediction": {"predicted": 1},
+    "questionnaire": {"pc_1": 4, "pc_2": 4, "pc_3": 4, "manip_check": 5},  # the items of content/texts.json
     "debrief": {"comment": ""},
 }
 

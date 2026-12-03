@@ -98,7 +98,6 @@ export default function ParticipantApp({ token, logger }: Props) {
       case "background":
         return <BackgroundStep key={key} texts={currentTexts.background} ui={ui} onSubmit={submitAnswers} />;
       case "tutorial":
-      case "pre_test":
       case "training":
       case "post_test":
         return (
@@ -124,7 +123,15 @@ export default function ParticipantApp({ token, logger }: Props) {
       case "prediction":
         return <PredictionStep key={key} texts={currentTexts.prediction} ui={ui} onSubmit={submitAnswers} />;
       case "questionnaire":
-        return <QuestionnaireStep key={key} texts={currentTexts.questionnaire} ui={ui} onSubmit={submitAnswers} />;
+        return (
+          <QuestionnaireStep
+            key={key}
+            texts={currentTexts.questionnaire}
+            ui={ui}
+            askManipCheck={currentState.ask_manip_check}
+            onSubmit={submitAnswers}
+          />
+        );
       case "break":
         return (
           <BreakStep

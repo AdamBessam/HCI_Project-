@@ -47,7 +47,8 @@ def test_fill_skeleton_cleans_answers_and_keeps_braces():
 def test_texts_file():
     texts = load_texts()
     assert set(texts["version_intro"]) == {"answer_first", "system", "learner"}
-    assert len(texts["questionnaire"]["items"]) == 7
+    items = texts["questionnaire"]["items"]  # the paper's perceived-control statements (SPEC §9)
+    assert [(item["id"], item["reversed"]) for item in items] == [("pc_1", False), ("pc_2", True), ("pc_3", False)]
     assert texts["tutor"]["title"] == "AI Tutor"
     assert texts["consent"]["button"] == "I agree"
     assert texts["done"] == "Thank you, please call the experimenter."
@@ -66,12 +67,24 @@ def test_validator_checks_the_texts(tmp_path):
 
     texts = load_texts()
     texts["background"]["ai_use_options"] = {"never": "Never", "sometimes": "Sometimes"}
-    texts["questionnaire"]["items"] = texts["questionnaire"]["items"][:6]
+    items = texts["questionnaire"]["items"]
+    items[1]["id"] = "pc_1"  # used twice
+    items[2]["reversed"] = "yes"
+    items.append({"id": "Bad id", "text": " ", "reversed": False})
+    items.append({"text": "no id"})
     path.write_text(json.dumps(texts), encoding="utf-8")
     result = run_validator("--texts", str(path))
     assert result.returncode == 1
     assert "background.ai_use_options must have exactly the keys" in result.stdout
-    assert "questionnaire.items must contain 7 statements (found 6)" in result.stdout
+    assert "questionnaire.items #2: id 'pc_1' is used twice" in result.stdout
+    assert "questionnaire.items #3: reversed must be true or false" in result.stdout
+    assert "questionnaire.items #4: id 'Bad id' must be lowercase letters" in result.stdout
+    assert "questionnaire.items #4: text must not be empty" in result.stdout
+    assert 'questionnaire.items #5 must have exactly the keys "id", "text" and "reversed"' in result.stdout
+
+    texts["questionnaire"]["items"] = []
+    path.write_text(json.dumps(texts), encoding="utf-8")
+    assert "questionnaire.items must be a non-empty list" in run_validator("--texts", str(path)).stdout
 
 
 def test_validator_passes_on_the_real_content():

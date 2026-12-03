@@ -10,6 +10,7 @@ Exit code 0 when there is no error, 1 otherwise. Warnings (e.g. "still in draft"
 import argparse
 import ast
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -31,12 +32,13 @@ from backend.content import (  # noqa: E402
     load_texts,
 )
 from backend.counterbalance import VERSIONS  # noqa: E402
-from backend.questionnaires import AI_USE_VALUES, FAMILIARITY_VALUES, IMI_ITEMS, TECHNIQUES  # noqa: E402
+from backend.questionnaires import AI_USE_VALUES, FAMILIARITY_VALUES, TECHNIQUES  # noqa: E402
 from backend.scoring import find_failures, score_answers, values_match  # noqa: E402
 
 REQUIRED_TEXT_SECTIONS = [
     "ui", "consent", "background", "version_intro", "tutor", "prediction", "questionnaire", "break", "debrief", "done",
 ]
+ITEM_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")  # e.g. pc_1: the key under which the answer is stored
 
 
 def check_example_display(problem: Problem) -> list[str]:
@@ -113,6 +115,30 @@ def check_problem(problem: Problem) -> list[str]:
     return errors
 
 
+def check_control_items(items) -> list[str]:
+    """The perceived-control statements: [{"id": "pc_1", "text": "...", "reversed": false}, ...] (SPEC §9)."""
+    if not isinstance(items, list) or not items:
+        return ["questionnaire.items must be a non-empty list of statements"]
+    errors = []
+    seen = set()
+    for number, item in enumerate(items, start=1):
+        name = f"questionnaire.items #{number}"
+        if not isinstance(item, dict) or set(item) != {"id", "text", "reversed"}:
+            errors.append(f'{name} must have exactly the keys "id", "text" and "reversed"')
+            continue
+        item_id = item["id"]
+        if not isinstance(item_id, str) or not ITEM_ID_PATTERN.match(item_id) or item_id == "manip_check":
+            errors.append(f"{name}: id {item_id!r} must be lowercase letters, digits or _ (and not manip_check)")
+        elif item_id in seen:
+            errors.append(f"{name}: id {item_id!r} is used twice")
+        seen.add(item_id)
+        if not isinstance(item["text"], str) or not item["text"].strip():
+            errors.append(f"{name}: text must not be empty")
+        if not isinstance(item["reversed"], bool):
+            errors.append(f"{name}: reversed must be true or false")
+    return errors
+
+
 def check_texts(texts: dict) -> tuple[list[str], list[str]]:
     """Errors and warnings for texts.json. The option keys must match the values the server accepts."""
     missing = [section for section in REQUIRED_TEXT_SECTIONS if section not in texts]
@@ -131,9 +157,7 @@ def check_texts(texts: dict) -> tuple[list[str], list[str]]:
     for name, section, keys in expected_keys:
         if list(section) != keys:
             errors.append(f"{name} must have exactly the keys {keys}, in this order (found {list(section)})")
-    items = texts["questionnaire"].get("items", [])
-    if len(items) != len(IMI_ITEMS):
-        errors.append(f"questionnaire.items must contain {len(IMI_ITEMS)} statements (found {len(items)})")
+    errors += check_control_items(texts["questionnaire"].get("items"))
 
     warnings = [
         f"texts.json {name}: {section['_review']}"

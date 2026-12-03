@@ -1,10 +1,12 @@
-// Prediction of the post-test score: a slider from 0 to 100 in steps of 5.
-// The slider starts WITHOUT a value (no visible thumb) so that a default position cannot anchor
-// the answer; Continue stays disabled until the participant has chosen a value.
+// Prediction before the post-test: how many of the 2 post-test problems the participant thinks they will
+// solve completely (0, 1 or 2). Nothing is pre-selected, so that a default answer cannot anchor the choice;
+// Continue stays disabled until the participant has chosen.
 
 import { useState } from "react";
 import type { PredictionTexts, SubmitAnswers, UiTexts } from "../types";
-import { FormActions } from "./form";
+import { FormActions, RadioGroup } from "./form";
+
+const CHOICES: [number, string][] = [0, 1, 2].map((value) => [value, String(value)]);
 
 interface Props {
   texts: PredictionTexts;
@@ -19,30 +21,10 @@ export default function PredictionStep({ texts, ui, onSubmit }: Props) {
   return (
     <section className="card narrow">
       <p className="lead">{texts.question}</p>
-      <p className="muted">{texts.instruction}</p>
 
-      <input
-        type="range"
-        className={predicted === null ? "slider unset" : "slider"}
-        min={0}
-        max={100}
-        step={5}
-        value={predicted ?? 50}
-        aria-label={texts.score_label}
-        onChange={(event) => setPredicted(Number(event.target.value))}
-        // A click exactly on the middle does not change the value, so onChange would not fire.
-        onPointerUp={(event) => setPredicted(Number(event.currentTarget.value))}
-      />
-      <div className="slider-ticks" aria-hidden="true">
-        <span>0</span>
-        <span>25</span>
-        <span>50</span>
-        <span>75</span>
-        <span>100</span>
+      <div className="prediction-choices">
+        <RadioGroup name="predicted" label={texts.question} options={CHOICES} value={predicted} onChange={setPredicted} />
       </div>
-      <p className="prediction-value">
-        {texts.score_label}: <strong>{predicted === null ? "–" : predicted}</strong>
-      </p>
 
       <FormActions
         buttonLabel={ui.continue_button}

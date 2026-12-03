@@ -4,7 +4,6 @@
   "ui": {
     "problem_headings": {
       "tutorial": "Practice problem (does not count)",
-      "pre_test": "Test",
       "training": "Practice with the AI tutor",
       "post_test": "Test"
     },
@@ -27,8 +26,9 @@
     "_review": "DRAFT: replace with the consent text approved for the study.",
     "title": "Information and consent",
     "paragraphs": [
-      "You are invited to take part in a study about how students learn programming techniques with an AI tutor. The session takes about 50 minutes.",
+      "You are invited to take part in a study about how students learn programming techniques with an AI tutor. The session takes about 45 minutes.",
       "You will solve short Python problems by filling in blanks in code, sometimes with help from a tutor, and answer a few short questions. Some problems are timed.",
+      "In one part of the study, the AI tutor uses OpenAI's GPT-4o mini. The messages you type in its chat are sent to OpenAI and recorded for the study. Please do not write any personal information (such as your name or e-mail address) in the chat.",
       "Taking part is voluntary. You can stop at any time, without giving a reason, by telling the experimenter.",
       "We do not record your name or any information that identifies you. Your answers and your actions in this application are stored under a participant code (for example P07) and are used only for research.",
       "If you have any question, please ask the experimenter. If you do not wish to take part, please tell the experimenter now."
@@ -64,7 +64,7 @@
   },
 
   "version_intro": {
-    "answer_first": "In this part, when you ask the tutor for help, it shows you the full solution.",
+    "answer_first": "In this part, you can chat with the AI tutor and ask it anything, as you would with ChatGPT.",
     "system": "In this part, each time you ask the tutor for help, it shows the next hint, from a small hint to the full solution, in order.",
     "learner": "In this part, you can open any of the 4 help levels, from a small hint to the full solution, whenever you want."
   },
@@ -76,9 +76,7 @@
   },
 
   "prediction": {
-    "question": "On the next test (2 new problems on the same technique, without the tutor), what score do you think you will get?",
-    "instruction": "Move the slider to choose a score from 0 to 100.",
-    "score_label": "Your prediction"
+    "question": "On the next test there are 2 new problems on the same technique, without the tutor. How many of them do you think you will solve completely?"
   },
 
   "questionnaire": {
@@ -86,14 +84,11 @@
     "intro": "For the part you just finished, how true is each statement for you?",
     "scale_min_label": "not at all true",
     "scale_max_label": "very true",
+    "_items_note": "Perceived-control statements, shown in this order. 'id' is the key of the stored answer: never change it (or 'reversed') once real sessions have started. 'reversed': true means the item is scored as 8 - x. You can add items.",
     "items": [
-      "I believe I had some choice about using the tutor's help.",
-      "I felt like it was not my own choice to use the tutor this way.",
-      "I didn't really have a choice about how I used the tutor.",
-      "I felt like I had to use the tutor this way.",
-      "I used the tutor this way because I had no choice.",
-      "I used the tutor this way because I wanted to.",
-      "I used the tutor this way because I had to."
+      {"id": "pc_1", "text": "I felt I could choose how much help I received.", "reversed": false},
+      {"id": "pc_2", "text": "I felt I had to accept the help the tutor gave me.", "reversed": true},
+      {"id": "pc_3", "text": "I decided how to use the tutor's help.", "reversed": false}
     ],
     "manip_check": {
       "question": "How much did the tutor let you decide what to do next?",
@@ -112,8 +107,8 @@
     "_review": "DRAFT: check the wording of the debriefing with the team.",
     "title": "Thank you!",
     "paragraphs": [
-      "This study compares three ways an AI tutor can give help: showing the full solution right away, giving hints one level at a time in a fixed order, and letting you choose the help level yourself. The hints were the same in all three parts; only who decided which hint was shown changed.",
-      "We want to find out how this affects what students can do afterwards without the tutor, and how well they can predict their own test score.",
+      "This study compares three kinds of AI tutor. In one part, the tutor was a general chatbot (OpenAI's GPT-4o mini) that you could ask anything. In the two other parts, the tutor showed hints prepared in advance, from a small hint to the full solution: in one part it showed them one level at a time in a fixed order, and in the other you chose the level yourself. These hints were the same for every participant.",
+      "We want to find out how the kind of help, and who controls it, affects what students can do afterwards without the tutor, and how well they can predict their own test results.",
       "Please do not share the details of the study with other students until it is finished, so that their results are not influenced."
     ],
     "comment_label": "Do you have any comments about the study? (optional)",

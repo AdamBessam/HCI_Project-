@@ -1,7 +1,7 @@
 """End-to-end test (SPEC §14, Milestone 6): one complete participant session in a real browser.
 
 It starts the real server (built frontend, TIME_SCALE = 0.05), creates the session on the experimenter
-page, clicks through all 30 steps as the participant, then downloads the exports.
+page, clicks through all 27 steps as the participant, then downloads the exports.
 
 Needs (the test is SKIPPED otherwise):
   - Playwright for Python (in requirements.txt);
@@ -185,19 +185,19 @@ def test_full_session_in_a_real_browser(server, browser):
             snap(step)
             button(ui["submit_button"]).click()
 
-        elif kind in ("pre_test", "post_test"):
+        elif kind == "post_test":
             answers = list(problem.reference_blanks)
-            if kind == "post_test" and step["block_index"] == 3:
-                answers[3] = ""  # one blank left empty: 75 points
+            if problem.id.endswith("post2") and step["block_index"] == 3:
+                answers[3] = ""  # one blank left empty: 75 points, so not solved
             fill_blanks(answers)
             snap(step)
             button(ui["submit_button"]).click()
 
         elif kind == "prediction":
             wait_for(page.get_by_text(texts["prediction"]["question"]))
-            expect(button(ui["continue_button"])).to_be_disabled()  # no value before the slider is touched
-            page.locator("input.slider").click()  # a click in the middle chooses 50
-            expect(page.locator(".prediction-value strong")).to_have_text("50")
+            expect(button(ui["continue_button"])).to_be_disabled()  # nothing is pre-selected
+            page.get_by_role("radio", name="2", exact=True).check()
+            expect(button(ui["continue_button"])).to_be_enabled()
             snap(step)
             button(ui["continue_button"]).click()
 
@@ -206,7 +206,8 @@ def test_full_session_in_a_real_browser(server, browser):
             wait_for(heading(questionnaire["title"]))
             button(ui["continue_button"]).click()  # nothing answered yet: warning
             wait_for(page.get_by_text(ui["answer_all"]))
-            for statement in questionnaire["items"] + [questionnaire["manip_check"]["question"]]:
+            statements = [item["text"] for item in questionnaire["items"]] + [questionnaire["manip_check"]["question"]]
+            for statement in statements:
                 page.get_by_role("radio", name=f"{statement}: 4", exact=True).check()
             snap(step)
             button(ui["continue_button"]).click()
@@ -235,14 +236,17 @@ def test_full_session_in_a_real_browser(server, browser):
         ("2", "system", "sliding_window"),
         ("3", "learner", "prefix_sums"),
     ]
-    assert [float(row["gain"]) for row in blocks] == [0.0, 0.0, -25.0]
+    assert [float(row["post_score"]) for row in blocks] == [100.0, 100.0, 87.5]
+    assert [(row["predicted"], row["post_solved"], row["gap"]) for row in blocks] == [
+        ("2", "2", "0"), ("2", "2", "0"), ("2", "1", "1"),  # block 3: one post-test problem not solved
+    ]
     assert (blocks[0]["full_solution_share"], blocks[0]["help_requests"]) == ("1.0", "2")
     assert (blocks[1]["highest_level_max"], blocks[1]["help_requests"]) == ("2", "2")
     assert (blocks[2]["highest_level_max"], blocks[2]["help_requests"]) == ("3", "1")
-    assert all(row["predicted"] == "50" and row["imi_choice"] == "4.0" for row in blocks)
+    assert all(row["perceived_control"] == "4.0" and row["manip_check"] == "4" for row in blocks)
 
     _, attempts = read_csv(admin_context, f"{server}/api/admin/export/attempts.csv")
-    assert len(attempts) == 16
+    assert len(attempts) == 13  # tutorial + 3 x (2 train + 2 post)
     assert (attempts[0]["problem_id"], attempts[0]["submit_reason"], attempts[0]["final_score"]) == ("tutorial", "timeout", "100")
 
     _, participants = read_csv(admin_context, f"{server}/api/admin/export/participants.csv")
