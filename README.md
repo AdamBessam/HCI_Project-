@@ -1,0 +1,204 @@
+# "Who Controls the Help?" experiment app
+
+Local web app for our HCI lab study. See `SPEC.md` (the specification) and `PLAN.md` (progress and decisions).
+
+**Status:** all milestones (1–7) are done: the experiment app, its end-to-end test, and the analysis script.
+**Before the study:** the team must review the problems, hints, consent and debrief texts (all drafts), then run a pilot.
+
+## Setup (once)
+
+You need **Python 3.11+** and **Node.js 18+** (LTS recommended: https://nodejs.org).
+
+If you installed Node with **fnm** (what nodejs.org suggests on Windows), run this once, then reopen VS Code.
+Otherwise terminals will say `node` is not recognized:
+```powershell
+if (-not (Test-Path $PROFILE)) { New-Item -ItemType File -Path $PROFILE -Force }
+Add-Content $PROFILE 'fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression'
+```
+
+```bash
+make install
+cp .env.example .env      # then edit ADMIN_PIN (and TIME_SCALE for pilots)
+```
+
+Without `make` (e.g. Windows PowerShell):
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+cd frontend; npm install; cd ..
+copy .env.example .env
+```
+
+## Running a session
+
+1. Start the app (see below) and open the **experimenter page**: `http://localhost:8000/admin`
+   (`http://localhost:5173/admin` in development). Log in with `ADMIN_PIN`.
+2. **New session** shows the next participant code and its counterbalanced assignment. Change the order or rotation
+   there if needed, *before* creating the session (the change is logged). Then press **Create session** and open the
+   participant URL it shows.
+   - A session created by mistake can be deleted as long as the participant has not opened the link.
+   - Without the admin page: `make session` (or `python scripts/create_session.py --order C --rotation 2`).
+3. **Before handing the laptop to the participant, press "Log out"** (or use another browser window for the admin
+   page). The admin cookie lasts until the browser is closed, and the participant uses the same browser.
+4. While the session runs, the sessions list shows each participant's current step (refreshed every 5 s). Click a
+   session to see its attempts, answers and computed block metrics.
+5. After the session, check the attempts marked **needs review** (the participant's own program passes all tests but
+   the blank-by-blank score is below 100: maybe a different valid approach). Set an **override** score if needed.
+   Exports use the override when there is one.
+6. **Pilot tools:** "Skip current step" moves the participant forward without storing anything for that step; refresh
+   the participant's page afterwards. A red banner shows when `TIME_SCALE` is not 1.
+
+### Starting the app
+
+- **Development:** `make dev`, then open `http://localhost:5173/admin`.
+  Without make, use two terminals: `.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --port 8000`
+  and `cd frontend; npm run dev`.
+- **Study laptop:** `make build` once, then `make serve`, and open `http://localhost:8000/admin`.
+  Without make: `cd frontend; npm run build`, then `.venv\Scripts\python.exe -m uvicorn backend.main:app --port 8000`.
+
+Refreshing the page resumes the same step, with the timer still running. The participant cannot go back.
+For quick pilots, set `TIME_SCALE=0.1` in `.env` before creating the session (all timers become 10x shorter).
+
+## Exports
+
+The **Export** buttons on the experimenter page download:
+
+| File | One row per | Content |
+|---|---|---|
+| `participants.csv` | participant | assignment, `time_scale` (filter out pilots), status, timestamps, background answers, debrief comment |
+| `blocks.csv` | participant × block | the analysis table of SPEC §11 (gain, help use, prediction gap, IMI, times...). Only sessions that have started. |
+| `attempts.csv` | submitted problem | answers, per-blank results, score, override, final score, needs review, submit reason, duration |
+| `events.csv` | logged event | every action, with the payload as JSON text |
+| `dump.json` | — | every table as JSON, plus the block metrics |
+
+CSV format: UTF-8, comma-separated, header row. An empty cell means missing (e.g. a skipped step). Booleans are
+`True`/`False`, and timestamps are milliseconds since 1970. How each `blocks.csv` column is computed is explained
+at the top of `backend/metrics.py`.
+
+## Analysis (statistics for the paper)
+
+`analysis/analyze.py` reads `blocks.csv` and `participants.csv` and writes a report with tables and figures.
+
+```powershell
+.venv\Scripts\python.exe -m pip install -r analysis\requirements.txt   # once (numpy, scipy, matplotlib)
+# put the two exported files in analysis\data\ (this folder is gitignored), then:
+.venv\Scripts\python.exe analysis\analyze.py                          # results in analysis\output\
+```
+
+- **Output:** `report.md` (every result in words, ready for the results section), `descriptives.csv`, `tests.csv`
+  (statistic, p, Holm-corrected p, effect size) and 5 figures (`fig_*.png`).
+- **Tests run:**
+  - **Manipulation check:** Wilcoxon learner vs system on `manip_check`.
+  - **RQ1:** Friedman on `gain`, plus pairwise Wilcoxon tests with Holm correction.
+  - **RQ1.2:** Spearman `full_solution_share` vs `gain`, within system and within learner.
+  - **RQ2:** Friedman on `gap`, plus the same pairwise tests.
+  - **Effect sizes:** Kendall's W, rank-biserial r, ρ.
+- **Who is analysed:** α = 0.05. Unfinished sessions and pilots (`time_scale` ≠ 1) are excluded; use
+  `--include-incomplete` / `--include-pilots` to keep them, and `--alpha 0.01` to change α. A participant missing a
+  value is left out of the tests that need it (see each n).
+- **No data yet?** `python analysis\simulate.py` writes FAKE exports (codes `SIM01`…) to `analysis\simulated\`. Then
+  `python analysis\analyze.py --data analysis\simulated --out analysis\simulated\output`.
+- **No pandas:** Windows Smart App Control blocks its compiled files on our laptop, so the script uses only Python's
+  `csv` module, numpy, scipy and matplotlib.
+
+## Everyday commands
+
+| What | With make | Without make (Windows) |
+|---|---|---|
+| Run the tests | `make test` | `.venv\Scripts\python.exe -m pytest` and `cd frontend; npm run typecheck` |
+| Check the problems file | `make validate` | `.venv\Scripts\python.exe scripts\validate_content.py` |
+
+On Linux/macOS replace `.venv\Scripts\python.exe` with `.venv/bin/python`.
+
+The validator fails if one of the 16 problems is missing, and the app refuses to serve problems in that case.
+
+### End-to-end browser test
+
+`backend/tests/test_e2e.py` starts the real app (with `TIME_SCALE=0.05` and a fresh database), creates a session on
+the experimenter page, and clicks through the whole participant session in **Microsoft Edge** (Chrome on Linux/macOS).
+Then it checks `blocks.csv`, `attempts.csv` and `participants.csv`. It takes about 25 s.
+
+- It uses the **built** frontend: run `make e2e` (rebuild + test), or `cd frontend; npm run build` before `pytest`.
+- It is skipped when Playwright, the browser or `frontend/dist` is missing. Run `pytest -m "not e2e"` to leave it out.
+- Choose the browser with `E2E_BROWSER_CHANNEL=chrome`. Set `E2E_SCREENSHOT_DIR=some/folder` to get a screenshot of every step.
+
+## Settings (`.env`)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ADMIN_PIN` | `1234` | PIN for the experimenter page. **Change it.** |
+| `TIME_SCALE` | `1.0` | Multiplies every timer. Use `0.1` for pilots (10x shorter). Applied when a session is created. |
+| `DB_PATH` | `data/study.db` | SQLite file (the `data/` folder is gitignored). |
+
+## Editing content
+
+- `content/problems.json`: problems, reference blanks, tests and hints. Run the validator after every change,
+  then **restart the server** (problems are loaded once at startup). All problems are `"review_status": "draft"`.
+  Switch each one to `"reviewed"` once the team has checked it. The validator warns until then.
+  - `example_display` (optional) controls how the example is shown, e.g. `"(5, 8)"`: JSON has no tuples, so
+    `expected` holds `[5, 8]`. The validator checks that both mean the same values.
+- `content/texts.json`: every participant-facing text (read on each page load, no restart needed).
+  - Change the labels freely, but **do not rename option keys** such as `never_heard` or `weekly`: the analysis uses them.
+    The validator checks them.
+  - Keys starting with `_` are never shown.
+  - A `_review` entry marks a text that still needs the team's approval. **The consent and debrief texts are drafts**,
+    and the validator warns until you replace them and delete their `_review` line.
+
+### Writing hints (`train` problems)
+
+`"hints": {"1": "...", "2": "...", "3": "...", "4": "..."}`. Level 1 is a small hint (orientation), level 2 a hint
+(instrumental), level 3 a detailed hint (worked example / partial code), and level 4 the full solution.
+- **Level 4** must be exactly the completed reference code (the validator checks this). It is shown as a code block.
+- **Levels 1–3** are plain text with two formatting options:
+  - `` `backticks` `` for inline code;
+  - fenced blocks for multi-line code. Put the opening fence on its own line, optionally followed by `python`:
+    `"Try this:\n```python\nleft, right = 0, len(xs) - 1\n```"`.
+
+  Line breaks (`\n`) are kept.
+
+## Troubleshooting
+
+**`ImportError: DLL load failed ... _util_cy` (Windows, "application control policy blocked this file").**
+Windows Smart App Control blocks SQLAlchemy's compiled speed-ups. Reinstall the pure-Python version (same features):
+
+```powershell
+$env:DISABLE_SQLALCHEMY_CEXT = "1"
+.venv\Scripts\python.exe -m pip install --force-reinstall --no-deps --no-binary sqlalchemy "sqlalchemy==2.1.9"
+```
+
+**Rollup "Application Control policy has blocked this file"** should not happen: `frontend/package.json` already
+replaces Rollup's native binary with its WebAssembly build (`overrides`). If it comes back after an upgrade, check that
+the override is still there, delete `frontend/node_modules`, and run `npm install` again.
+
+## Code map
+
+| File | What it does |
+|---|---|
+| `backend/config.py` | Reads `ADMIN_PIN`, `TIME_SCALE`, `DB_PATH` from the environment / `.env` |
+| `backend/counterbalance.py` | `assign(n)` gives the version order and subtopic rotation for participant `n` |
+| `backend/plan.py` | `build_plan(blocks, time_scale)` gives the linear list of session steps |
+| `backend/sessions.py` | Session logic: create, start/advance steps, timers, forced timeouts, submissions, tutor rules |
+| `backend/routes/participant.py` | Participant API: `state`, `submit`, `events`, `run`, `help`, `texts` |
+| `backend/routes/admin.py` | Experimenter API: login, sessions, skip, delete, score override, exports |
+| `backend/metrics.py` | The `blocks.csv` metrics (one row per participant × block) |
+| `backend/export.py` | The CSV / JSON exports |
+| `backend/questionnaires.py` | What each questionnaire screen sends, and the checks (allowed values) |
+| `backend/content.py` | Schema of `problems.json`, loading, `fill_skeleton()`, temporary placeholders |
+| `backend/runner.py` | Runs code in a separate `python -I` process (2 s timeout), plus the Run button output |
+| `backend/harness.py` | The small script executed inside that process |
+| `backend/scoring.py` | Blank-substitution scoring (25 points per correct blank) |
+| `backend/models.py`, `backend/db.py` | SQLite tables: Participant, Attempt, StepResponse, Event |
+| `backend/main.py` | FastAPI app; also serves the built frontend |
+| `frontend/src/ParticipantApp.tsx` | Asks the server for the current step and renders it by type |
+| `frontend/src/steps/ProblemStep.tsx` | Problem screen: blanks, Run, Submit, countdown with auto-submit |
+| `frontend/src/steps/TutorPanel.tsx` | "AI Tutor" panel (training only): the 3 modes, hint display |
+| `frontend/src/steps/*Step.tsx` | One file per screen: consent, background, prediction, questionnaire, break, debrief |
+| `frontend/src/steps/form.tsx` | Shared form pieces: radio buttons, question tables, Continue button |
+| `frontend/src/events.ts` | Event queue: batched every 2 s, retried on failure, `sendBeacon` on page close |
+| `frontend/src/admin/` | Experimenter page: login, new session, sessions list, session detail, exports |
+| `scripts/validate_content.py` | Checks `problems.json` and `texts.json` |
+| `backend/tests/test_e2e.py` | End-to-end test: a full session in a real browser |
+| `analysis/analyze.py` | Statistics: descriptives, manipulation check, RQ1, RQ1.2, RQ2, figures, report |
+| `analysis/simulate.py` | Writes fake exports to try the analysis before the study |
+| `scripts/create_session.py` | Creates a participant session (until the admin page exists) |
