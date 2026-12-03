@@ -1,0 +1,214 @@
+"""Check content/problems.json (SPEC §7.3) and content/texts.json.
+
+Usage, from the repo root:
+    python scripts/validate_content.py
+    python scripts/validate_content.py --file some/other/problems.json --texts some/other/texts.json
+
+Exit code 0 when there is no error, 1 otherwise. Warnings (e.g. "still in draft") never fail.
+"""
+
+import argparse
+import ast
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from pydantic import ValidationError  # noqa: E402
+
+from backend.content import (  # noqa: E402
+    BLANK_PATTERN,
+    EXPECTED_PROBLEM_IDS,
+    NUM_BLANKS,
+    PROBLEMS_PATH,
+    TEXTS_PATH,
+    Problem,
+    expected_subtopic_and_role,
+    fill_skeleton,
+    load_raw_problems,
+    load_texts,
+)
+from backend.counterbalance import VERSIONS  # noqa: E402
+from backend.questionnaires import AI_USE_VALUES, FAMILIARITY_VALUES, IMI_ITEMS, TECHNIQUES  # noqa: E402
+from backend.scoring import find_failures, score_answers, values_match  # noqa: E402
+
+REQUIRED_TEXT_SECTIONS = [
+    "ui", "consent", "background", "version_intro", "tutor", "prediction", "questionnaire", "break", "debrief", "done",
+]
+
+
+def check_example_display(problem: Problem) -> list[str]:
+    """The displayed example must mean the same values as `example` (e.g. "(5, 8)" for [5, 8])."""
+    display = problem.example_display
+    try:
+        call = ast.parse(display.call, mode="eval").body
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and not call.keywords):
+            return ["example_display.call must look like function_name(arg1, arg2, ...)"]
+        if call.func.id != problem.function_name:
+            return [f"example_display.call must call {problem.function_name}"]
+        shown_args = [ast.literal_eval(arg) for arg in call.args]
+        shown_result = ast.literal_eval(display.result)
+    except (SyntaxError, ValueError) as exc:
+        return [f"example_display is not valid Python values: {exc}"]
+    errors = []
+    if not values_match(shown_args, problem.example.args):
+        errors.append(f"example_display.call shows {shown_args}, but example.args is {problem.example.args}")
+    if not values_match(shown_result, problem.example.expected):
+        errors.append(f"example_display.result shows {shown_result!r}, but example.expected is {problem.example.expected!r}")
+    return errors
+
+
+def check_problem(problem: Problem) -> list[str]:
+    """All errors for one problem that already matches the schema."""
+    errors = []
+
+    # 1. Exactly 4 blanks.
+    placeholders = sorted(BLANK_PATTERN.findall(problem.skeleton))
+    if placeholders != [str(i) for i in range(NUM_BLANKS)]:
+        errors.append(f"skeleton must contain {{{{0}}}}..{{{{3}}}} exactly once each (found {placeholders})")
+    if len(problem.reference_blanks) != NUM_BLANKS or any(b.strip() == "" for b in problem.reference_blanks):
+        errors.append("reference_blanks must be exactly 4 non-empty strings")
+    if errors:
+        return errors  # nothing can be run without valid blanks
+
+    # 2. Consistency of the other fields.
+    if problem.id in EXPECTED_PROBLEM_IDS:
+        subtopic, role = expected_subtopic_and_role(problem.id)
+        if (problem.subtopic, problem.role) != (subtopic, role):
+            errors.append(f"id '{problem.id}' needs subtopic={subtopic!r} and role={role!r}")
+    if f"def {problem.function_name}(" not in problem.skeleton:
+        errors.append(f"skeleton does not define function '{problem.function_name}'")
+    if not 4 <= len(problem.tests) <= 6:
+        errors.append(f"needs 4 to 6 tests (has {len(problem.tests)})")
+    if problem.example_display is not None:
+        errors += check_example_display(problem)
+
+    # 3. The reference solution passes the example and all tests.
+    reference_code = fill_skeleton(problem.skeleton, problem.reference_blanks)
+    for failure in find_failures(reference_code, problem, [problem.example]):
+        errors.append(f"reference solution fails the example: {failure}")
+    for failure in find_failures(reference_code, problem):
+        errors.append(f"reference solution fails a test: {failure}")
+
+    # 4. Scoring: reference = 100, empty = 0.
+    reference_score = score_answers(problem, problem.reference_blanks).score
+    if reference_score != 100:
+        errors.append(f"scoring the reference blanks gives {reference_score}, expected 100")
+    empty_score = score_answers(problem, [""] * NUM_BLANKS).score
+    if empty_score != 0:
+        errors.append(f"scoring 4 empty blanks gives {empty_score}, expected 0")
+
+    # 5. Hints: only for train problems; level 4 is the completed reference code.
+    if problem.role == "train":
+        hints = problem.hints or {}
+        if sorted(hints) != ["1", "2", "3", "4"] or any(text.strip() == "" for text in hints.values()):
+            errors.append('train problems need 4 non-empty hints with keys "1", "2", "3", "4"')
+        elif hints["4"].strip() != reference_code.strip():
+            errors.append("hint level 4 must be exactly the completed reference code")
+    elif problem.hints is not None:
+        errors.append("hints must be null for non-train problems")
+
+    return errors
+
+
+def check_texts(texts: dict) -> tuple[list[str], list[str]]:
+    """Errors and warnings for texts.json. The option keys must match the values the server accepts."""
+    missing = [section for section in REQUIRED_TEXT_SECTIONS if section not in texts]
+    if missing:
+        return [f"missing sections: {', '.join(missing)}"], []
+
+    errors = []
+    background = texts["background"]
+    expected_keys = [
+        ("version_intro", texts["version_intro"], VERSIONS),
+        ("tutor.level_labels", texts["tutor"].get("level_labels", {}), ["1", "2", "3", "4"]),
+        ("background.techniques", background.get("techniques", {}), TECHNIQUES),
+        ("background.familiarity_options", background.get("familiarity_options", {}), FAMILIARITY_VALUES),
+        ("background.ai_use_options", background.get("ai_use_options", {}), AI_USE_VALUES),
+    ]
+    for name, section, keys in expected_keys:
+        if list(section) != keys:
+            errors.append(f"{name} must have exactly the keys {keys}, in this order (found {list(section)})")
+    items = texts["questionnaire"].get("items", [])
+    if len(items) != len(IMI_ITEMS):
+        errors.append(f"questionnaire.items must contain {len(IMI_ITEMS)} statements (found {len(items)})")
+
+    warnings = [
+        f"texts.json {name}: {section['_review']}"
+        for name, section in texts.items()
+        if isinstance(section, dict) and "_review" in section
+    ]
+    return errors, warnings
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Validate content/problems.json and content/texts.json")
+    parser.add_argument("--file", default=str(PROBLEMS_PATH), help="problems file to check")
+    parser.add_argument("--texts", default=str(TEXTS_PATH), help="texts file to check")
+    args = parser.parse_args()
+
+    try:
+        raw_items = load_raw_problems(args.file)
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"ERROR    cannot read {args.file}: {exc}")
+        return 1
+
+    error_count = 0
+    warning_count = 0
+    seen_ids = []
+
+    for index, item in enumerate(raw_items):
+        label = item.get("id", f"problem #{index}") if isinstance(item, dict) else f"problem #{index}"
+        try:
+            problem = Problem.model_validate(item)
+        except ValidationError as exc:
+            for err in exc.errors():
+                location = ".".join(str(part) for part in err["loc"])
+                print(f"ERROR    {label}: schema: {location}: {err['msg']}")
+                error_count += 1
+            continue
+
+        errors = check_problem(problem)
+        if problem.id in seen_ids:
+            errors.append("duplicate id")
+        seen_ids.append(problem.id)
+
+        for error in errors:
+            print(f"ERROR    {label}: {error}")
+        error_count += len(errors)
+        if not errors:
+            print(f"OK       {label}")
+
+        if problem.review_status == "draft":
+            print(f"WARNING  {label}: still in draft (needs team review)")
+            warning_count += 1
+        if problem.id not in EXPECTED_PROBLEM_IDS:
+            print(f"WARNING  {label}: id is not used by the study plan")
+            warning_count += 1
+
+    missing = [problem_id for problem_id in EXPECTED_PROBLEM_IDS if problem_id not in seen_ids]
+    if missing:
+        print(f"ERROR    {len(missing)} study problem(s) missing: {', '.join(missing)}")
+        error_count += 1
+
+    try:
+        text_errors, text_warnings = check_texts(load_texts(args.texts))
+    except (OSError, json.JSONDecodeError) as exc:
+        text_errors, text_warnings = [f"cannot read {args.texts}: {exc}"], []
+    for error in text_errors:
+        print(f"ERROR    texts.json: {error}")
+    if not text_errors:
+        print("OK       texts.json")
+    for warning in text_warnings:
+        print(f"WARNING  {warning}")
+    error_count += len(text_errors)
+    warning_count += len(text_warnings)
+
+    print(f"\n{len(raw_items)} problem(s) and texts checked: {error_count} error(s), {warning_count} warning(s).")
+    return 1 if error_count else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

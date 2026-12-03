@@ -1,0 +1,104 @@
+"""Answers to the non-problem screens (SPEC §9): what each screen sends, and the checks.
+
+The labels shown to participants live in content/texts.json. The allowed VALUES are defined
+here, because the analysis depends on them; scripts/validate_content.py checks that
+texts.json offers exactly these values.
+
+What each screen sends as `data` (all fields required unless noted):
+    consent        {"agreed": true}
+    background     {"years_programming": 0-60 (decimals allowed), "python_level": 1-5,
+                    "know_two_pointers" / "know_sliding_window" / "know_prefix_sums": FAMILIARITY_VALUES,
+                    "ai_use": AI_USE_VALUES}
+    prediction     {"predicted": 0-100 in steps of 5}
+    questionnaire  {"imi_1" ... "imi_7": 1-7, "manip_check": 1-7}   (raw values, reverse scoring is in metrics)
+    debrief        {"comment": optional text, max 2000 characters}
+    version_intro, break: nothing
+"""
+
+TECHNIQUES = ["two_pointers", "sliding_window", "prefix_sums"]
+FAMILIARITY_VALUES = ["never_heard", "heard", "used"]
+AI_USE_VALUES = ["never", "monthly", "weekly", "daily"]
+
+IMI_ITEMS = [f"imi_{number}" for number in range(1, 8)]  # IMI Perceived Choice, adapted, fixed order
+IMI_REVERSED_ITEMS = ["imi_2", "imi_3", "imi_4", "imi_5", "imi_7"]  # scored as 8 - x (SPEC §9, §11)
+
+MAX_YEARS = 60
+MAX_COMMENT_LENGTH = 2000
+
+
+class InvalidAnswers(ValueError):
+    """Answers missing or out of range (the API answers 422)."""
+
+
+def integer_answer(data: dict, key: str, low: int, high: int, step: int = 1) -> int:
+    value = data.get(key)
+    is_integer = isinstance(value, int) and not isinstance(value, bool)
+    if not is_integer or not low <= value <= high or (value - low) % step != 0:
+        steps = f" in steps of {step}" if step > 1 else ""
+        raise InvalidAnswers(f"'{key}' must be a whole number from {low} to {high}{steps}.")
+    return value
+
+
+def choice_answer(data: dict, key: str, allowed: list[str]) -> str:
+    value = data.get(key)
+    if value not in allowed:
+        raise InvalidAnswers(f"'{key}' must be one of {allowed}.")
+    return value
+
+
+def check_consent(data: dict) -> dict:
+    if data.get("agreed") is not True:
+        raise InvalidAnswers("Consent must be given ('agreed': true).")
+    return {"agreed": True}
+
+
+def check_background(data: dict) -> dict:
+    years = data.get("years_programming")
+    if isinstance(years, bool) or not isinstance(years, (int, float)) or not 0 <= years <= MAX_YEARS:
+        raise InvalidAnswers(f"'years_programming' must be a number from 0 to {MAX_YEARS}.")
+    answers = {"years_programming": years, "python_level": integer_answer(data, "python_level", 1, 5)}
+    for technique in TECHNIQUES:
+        key = f"know_{technique}"
+        answers[key] = choice_answer(data, key, FAMILIARITY_VALUES)
+    answers["ai_use"] = choice_answer(data, "ai_use", AI_USE_VALUES)
+    return answers
+
+
+def check_prediction(data: dict) -> dict:
+    return {"predicted": integer_answer(data, "predicted", 0, 100, step=5)}
+
+
+def check_questionnaire(data: dict) -> dict:
+    answers = {key: integer_answer(data, key, 1, 7) for key in IMI_ITEMS}
+    answers["manip_check"] = integer_answer(data, "manip_check", 1, 7)
+    return answers
+
+
+def check_debrief(data: dict) -> dict:
+    comment = data.get("comment", "")
+    if not isinstance(comment, str) or len(comment) > MAX_COMMENT_LENGTH:
+        raise InvalidAnswers(f"'comment' must be a text of at most {MAX_COMMENT_LENGTH} characters.")
+    return {"comment": comment.strip()}
+
+
+def no_answers(data: dict) -> dict:
+    return {}
+
+
+CHECKS = {
+    "consent": check_consent,
+    "background": check_background,
+    "version_intro": no_answers,
+    "prediction": check_prediction,
+    "questionnaire": check_questionnaire,
+    "break": no_answers,
+    "debrief": check_debrief,
+}
+
+
+def check_answers(step_type: str, data: dict) -> dict:
+    """The cleaned answers to store for a screen (unknown fields are dropped).
+
+    Raises InvalidAnswers if something is missing or out of range.
+    """
+    return CHECKS[step_type](data)

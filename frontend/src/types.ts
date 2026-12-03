@@ -1,0 +1,156 @@
+// Shapes of the JSON exchanged with the backend (see backend/sessions.py build_state).
+
+export type StepType =
+  | "consent"
+  | "background"
+  | "tutorial"
+  | "pre_test"
+  | "version_intro"
+  | "training"
+  | "prediction"
+  | "post_test"
+  | "questionnaire"
+  | "break"
+  | "debrief"
+  | "done";
+
+export type Version = "answer_first" | "system" | "learner";
+
+export interface Step {
+  index: number;
+  type: StepType;
+  block_index: number | null;
+  version: Version | null;
+  time_limit_s: number | null;
+}
+
+/** A problem as the browser sees it: no reference solution, tests or hints. */
+export interface PublicProblem {
+  id: string;
+  title: string;
+  statement: string;
+  skeleton: string; // code with {{0}}..{{3}} where the blanks go
+  example_call: string;
+  example_result: string;
+}
+
+export interface RevealedHint {
+  level: number; // 1 small hint, 2 hint, 3 detailed hint, 4 full solution
+  text: string;
+}
+
+/** Training steps only. Hints that were not asked for are never sent. */
+export interface TutorState {
+  mode: Version;
+  revealed: RevealedHint[]; // in level order
+}
+
+export interface SessionState {
+  status: "created" | "in_progress" | "completed";
+  step: Step;
+  total_steps: number;
+  remaining_ms: number | null; // time left on the current step (null = untimed)
+  problem: PublicProblem | null;
+  draft_answers: string[] | null; // what was typed before a refresh
+  tutor: TutorState | null;
+}
+
+export interface RunResult {
+  output: string;
+  error: string | null;
+}
+
+export interface ClientEvent {
+  type: string;
+  step_index: number | null;
+  ts_client: number;
+  payload: Record<string, unknown>;
+}
+
+/** content/texts.json (only the parts the frontend uses so far). */
+export interface UiTexts {
+  problem_headings: Record<string, string>;
+  tutorial_note: string;
+  example_label: string;
+  time_left: string;
+  run_button: string;
+  running: string;
+  run_output_title: string;
+  fill_all_blanks: string;
+  submit_button: string;
+  submitting: string;
+  start_button: string;
+  continue_button: string;
+  answer_all: string;
+  connection_problem: string;
+}
+
+export interface ConsentTexts {
+  title: string;
+  paragraphs: string[];
+  button: string;
+}
+
+export interface BackgroundTexts {
+  title: string;
+  intro: string;
+  years_label: string;
+  python_level_label: string;
+  python_level_min: string;
+  python_level_max: string;
+  techniques_label: string;
+  techniques: Record<string, string>; // technique key -> name
+  familiarity_options: Record<string, string>; // stored value -> label
+  ai_use_label: string;
+  ai_use_options: Record<string, string>; // stored value -> label
+}
+
+export interface PredictionTexts {
+  question: string;
+  instruction: string;
+  score_label: string;
+}
+
+export interface QuestionnaireTexts {
+  title: string;
+  intro: string;
+  scale_min_label: string;
+  scale_max_label: string;
+  items: string[]; // sent as imi_1 ... imi_7, in this order
+  manip_check: { question: string; scale_min_label: string; scale_max_label: string };
+}
+
+export interface BreakTexts {
+  title: string;
+  text: string;
+  over: string;
+}
+
+export interface DebriefTexts {
+  title: string;
+  paragraphs: string[];
+  comment_label: string;
+  button: string;
+}
+
+/** What a screen calls to submit its answers (see backend/questionnaires.py for the expected fields). */
+export type SubmitAnswers = (data: Record<string, unknown>) => Promise<void>;
+
+export interface TutorTexts {
+  title: string;
+  ask_button: string;
+  level_labels: Record<string, string>; // "1".."4"
+}
+
+export interface Texts {
+  ui: UiTexts;
+  consent: ConsentTexts;
+  background: BackgroundTexts;
+  version_intro: Record<Version, string>;
+  tutor: TutorTexts;
+  prediction: PredictionTexts;
+  questionnaire: QuestionnaireTexts;
+  break: BreakTexts;
+  debrief: DebriefTexts;
+  done: string;
+}

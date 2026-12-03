@@ -1,0 +1,6 @@
+# Analysis only (not needed to run the experiment app). Install into the same .venv:
+#   .venv\Scripts\python.exe -m pip install -r analysis\requirements.txt
+# No pandas on purpose: Windows Smart App Control blocks its compiled files on our laptop.
+numpy==2.4.6
+scipy==1.17.1
+matplotlib==3.11.2

@@ -1,0 +1,198 @@
+"""Experimenter API (SPEC §12) and exports (SPEC §11)."""
+
+import csv
+import io
+import json
+
+import pytest
+
+from backend.counterbalance import blocks_for
+from backend.metrics import BLOCK_COLUMNS
+from backend.models import Event, StepResponse
+from backend.tests.api_helpers import go_to_step, query, state, submit
+
+PIN = "test-pin"  # set in conftest.py
+# Tutorial answers that work as a whole program (max(values), no loop) but not step by step -> needs_review
+DIFFERENT_APPROACH = ["max(values)", "range(0)", "False", "0"]
+
+
+@pytest.fixture
+def admin(client):
+    assert client.post("/api/admin/login", json={"pin": PIN}).status_code == 200
+    return client
+
+
+def create(admin, **body):
+    response = admin.post("/api/admin/sessions", json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def token_of(session):
+    return session["url"].removeprefix("/s/")
+
+
+def read_csv(admin, name):
+    response = admin.get(f"/api/admin/export/{name}")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert response.headers["content-disposition"] == f'attachment; filename="{name}"'
+    return response.text, list(csv.DictReader(io.StringIO(response.text)))
+
+
+# --- login ---------------------------------------------------------------------------------------------
+
+
+def test_admin_pages_need_the_pin(client):
+    assert client.get("/api/admin/sessions").status_code == 401
+    assert client.get("/api/admin/export/blocks.csv").status_code == 401
+    assert client.post("/api/admin/login", json={"pin": "0000"}).status_code == 401
+    assert client.get("/api/admin/me").status_code == 401
+
+    assert client.post("/api/admin/login", json={"pin": PIN}).status_code == 200
+    assert client.get("/api/admin/me").json() == {"time_scale": 1.0}
+
+    client.post("/api/admin/logout")
+    assert client.get("/api/admin/me").status_code == 401
+
+
+# --- creating sessions -----------------------------------------------------------------------------
+
+
+def test_next_session_preview(admin):
+    preview = admin.get("/api/admin/next-session").json()
+    assert (preview["number"], preview["code"]) == (1, "P01")
+    assert (preview["order_letter"], preview["rotation"]) == ("A", 0)
+    assert preview["blocks"] == [list(block) for block in blocks_for("A", 0)]
+
+    changed = admin.get("/api/admin/next-session", params={"order_letter": "C", "rotation": 2}).json()
+    assert (changed["default_order_letter"], changed["order_letter"], changed["rotation"]) == ("A", "C", 2)
+    assert changed["blocks"] == [list(block) for block in blocks_for("C", 2)]
+
+
+def test_sessions_get_the_next_number_and_default_assignment(admin, engine):
+    first, second = create(admin), create(admin)
+    assert (first["code"], first["order_letter"], first["rotation"]) == ("P01", "A", 0)
+    assert (second["code"], second["order_letter"], second["rotation"]) == ("P02", "B", 0)
+    assert first["url"].startswith("/s/") and first["status"] == "created"
+    assert query(engine, Event, type="admin_override") == []
+
+
+def test_assignment_override_is_logged(admin, engine):
+    session = create(admin, order_letter="D", rotation=1)
+    assert (session["code"], session["order_letter"], session["rotation"]) == ("P01", "D", 1)
+    assert session["blocks"] == [list(block) for block in blocks_for("D", 1)]
+    payload = query(engine, Event, type="admin_override")[0].payload
+    assert payload == {
+        "action": "set_assignment", "default_order_letter": "A", "default_rotation": 0, "order_letter": "D", "rotation": 1,
+    }
+
+
+@pytest.mark.parametrize("body", [{"order_letter": "G"}, {"rotation": 3}])
+def test_invalid_override_is_rejected(admin, body):
+    assert admin.post("/api/admin/sessions", json=body).status_code == 422
+
+
+def test_only_unstarted_sessions_can_be_deleted(admin):
+    session = create(admin)
+    assert admin.delete("/api/admin/sessions/P01").status_code == 200
+    assert admin.get("/api/admin/sessions").json() == []
+    assert admin.get("/api/admin/next-session").json()["number"] == 1  # the number is free again
+
+    session = create(admin)
+    state(admin, token_of(session))  # the participant opens the link
+    assert admin.delete("/api/admin/sessions/P01").status_code == 409
+
+
+# --- following a session -----------------------------------------------------------------------------
+
+
+def test_sessions_list_shows_progress(admin):
+    token = token_of(create(admin))
+    state(admin, token)
+    submit(admin, token, 0, data={"agreed": True})
+    [row] = admin.get("/api/admin/sessions").json()
+    assert (row["status"], row["current_step"], row["step_type"], row["total_steps"]) == ("in_progress", 1, "background", 30)
+
+
+def test_score_override(admin, engine):
+    token = token_of(create(admin))
+    current = go_to_step(admin, token, "tutorial")
+    submit(admin, token, current["step"]["index"], answers=DIFFERENT_APPROACH)
+
+    [attempt] = admin.get("/api/admin/sessions/P01").json()["attempts"]
+    assert (attempt["score"], attempt["needs_review"], attempt["final_score"]) == (25, True, 25)
+    assert admin.get("/api/admin/sessions").json()[0]["needs_review_count"] == 1
+
+    response = admin.put(f"/api/admin/attempts/{attempt['id']}/override", json={"override_score": 100})
+    assert (response.json()["override_score"], response.json()["final_score"]) == (100, 100)
+    assert admin.get("/api/admin/sessions").json()[0]["needs_review_count"] == 0
+    payload = query(engine, Event, type="admin_override")[0].payload
+    assert payload == {
+        "action": "set_score", "attempt_id": attempt["id"], "automatic_score": 25, "previous_override": None, "override_score": 100,
+    }
+
+    cleared = admin.put(f"/api/admin/attempts/{attempt['id']}/override", json={"override_score": None}).json()
+    assert cleared["final_score"] == 25
+    assert admin.put(f"/api/admin/attempts/{attempt['id']}/override", json={"override_score": 30}).status_code == 422
+    assert admin.put("/api/admin/attempts/999/override", json={"override_score": 0}).status_code == 404
+
+
+def test_session_detail(admin):
+    token = token_of(create(admin))
+    go_to_step(admin, token, "pre_test")
+    detail = admin.get("/api/admin/sessions/P01").json()
+    assert detail["step_type"] == "pre_test"
+    assert [r["step_type"] for r in detail["responses"]] == ["consent", "background"]
+    assert len(detail["attempts"]) == 1  # the tutorial
+    assert [row["block_index"] for row in detail["block_metrics"]] == [1, 2, 3]
+    assert admin.get("/api/admin/sessions/P99").status_code == 404
+
+
+def test_skip_current_step(admin, engine):
+    token = token_of(create(admin))
+    state(admin, token)
+    response = admin.post("/api/admin/sessions/P01/skip", json={"step_index": 0})
+    assert response.json()["step_type"] == "background"
+    assert state(admin, token)["step"]["type"] == "background"
+    assert query(engine, StepResponse) == []  # nothing stored for the skipped step
+    assert query(engine, Event, type="admin_override")[0].payload == {"action": "skip_step", "step_type": "consent"}
+
+    assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 0}).status_code == 409  # already skipped
+    go_to_step(admin, token, "done")
+    assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 29}).status_code == 409
+
+
+# --- exports -------------------------------------------------------------------------------------------
+
+
+def test_exports_after_a_full_session(admin):
+    token = token_of(create(admin))
+    create(admin)  # P02 never starts: no rows in blocks.csv
+    go_to_step(admin, token, "done")
+
+    text, blocks = read_csv(admin, "blocks.csv")
+    assert text.splitlines()[0] == ",".join(BLOCK_COLUMNS)
+    assert [(row["participant_code"], row["block_index"], row["version"]) for row in blocks] == [
+        ("P01", "1", "answer_first"), ("P01", "2", "system"), ("P01", "3", "learner"),
+    ]
+    assert blocks[0]["predicted"] == "60" and blocks[0]["imi_choice"] == "4.0"
+
+    _, participants = read_csv(admin, "participants.csv")
+    assert [p["participant_code"] for p in participants] == ["P01", "P02"]
+    assert (participants[0]["years_programming"], participants[0]["ai_use"], participants[0]["status"]) == ("3", "weekly", "completed")
+    assert participants[0]["block1_version"] == "answer_first"
+    assert participants[1]["years_programming"] == ""  # P02 has no answers yet
+
+    _, attempts = read_csv(admin, "attempts.csv")
+    assert len(attempts) == 16
+    assert attempts[0]["problem_id"] == "tutorial" and attempts[0]["answer_1"] == ""
+
+    _, events = read_csv(admin, "events.csv")
+    assert {"session_created", "step_started", "problem_submitted", "session_completed"} <= {e["type"] for e in events}
+
+    dump = admin.get("/api/admin/export/dump.json").json()
+    assert (len(dump["participants"]), len(dump["attempts"]), len(dump["blocks"])) == (2, 16, 3)
+    assert json.loads(events[0]["payload"])["order_letter"] == "A"
+
+    assert admin.get("/api/admin/export/secrets.txt").status_code == 404

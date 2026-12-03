@@ -1,0 +1,392 @@
+"""A participant's session: creating it, moving from step to step, timers, submissions (SPEC §3-§4).
+
+The server is the source of truth. The current step and the time it started are stored in the
+Participant row, so a page refresh resumes exactly where the participant was, with the timer
+still counting from the original start. Steps only move forward.
+
+All functions take an open database session and leave the commit to the caller (the routes).
+"""
+
+import secrets
+import threading
+
+from sqlmodel import Session, func, select
+
+from backend import config
+from backend.content import NUM_BLANKS, Problem
+from backend.counterbalance import assign, blocks_for
+from backend.db import now_ms
+from backend.models import Attempt, Event, Participant, StepResponse
+from backend.plan import build_plan
+from backend.questionnaires import check_answers
+from backend.scoring import score_answers
+
+GRACE_MS = 5000  # a problem submitted up to 5 s after its deadline still counts as "submit"
+MAX_BLANK_LENGTH = 500  # characters per blank answer
+HINT_LEVELS = (1, 2, 3, 4)  # small hint, hint, detailed hint, full solution (SPEC §6)
+
+# Event types the browser is allowed to send. All other events are logged by the server itself.
+CLIENT_EVENT_TYPES = {"problem_shown", "blank_changed", "visibility_changed"}
+
+# Event logged when each non-problem step is submitted.
+SUBMIT_EVENT_TYPES = {
+    "consent": "consent_given",
+    "background": "background_submitted",
+    "prediction": "prediction_submitted",
+    "questionnaire": "questionnaire_submitted",
+    "break": "break_ended",
+    "debrief": "debrief_submitted",
+}
+
+# Only one request at a time may change a session (this also blocks double submissions).
+session_lock = threading.Lock()
+
+
+class StepConflict(Exception):
+    """The request is about a step that is not the participant's current step."""
+
+
+class HelpNotAllowed(Exception):
+    """The requested hint level cannot be shown in this block's tutor mode (e.g. skipping a level in `system`)."""
+
+
+# --- helpers ---------------------------------------------------------------------------
+
+
+def log_event(db: Session, participant: Participant, event_type: str, payload=None, step_index=None, ts_client=None):
+    step = participant.plan[step_index] if step_index is not None else {}
+    db.add(
+        Event(
+            participant_id=participant.id,
+            ts_server=now_ms(),
+            ts_client=ts_client,
+            type=event_type,
+            step_index=step_index,
+            block_index=step.get("block_index"),
+            problem_id=step.get("problem_id"),
+            payload=payload or {},
+        )
+    )
+
+
+def current_step(participant: Participant) -> dict:
+    return participant.plan[participant.current_step]
+
+
+def deadline_ms(participant: Participant) -> int | None:
+    """When the current step's timer reaches 0 (None for untimed steps)."""
+    step = current_step(participant)
+    if step["time_limit_s"] is None or participant.step_started_at_ms is None:
+        return None
+    return participant.step_started_at_ms + round(step["time_limit_s"] * 1000)
+
+
+def find_by_token(db: Session, token: str) -> Participant | None:
+    return db.exec(select(Participant).where(Participant.token == token)).first()
+
+
+# --- creating a session ------------------------------------------------------------------
+
+
+def next_number(db: Session) -> int:
+    """The next free participant number (1 for the first participant)."""
+    return (db.exec(select(func.max(Participant.number))).one() or 0) + 1
+
+
+def create_participant(db: Session, number=None, order_letter=None, rotation=None, time_scale=None) -> Participant:
+    """Create the next participant (or participant `number`), with an optional order/rotation override."""
+    if number is None:
+        number = next_number(db)
+    default_order, default_rotation, _ = assign(number)
+    order_letter = default_order if order_letter is None else order_letter
+    rotation = default_rotation if rotation is None else rotation
+    time_scale = config.TIME_SCALE if time_scale is None else time_scale
+    blocks = blocks_for(order_letter, rotation)
+
+    participant = Participant(
+        number=number,
+        code=f"P{number:02d}",
+        token=secrets.token_urlsafe(9),
+        order_letter=order_letter,
+        rotation=rotation,
+        blocks=blocks,
+        plan=build_plan(blocks, time_scale),
+        time_scale=time_scale,
+        created_at_ms=now_ms(),
+    )
+    db.add(participant)
+    db.flush()  # gives participant.id
+    log_event(
+        db,
+        participant,
+        "session_created",
+        {"order_letter": order_letter, "rotation": rotation, "blocks": blocks, "time_scale": time_scale},
+    )
+    return participant
+
+
+# --- moving between steps -------------------------------------------------------------------
+
+
+def start_current_step(db: Session, participant: Participant) -> None:
+    now = now_ms()
+    participant.step_started_at_ms = now
+    step = current_step(participant)
+    log_event(db, participant, "step_started", {"type": step["type"]}, step_index=step["index"])
+    if step["type"] == "break":
+        log_event(db, participant, "break_started", step_index=step["index"])
+    if step["type"] == "done":
+        participant.status = "completed"
+        participant.completed_at_ms = now
+        log_event(db, participant, "session_completed", step_index=step["index"])
+
+
+def ensure_started(db: Session, participant: Participant) -> None:
+    """The first time the participant opens their URL, the session (and its first step) starts."""
+    if participant.status == "created":
+        participant.status = "in_progress"
+        participant.started_at_ms = now_ms()
+        start_current_step(db, participant)
+
+
+def advance(db: Session, participant: Participant) -> None:
+    participant.current_step += 1
+    start_current_step(db, participant)
+
+
+# --- submissions ----------------------------------------------------------------------------
+
+
+def draft_answers(db: Session, participant: Participant, step_index: int) -> list[str]:
+    """Last known value of each blank for this step, rebuilt from the blank_changed events."""
+    answers = [""] * NUM_BLANKS
+    events = db.exec(
+        select(Event)
+        .where(Event.participant_id == participant.id, Event.step_index == step_index, Event.type == "blank_changed")
+        .order_by(Event.id)
+    ).all()
+    for event in events:
+        index = event.payload.get("index")
+        if isinstance(index, int) and 0 <= index < NUM_BLANKS:
+            answers[index] = str(event.payload.get("value", ""))[:MAX_BLANK_LENGTH]
+    return answers
+
+
+def submit_problem(db: Session, participant: Participant, problems: dict[str, Problem], answers, reason) -> Attempt:
+    """Score and store the current problem, then move to the next step."""
+    step = current_step(participant)
+    problem = problems[step["problem_id"]]
+    now = now_ms()
+    deadline = deadline_ms(participant)
+    if deadline is not None and now > deadline + GRACE_MS:
+        reason = "timeout"  # the browser was too late: the server forces the timeout
+
+    result = score_answers(problem, answers)
+    attempt = Attempt(
+        participant_id=participant.id,
+        step_index=step["index"],
+        block_index=step["block_index"],
+        problem_id=problem.id,
+        role=problem.role,
+        answers=list(answers),
+        step_results=result.step_results,
+        score=result.score,
+        full_program_passed=result.full_program_passed,
+        needs_review=result.needs_review,
+        submit_reason=reason,
+        started_at_ms=participant.step_started_at_ms,
+        submitted_at_ms=now,
+    )
+    db.add(attempt)
+    log_event(db, participant, "problem_submitted", {"answers": list(answers), "reason": reason}, step["index"])
+    advance(db, participant)
+    return attempt
+
+
+def submit_other_step(db: Session, participant: Participant, data: dict) -> None:
+    """Check and store the answers of a non-problem step, then move to the next step.
+
+    Raises questionnaires.InvalidAnswers (a ValueError) if answers are missing or out of range.
+    """
+    step = current_step(participant)
+    data = check_answers(step["type"], data)
+    db.add(
+        StepResponse(
+            participant_id=participant.id,
+            step_index=step["index"],
+            step_type=step["type"],
+            block_index=step["block_index"],
+            data=data,
+            started_at_ms=participant.step_started_at_ms,
+            submitted_at_ms=now_ms(),
+        )
+    )
+    event_type = SUBMIT_EVENT_TYPES.get(step["type"])
+    if event_type:
+        log_event(db, participant, event_type, data, step["index"])
+    advance(db, participant)
+
+
+def submit(db: Session, participant: Participant, problems, step_index: int, answers=None, reason="submit", data=None):
+    """Handle a submission from the browser for step `step_index`.
+
+    Raises StepConflict if that step is not the current one (double click, old tab...),
+    and ValueError if the answers are incomplete (4 blanks for a problem, see questionnaires.py otherwise).
+    """
+    ensure_started(db, participant)
+    step = current_step(participant)
+    if step_index != participant.current_step or step["type"] == "done":
+        raise StepConflict("This step is not the current step (it may already have been submitted).")
+    if step["problem_id"] is not None:
+        if answers is None or len(answers) != NUM_BLANKS:
+            raise ValueError(f"A problem step needs exactly {NUM_BLANKS} answers.")
+        submit_problem(db, participant, problems, answers, reason)
+    else:
+        submit_other_step(db, participant, data or {})
+
+
+def force_timeout_if_late(db: Session, participant: Participant, problems) -> bool:
+    """If the browser never submitted a timed problem (closed tab, crash...), submit the last known answers."""
+    step = current_step(participant)
+    deadline = deadline_ms(participant)
+    if step["problem_id"] is None or deadline is None or now_ms() <= deadline + GRACE_MS:
+        return False
+    submit_problem(db, participant, problems, draft_answers(db, participant, step["index"]), "timeout")
+    return True
+
+
+# --- experimenter actions (admin page) ----------------------------------------------------------
+
+
+def skip_current_step(db: Session, participant: Participant, step_index: int) -> None:
+    """Pilot tool: move to the next step WITHOUT storing any answer for this one (logged as admin_override)."""
+    ensure_started(db, participant)
+    step = current_step(participant)
+    if step_index != participant.current_step or step["type"] == "done":
+        raise StepConflict("This step is not the current step (or the session is finished).")
+    log_event(db, participant, "admin_override", {"action": "skip_step", "step_type": step["type"]}, step["index"])
+    advance(db, participant)
+
+
+def delete_unstarted(db: Session, participant: Participant) -> None:
+    """Delete a session created by mistake. Only allowed before the participant opened the link (no data yet)."""
+    if participant.status != "created":
+        raise StepConflict("Only sessions that have not started yet can be deleted.")
+    for event in db.exec(select(Event).where(Event.participant_id == participant.id)).all():
+        db.delete(event)
+    db.delete(participant)
+
+
+# --- tutor (training steps only) --------------------------------------------------------------
+
+
+def level_allowed(mode: str, level: int, revealed: list[int]) -> bool:
+    """Can `level` be shown now, given the levels already shown on this problem? (SPEC §6)
+
+    answer_first: only the full solution (level 4).
+    system:       only the next level, in order 1 -> 2 -> 3 -> 4.
+    learner:      any level, any time.
+    """
+    if level not in HINT_LEVELS:
+        return False
+    if mode == "answer_first":
+        return level == 4
+    if mode == "system":
+        return level == len(revealed) + 1
+    return mode == "learner"
+
+
+def revealed_levels(db: Session, participant: Participant, step_index: int) -> list[int]:
+    """Hint levels already shown on this step, rebuilt from the help_requested events (so they survive a refresh)."""
+    events = db.exec(
+        select(Event).where(
+            Event.participant_id == participant.id, Event.step_index == step_index, Event.type == "help_requested"
+        )
+    ).all()
+    return sorted({event.payload["level_shown"] for event in events})
+
+
+def hints_for_levels(problem: Problem, levels: list[int]) -> list[dict]:
+    return [{"level": level, "text": problem.hints[str(level)]} for level in levels]
+
+
+def request_help(db: Session, participant: Participant, problems, step_index: int, level: int, ts_client=None):
+    """The participant clicked a tutor button asking for `level`. Returns every hint shown so far on this problem.
+
+    Asking again for a level that is already shown changes nothing and is not logged again
+    (a retried request or a double click).
+    """
+    step = current_step(participant)
+    if step_index != participant.current_step or step["type"] != "training":
+        raise StepConflict("Help is only available on the current training problem.")
+    mode = step["version"]
+    levels = revealed_levels(db, participant, step_index)
+    if level not in levels:
+        if not level_allowed(mode, level, levels):
+            raise HelpNotAllowed(f"Level {level} cannot be shown now (mode '{mode}', already shown: {levels}).")
+        log_event(db, participant, "help_requested", {"mode": mode, "level_shown": level}, step_index, ts_client)
+        levels = sorted(levels + [level])
+    return hints_for_levels(problems[step["problem_id"]], levels)
+
+
+def store_client_events(db: Session, participant: Participant, events: list[dict]) -> int:
+    """Store a batch of events sent by the browser. Unknown event types are ignored."""
+    stored = 0
+    for event in events:
+        if event["type"] not in CLIENT_EVENT_TYPES:
+            continue
+        step_index = event.get("step_index")
+        if not (isinstance(step_index, int) and 0 <= step_index < len(participant.plan)):
+            step_index = None
+        log_event(db, participant, event["type"], event.get("payload"), step_index, event.get("ts_client"))
+        stored += 1
+    return stored
+
+
+# --- what the browser receives ---------------------------------------------------------------
+
+
+def public_problem(problem: Problem) -> dict:
+    """The parts of a problem the browser may see: never the reference blanks, tests or hints."""
+    if problem.example_display is not None:
+        example_call, example_result = problem.example_display.call, problem.example_display.result
+    else:
+        arguments = ", ".join(repr(arg) for arg in problem.example.args)
+        example_call, example_result = f"{problem.function_name}({arguments})", repr(problem.example.expected)
+    return {
+        "id": problem.id,
+        "title": problem.title,
+        "statement": problem.statement,
+        "skeleton": problem.skeleton,
+        "example_call": example_call,
+        "example_result": example_result,
+    }
+
+
+def build_state(db: Session, participant: Participant, problems) -> dict:
+    """Everything the browser needs to render the current step."""
+    step = current_step(participant)
+    deadline = deadline_ms(participant)
+    state = {
+        "status": participant.status,
+        "step": {
+            "index": step["index"],
+            "type": step["type"],
+            "block_index": step["block_index"],
+            "version": step["version"],
+            "time_limit_s": step["time_limit_s"],
+        },
+        "total_steps": len(participant.plan),
+        "remaining_ms": None if deadline is None else max(0, deadline - now_ms()),
+        "problem": None,
+        "draft_answers": None,
+        "tutor": None,  # training steps only: the mode and the hints already shown (never the others)
+    }
+    if step["problem_id"] is not None:
+        problem = problems[step["problem_id"]]
+        state["problem"] = public_problem(problem)
+        state["draft_answers"] = draft_answers(db, participant, step["index"])
+        if step["type"] == "training":
+            levels = revealed_levels(db, participant, step["index"])
+            state["tutor"] = {"mode": step["version"], "revealed": hints_for_levels(problem, levels)}
+    return state

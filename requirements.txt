@@ -1,0 +1,7 @@
+fastapi==0.165.0
+uvicorn==0.55.0
+sqlmodel==0.0.50
+pytest==9.2.0
+httpx==0.29.0
+# end-to-end browser test only (uses the installed Edge/Chrome, no browser download)
+playwright==1.65.2

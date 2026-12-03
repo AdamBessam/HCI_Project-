@@ -1,0 +1,124 @@
+{
+  "_note": "All participant-facing texts. Edit freely, then run scripts/validate_content.py. Keys starting with '_' are never shown. Do not rename the option keys (never_heard, monthly, ...): the analysis uses them. A '_review' entry marks a text that still needs the team's approval (the validator warns until it is removed).",
+
+  "ui": {
+    "problem_headings": {
+      "tutorial": "Practice problem (does not count)",
+      "pre_test": "Test",
+      "training": "Practice with the AI tutor",
+      "post_test": "Test"
+    },
+    "tutorial_note": "This problem is only here to get used to the screen. Fill in the blanks (Tab moves to the next blank), press Run to try your code on the example, then press Submit. The timer shows how much time is left; when it reaches 0, your answers are submitted automatically.",
+    "example_label": "Example",
+    "time_left": "Time left",
+    "run_button": "Run",
+    "running": "Running...",
+    "run_output_title": "Output on the example",
+    "fill_all_blanks": "Fill in all 4 blanks before running.",
+    "submit_button": "Submit",
+    "submitting": "Submitting...",
+    "start_button": "Start",
+    "continue_button": "Continue",
+    "answer_all": "Please answer every question before continuing.",
+    "connection_problem": "Connection problem. Retrying..."
+  },
+
+  "consent": {
+    "_review": "DRAFT: replace with the consent text approved for the study.",
+    "title": "Information and consent",
+    "paragraphs": [
+      "You are invited to take part in a study about how students learn programming techniques with an AI tutor. The session takes about 50 minutes.",
+      "You will solve short Python problems by filling in blanks in code, sometimes with help from a tutor, and answer a few short questions. Some problems are timed.",
+      "Taking part is voluntary. You can stop at any time, without giving a reason, by telling the experimenter.",
+      "We do not record your name or any information that identifies you. Your answers and your actions in this application are stored under a participant code (for example P07) and are used only for research.",
+      "If you have any question, please ask the experimenter. If you do not wish to take part, please tell the experimenter now."
+    ],
+    "button": "I agree"
+  },
+
+  "background": {
+    "title": "About you",
+    "intro": "A few questions about your programming background. There are no right or wrong answers.",
+    "years_label": "How many years have you been programming?",
+    "python_level_label": "How would you rate your Python level?",
+    "python_level_min": "beginner",
+    "python_level_max": "expert",
+    "techniques_label": "How well do you know these techniques?",
+    "techniques": {
+      "two_pointers": "Two pointers",
+      "sliding_window": "Sliding window",
+      "prefix_sums": "Prefix sums"
+    },
+    "familiarity_options": {
+      "never_heard": "Never heard of it",
+      "heard": "Heard of it",
+      "used": "Have used it"
+    },
+    "ai_use_label": "How often do you use AI tools (ChatGPT, Copilot...) for coursework?",
+    "ai_use_options": {
+      "never": "Never",
+      "monthly": "Monthly",
+      "weekly": "Weekly",
+      "daily": "Daily"
+    }
+  },
+
+  "version_intro": {
+    "answer_first": "In this part, when you ask the tutor for help, it shows you the full solution.",
+    "system": "In this part, each time you ask the tutor for help, it shows the next hint, from a small hint to the full solution, in order.",
+    "learner": "In this part, you can open any of the 4 help levels, from a small hint to the full solution, whenever you want."
+  },
+
+  "tutor": {
+    "title": "AI Tutor",
+    "ask_button": "Ask the tutor for help",
+    "level_labels": {"1": "Small hint", "2": "Hint", "3": "Detailed hint", "4": "Full solution"}
+  },
+
+  "prediction": {
+    "question": "On the next test (2 new problems on the same technique, without the tutor), what score do you think you will get?",
+    "instruction": "Move the slider to choose a score from 0 to 100.",
+    "score_label": "Your prediction"
+  },
+
+  "questionnaire": {
+    "title": "About the tutor in this part",
+    "intro": "For the part you just finished, how true is each statement for you?",
+    "scale_min_label": "not at all true",
+    "scale_max_label": "very true",
+    "items": [
+      "I believe I had some choice about using the tutor's help.",
+      "I felt like it was not my own choice to use the tutor this way.",
+      "I didn't really have a choice about how I used the tutor.",
+      "I felt like I had to use the tutor this way.",
+      "I used the tutor this way because I had no choice.",
+      "I used the tutor this way because I wanted to.",
+      "I used the tutor this way because I had to."
+    ],
+    "manip_check": {
+      "question": "How much did the tutor let you decide what to do next?",
+      "scale_min_label": "not at all",
+      "scale_max_label": "completely"
+    }
+  },
+
+  "break": {
+    "title": "Short break",
+    "text": "Take a two-minute break: stand up, stretch, or relax. The last part starts as soon as you press Continue.",
+    "over": "The break is over. Press Continue when you are ready."
+  },
+
+  "debrief": {
+    "_review": "DRAFT: check the wording of the debriefing with the team.",
+    "title": "Thank you!",
+    "paragraphs": [
+      "This study compares three ways an AI tutor can give help: showing the full solution right away, giving hints one level at a time in a fixed order, and letting you choose the help level yourself. The hints were the same in all three parts; only who decided which hint was shown changed.",
+      "We want to find out how this affects what students can do afterwards without the tutor, and how well they can predict their own test score.",
+      "Please do not share the details of the study with other students until it is finished, so that their results are not influenced."
+    ],
+    "comment_label": "Do you have any comments about the study? (optional)",
+    "button": "Finish"
+  },
+
+  "done": "Thank you, please call the experimenter."
+}

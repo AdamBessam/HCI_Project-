@@ -1,0 +1,18 @@
+# Study data (never commit participant data)
+data/
+analysis/data/
+analysis/output/
+analysis/simulated/
+
+# Local settings
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/

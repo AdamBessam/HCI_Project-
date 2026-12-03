@@ -1,0 +1,287 @@
+"""Participant flow through the HTTP API, with a fake clock so timers can be tested instantly."""
+
+import pytest
+
+from backend import content, main
+from backend.counterbalance import assign
+from backend.models import Attempt, Event, Participant, StepResponse
+from backend.tests.api_helpers import START_MS, go_to_step, new_participant, query, state, submit, url
+
+
+@pytest.fixture
+def token(engine, clock):
+    return new_participant(engine).token
+
+
+# --- creating sessions -------------------------------------------------------------------------
+
+
+def test_participants_get_the_next_number_and_default_assignment(engine, clock):
+    first = new_participant(engine)
+    second = new_participant(engine)
+    assert (first.number, first.code) == (1, "P01")
+    assert (second.number, second.code) == (2, "P02")
+    assert (second.order_letter, second.rotation) == assign(2)[:2]
+    assert second.blocks == [list(block) for block in assign(2)[2]]
+    assert first.token != second.token
+    assert len(query(engine, Event, type="session_created")) == 2
+
+
+def test_assignment_can_be_overridden(engine, clock):
+    participant = new_participant(engine, order_letter="F", rotation=2)
+    assert participant.blocks == [["learner", "prefix_sums"], ["system", "two_pointers"], ["answer_first", "sliding_window"]]
+    assert participant.plan[3]["problem_id"] == "ps_pre"
+
+
+# --- state -----------------------------------------------------------------------------------
+
+
+def test_unknown_token_is_404(client):
+    assert client.get(url("nope", "state")).status_code == 404
+    assert submit(client, "nope", 0).status_code == 404
+
+
+def test_first_visit_starts_the_session(client, engine, token):
+    current = state(client, token)
+    assert current["status"] == "in_progress"
+    assert current["step"] == {"index": 0, "type": "consent", "block_index": None, "version": None, "time_limit_s": None}
+    assert current["total_steps"] == 30
+    assert current["remaining_ms"] is None
+    assert current["problem"] is None
+    participant = query(engine, Participant)[0]
+    assert participant.started_at_ms == START_MS
+    assert [event.type for event in query(engine, Event)] == ["session_created", "step_started"]
+
+
+def test_problem_state_never_contains_the_solution(client, token):
+    current = go_to_step(client, token, "tutorial")
+    assert current["problem"] == {
+        "id": "tutorial",
+        "title": "Largest value",
+        "statement": current["problem"]["statement"],
+        "skeleton": current["problem"]["skeleton"],
+        "example_call": "largest([7, 3, 9, 2])",
+        "example_result": "9",
+    }
+    assert "{{0}}" in current["problem"]["skeleton"]
+    assert current["draft_answers"] == ["", "", "", ""]
+    for secret in ["reference_blanks", "values[i] > best", "tests", "hints"]:
+        assert secret not in str(current)
+
+
+def test_version_is_given_for_block_steps(client, token):
+    current = go_to_step(client, token, "version_intro")
+    assert current["step"]["version"] == "answer_first"  # P01: order A
+    assert current["step"]["block_index"] == 1
+
+
+# --- submitting ------------------------------------------------------------------------------
+
+
+def test_submitting_moves_forward_and_stores_the_response(client, engine, token):
+    state(client, token)
+    response = submit(client, token, 0, data={"agreed": True})
+    assert response.status_code == 200
+    assert response.json()["step"]["type"] == "background"
+
+    stored = query(engine, StepResponse)[0]
+    assert (stored.step_type, stored.data) == ("consent", {"agreed": True})
+    assert query(engine, Event, type="consent_given")[0].payload == {"agreed": True}
+
+
+def test_old_or_repeated_step_is_a_conflict(client, token):
+    state(client, token)
+    assert submit(client, token, 0, data={"agreed": True}).status_code == 200
+    assert submit(client, token, 0, data={"agreed": True}).status_code == 409  # double click
+    assert submit(client, token, 5).status_code == 409  # cannot skip ahead
+
+
+def test_problem_submission_is_scored_and_stored(client, engine, token, clock):
+    current = go_to_step(client, token, "tutorial")
+    clock.advance(40)
+    answers = ["values[0]", "range(1, len(values))", "values[i] > best", "values[i]"]
+    response = submit(client, token, current["step"]["index"], answers=answers)
+    assert response.json()["step"]["type"] == "pre_test"
+
+    attempt = query(engine, Attempt)[0]
+    assert (attempt.problem_id, attempt.role, attempt.block_index) == ("tutorial", "tutorial", None)
+    assert attempt.answers == answers
+    assert (attempt.score, attempt.step_results) == (100, [True, True, True, True])
+    assert attempt.submit_reason == "submit"
+    assert attempt.submitted_at_ms - attempt.started_at_ms == 40_000
+    assert query(engine, Event, type="problem_submitted")[0].payload == {"answers": answers, "reason": "submit"}
+
+
+def test_problem_step_needs_four_answers(client, token):
+    current = go_to_step(client, token, "tutorial")
+    assert submit(client, token, current["step"]["index"]).status_code == 422
+    assert submit(client, token, current["step"]["index"], answers=["a", "b"]).status_code == 422
+
+
+def test_full_session_can_be_completed(client, engine, token):
+    current = go_to_step(client, token, "done")
+    assert current["status"] == "completed"
+    assert current["step"]["index"] == 29
+    assert submit(client, token, 29).status_code == 409
+
+    assert len(query(engine, Attempt)) == 16  # tutorial + 3 x (1 pre + 2 train + 2 post)
+    assert len(query(engine, StepResponse)) == 13  # consent, background, 3 x 3 block screens, break, debrief
+    event_types = [event.type for event in query(engine, Event)]
+    for expected in ["break_started", "break_ended", "debrief_submitted", "session_completed"]:
+        assert event_types.count(expected) == 1
+    assert event_types.count("step_started") == 30
+    assert query(engine, Participant)[0].completed_at_ms is not None
+
+
+# --- timers ----------------------------------------------------------------------------------
+
+
+def test_timer_resumes_after_a_refresh(client, token, clock):
+    current = go_to_step(client, token, "tutorial")
+    assert current["remaining_ms"] == 120_000
+    clock.advance(30)
+    assert state(client, token)["remaining_ms"] == 90_000  # refresh: same step, timer kept running
+    clock.advance(200)
+    assert state(client, token)["step"]["type"] != "tutorial"  # long gone: forced timeout
+
+
+def test_training_has_180_seconds(client, token):
+    assert go_to_step(client, token, "training")["remaining_ms"] == 180_000
+
+
+def test_submission_within_the_grace_period_keeps_its_reason(client, engine, token, clock):
+    current = go_to_step(client, token, "tutorial")
+    clock.advance(120 + 3)
+    submit(client, token, current["step"]["index"], answers=["", "", "", ""])
+    assert query(engine, Attempt)[0].submit_reason == "submit"
+
+
+def test_late_submission_is_marked_as_timeout(client, engine, token, clock):
+    current = go_to_step(client, token, "tutorial")
+    clock.advance(120 + 6)  # the submission arrives late, without a state refresh in between
+    response = submit(client, token, current["step"]["index"], answers=["values[0]", "", "", ""])
+    assert response.status_code == 200
+    assert query(engine, Attempt)[0].submit_reason == "timeout"
+
+
+def test_no_forced_timeout_during_the_grace_period(client, token, clock):
+    current = go_to_step(client, token, "tutorial")
+    clock.advance(120 + 4)
+    again = state(client, token)
+    assert again["step"]["index"] == current["step"]["index"]
+    assert again["remaining_ms"] == 0
+
+
+def test_server_forces_the_timeout_with_the_last_typed_answers(client, engine, token, clock):
+    current = go_to_step(client, token, "tutorial")
+    step_index = current["step"]["index"]
+    events = [
+        {"type": "blank_changed", "step_index": step_index, "payload": {"index": 0, "value": "values"}},
+        {"type": "blank_changed", "step_index": step_index, "payload": {"index": 0, "value": "values[0]"}},
+        {"type": "blank_changed", "step_index": step_index, "payload": {"index": 2, "value": "values[i] > best"}},
+    ]
+    client.post(url(token, "events"), json={"events": events})
+
+    clock.advance(120 + 6)
+    after = state(client, token)
+    assert after["step"]["type"] == "pre_test"
+    assert after["remaining_ms"] == 120_000  # the next step starts now
+
+    attempt = query(engine, Attempt)[0]
+    assert attempt.answers == ["values[0]", "", "values[i] > best", ""]
+    assert attempt.submit_reason == "timeout"
+    assert attempt.step_results == [True, False, True, False]
+
+
+def test_break_and_untimed_steps_are_never_forced(client, token, clock):
+    go_to_step(client, token, "break")
+    clock.advance(10_000)
+    assert state(client, token)["step"]["type"] == "break"
+
+
+# --- events and drafts -----------------------------------------------------------------------
+
+
+def test_typed_answers_survive_a_refresh(client, token):
+    current = go_to_step(client, token, "tutorial")
+    step_index = current["step"]["index"]
+    events = [{"type": "blank_changed", "step_index": step_index, "ts_client": 123, "payload": {"index": 1, "value": "range(1, len(values))"}}]
+    assert client.post(url(token, "events"), json={"events": events}).json() == {"stored": 1}
+    assert state(client, token)["draft_answers"] == ["", "range(1, len(values))", "", ""]
+
+
+def test_events_get_block_and_problem_from_their_step(client, engine, token):
+    current = go_to_step(client, token, "pre_test")
+    step_index = current["step"]["index"]
+    client.post(url(token, "events"), json={"events": [{"type": "problem_shown", "step_index": step_index, "ts_client": 5}]})
+    event = query(engine, Event, type="problem_shown")[0]
+    assert (event.step_index, event.block_index, event.problem_id, event.ts_client) == (step_index, 1, "tp_pre", 5)
+
+
+def test_clients_cannot_log_server_events(client, engine, token):
+    state(client, token)
+    events = [{"type": "problem_submitted", "payload": {}}, {"type": "visibility_changed", "step_index": 999, "payload": {"hidden": True}}]
+    assert client.post(url(token, "events"), json={"events": events}).json() == {"stored": 1}
+    assert query(engine, Event, type="problem_submitted") == []
+    assert query(engine, Event, type="visibility_changed")[0].step_index is None  # invalid index dropped
+
+
+# --- Run button ------------------------------------------------------------------------------
+
+
+def test_run_returns_the_output_and_is_logged(client, engine, token):
+    current = go_to_step(client, token, "tutorial")
+    answers = ["values[0]", "range(1, len(values))", "values[i] > best", "values[i]"]
+    response = client.post(url(token, "run"), json={"step_index": current["step"]["index"], "answers": answers})
+    assert response.json() == {"output": "Returned: 9", "error": None}
+    assert query(engine, Event, type="code_run")[0].payload["output"] == "Returned: 9"
+
+
+def test_run_only_works_on_the_current_problem(client, token):
+    state(client, token)
+    response = client.post(url(token, "run"), json={"step_index": 0, "answers": ["a", "b", "c", "d"]})
+    assert response.status_code == 409
+
+
+# --- texts and frontend files ----------------------------------------------------------------
+
+
+def test_texts_endpoint(client):
+    texts = client.get("/api/texts").json()
+    assert texts["ui"]["submit_button"]
+    assert set(texts["version_intro"]) == {"answer_first", "system", "learner"}
+
+
+def test_example_display_shows_tuples(client, token):
+    pre_test = go_to_step(client, token, "pre_test")["problem"]  # P01, block 1 = two pointers
+    assert (pre_test["example_call"], pre_test["example_result"]) == ("find_pair([2, 5, 8, 12, 15], 13)", "(5, 8)")
+
+
+def test_app_refuses_to_run_with_missing_problems(monkeypatch, problems):
+    incomplete = {problem_id: p for problem_id, p in problems.items() if problem_id != "ps_post2"}
+    monkeypatch.setattr(content, "load_problems", lambda: incomplete)
+    content.get_problems.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="missing ps_post2"):
+            content.get_problems()
+    finally:
+        content.get_problems.cache_clear()
+
+
+def test_built_frontend_is_served(client, tmp_path, monkeypatch):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<html>app</html>", encoding="utf-8")
+    (tmp_path / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
+    monkeypatch.setattr(main, "FRONTEND_DIST", tmp_path)
+
+    assert client.get("/s/some-token").text == "<html>app</html>"
+    assert client.get("/admin").text == "<html>app</html>"
+    assert client.get("/assets/app.js").text == "console.log(1)"
+    assert client.get("/api/unknown").status_code == 404
+
+
+def test_missing_frontend_build_is_explained(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "FRONTEND_DIST", tmp_path / "missing")
+    response = client.get("/s/some-token")
+    assert response.status_code == 404
+    assert "make build" in response.text

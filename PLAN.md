@@ -1,0 +1,531 @@
+# PLAN – "Who Controls the Help?" experiment app
+
+## What the app does (in my own words)
+
+A local web app that runs one participant at a time on the study laptop for a ~50-minute session.
+Participants solve short Python problems by filling 4 inline blanks in a code skeleton. Each blank
+is one step of an algorithmic technique (two pointers, sliding window, prefix sums), worth 25 points.
+
+The session has 3 blocks. Each block uses one subtopic and one tutor version. A block goes:
+pre-test (1 problem, no help), then version intro, then 2 training problems with the "AI Tutor" panel,
+then a prediction of the post-test score, then post-test (2 problems, no help), then a short questionnaire.
+The 4 hint levels are the same pre-written texts in every version. The only thing that changes is who decides
+which level is shown:
+- `answer_first`: the first click shows the full solution;
+- `system`: each click reveals the next level, 1 → 4;
+- `learner`: the participant opens any of the 4 levels in any order.
+
+Which version and subtopic each block gets is counterbalanced from the participant number (6 orders × 3 rotations).
+
+The server owns the session. It builds a fixed linear plan of steps when the session is created. The frontend
+only asks "what is my current step?" and renders it. Timers are enforced from the server's start time, so a
+refresh resumes exactly where the participant was, and going back is impossible. Answers are scored
+automatically by blank substitution: blank *i* is correct if the reference program, with only blank *i* replaced
+by the participant's answer, passes all hidden tests. Correctness is never shown to the participant. Every
+action is logged. An experimenter page creates sessions, shows progress, lets the experimenter override
+scores, and exports CSVs. The analysis compares learning gain (post − pre, RQ1), the effect of reaching the
+full solution (RQ1.2), and prediction gap (RQ2) across the 3 versions.
+
+## Architecture
+
+```
+browser (React + Vite + TS, Milestone 2+)
+   │  GET state / POST submit, events, run       (JSON over /api)
+   ▼
+FastAPI (backend/main.py, routes/)            config.py  ← env vars / .env
+   ├── routes/participant.py  state / submit / events / run / texts  (thin: calls sessions.py)
+   ├── sessions.py        create session, start/advance steps, timers, forced timeouts, submissions
+   ├── counterbalance.py  assign(n) → order, rotation, [(version, subtopic) ×3]
+   ├── plan.py            build_plan(blocks, time_scale) → list of step dicts
+   ├── content.py         Problem schema (pydantic), load_problems(), fill_skeleton()
+   ├── runner.py          run_function(): runs code in a subprocess (python -I, temp dir, 2 s)
+   │     └── harness.py   the script executed inside that subprocess
+   ├── scoring.py         values_match(), find_failures(), score_answers() (blank substitution)
+   ├── metrics.py/export.py  (Milestone 5) blocks.csv etc.
+   └── db.py + models.py  SQLModel on SQLite (data/study.db)
+content/problems.json, content/texts.json   ← editable without touching code
+scripts/validate_content.py                  ← checks problems.json
+```
+
+**Tables** (`backend/models.py`):
+- `Participant`: one row per participant, which is also the session. It holds the code (`P07`), the URL
+  token, the assignment, the plan (JSON), the current step index, the current step start time and the status.
+- `Attempt`: one row per submitted problem. It holds the raw answers, per-step results, score,
+  full-program result, `needs_review`, `override_score` and the submit reason.
+- `StepResponse`: answers to non-problem steps (background, prediction, questionnaire, debrief…), stored as JSON.
+- `Event`: the log from SPEC §10.
+
+**A plan step** is a dict:
+`{index, type, block_index, version, subtopic, problem_id, time_limit_s}`.
+
+## Decisions (things the spec left open; I took the simplest option)
+
+1. **Repo root is this folder** (`Projet_HCI/`), not a nested `hci-tutor/` folder.
+2. **One `Participant` row is one session.** There is no separate Session table. Events reference `participant_id` as in §10.
+3. **`block_index` is 1-based** (1, 2, 3). It is `None` for steps outside blocks (consent, tutorial, break…).
+4. **Time limits are scaled when the plan is built.** The plan stores `base × TIME_SCALE`, and the participant row stores
+   the `time_scale` used. Restarting the server with a different `TIME_SCALE` therefore doesn't change a running session.
+5. **Problem order inside a block is fixed:** train1 → train2, post1 → post2. Problem ids come from the subtopic
+   (`tp_`, `sw_`, `ps_` + `pre`, `train1`, `train2`, `post1`, `post2`).
+6. **Only problem steps have enforced timers.** The break countdown is soft: Continue is always available, and the
+   step doesn't advance automatically at 0. The frontend knows this from the step type, so the plan has no extra field.
+7. **Float comparison:** a problem can set an optional field `round_decimals` (e.g. `2` for "round to 2 decimals").
+   When it is set, float results are rounded to that many decimals before comparing with `abs_tol=1e-6`.
+   Otherwise floats are compared with `abs_tol=1e-6` directly. Ints and floats compare numerically (13 == 13.0).
+   Booleans only match booleans (`True` ≠ `1`). Tuples and lists are equal if their elements match.
+8. **`example` is a single object**, as in the §7.1 schema. For the two problems with two examples (`tp_train2`,
+   `tp_post2`), the second example goes in the statement and the tests. Run uses the first one.
+9. **The tutorial problem has `subtopic: null`.** It is scored and stored like any problem, but metrics ignore it.
+10. **How the subprocess runs:** the runner sends `code + function name + args` as JSON on stdin to `backend/harness.py`,
+    started as `python -I -X utf8` in a fresh temp dir. The harness `exec`s the code (it doesn't import it), captures what the
+    participant prints, and returns results on one marked JSON line. The 2-second timeout covers the whole run (all tests
+    in one process). A timeout means every test in that run fails. On Linux/macOS, `RLIMIT_CPU` and `RLIMIT_AS` (512 MB) are also set.
+11. **Answers are stripped, and newlines are replaced by spaces** before being inserted into the skeleton (blanks are
+    single-line inputs). An empty blank is incorrect and nothing is run for it. The full program is only run when all 4 blanks are filled.
+12. **Run output** shows what the code printed, then `Returned: <repr>`. Errors appear as `Line N: Type: message`, where the
+    line number refers to the participant's code. Output is truncated to 500 characters. The expected value is not shown and there
+    is no ✓/✗, so Run gives no correctness feedback. If a blank is empty, Run says "Fill in all 4 blanks before running." and doesn't run.
+13. **Extra modules not listed in §13:** `config.py` (settings), `content.py` (problem schema/loading) and `harness.py`
+    (the subprocess script). Also `requirements.txt` (pinned versions) and `pytest.ini`.
+14. **`.env` is read by a 10-line parser in `config.py`**, so there's no python-dotenv dependency. Real env vars win over `.env`.
+    The default `ADMIN_PIN` is `1234`; change it in `.env` on the study laptop.
+15. *(Superseded by 66: missing problems are now always errors, and `--strict` is gone.)*
+    **The validator's missing problems are warnings for now.** Milestone 1 only has `sw_pre` and `tutorial`, so the 14 missing ids
+    are warnings. `--strict` turns missing problems into errors; Milestone 6 must pass with `--strict`. The validator also checks
+    that `id`, `subtopic` and `role` are consistent (e.g. `sw_pre` must be `sliding_window` / `pre`), that the function name
+    appears in the skeleton, and that there are 4–6 tests.
+16. **The frontend scaffold is deferred to Milestone 2**, because Milestone 1 is backend only. `make build` is a placeholder until then.
+17. **Makefile:** written for GNU make (works on Linux/macOS and on Windows with Git-Bash make). This laptop has no `make`,
+    so the README gives the equivalent plain commands. The virtual environment lives in `.venv/`.
+18. **SQLAlchemy runs as pure Python on this dev machine.** Windows Smart App Control blocked SQLAlchemy 2.1's compiled
+    extension DLLs. It was reinstalled with `DISABLE_SQLALCHEMY_CEXT=1 --no-binary sqlalchemy`, which has the same features and
+    is fast enough for one participant at a time. The fix is documented in the README "Troubleshooting" section. `requirements.txt`
+    is unchanged, so machines without that policy keep the normal wheel.
+
+Milestone 2:
+
+19. **Sessions are created with `scripts/create_session.py`** (`make session`) until the admin page exists (Milestone 5).
+    It uses the same `sessions.create_participant()` the admin page will call.
+20. **When a step's timer starts:** step 0 starts on the participant's first visit. Every later step starts when the
+    previous one is submitted. The submit response already contains the next step's state, so there's no gap.
+21. **Timeouts and the 5 s grace:**
+    - A submission that arrives up to deadline + 5 s keeps the reason the browser sent.
+    - A later one is stored as `timeout`, still with the answers it carried.
+    - If the browser never submits (tab closed, crash), the next state request after deadline + 5 s submits the last
+      typed answers as a `timeout`.
+    - Only problem steps are ever forced. The break and untimed steps are not.
+22. **Typed answers survive a refresh.** The state includes `draft_answers`, rebuilt from the `blank_changed` events
+    (debounced 1 s). When the page is closed or refreshed, pending changes are flushed with `sendBeacon`. A hard crash
+    can lose at most the last second of typing.
+23. **Who logs what:**
+    - The server logs everything it can see itself: `session_created`, `step_started`, `problem_submitted`, `code_run`,
+      `consent_given`/`…_submitted`, `break_started`/`break_ended` and `session_completed`.
+    - The browser may only send `problem_shown`, `blank_changed` and `visibility_changed`; other types are ignored.
+    - `visibility_changed` is an extra event: it records when the participant leaves or returns to the page, which helps
+      spot the use of other tools.
+    - Events now have a `step_index` column, and the server fills `block_index`/`problem_id` from the plan.
+24. **The browser never receives reference blanks, tests or hints.** The example is shown as `f(args) → result`, built
+    from `example` with Python `repr`. JSON has no tuples, so a tuple result like `(5, 8)` would display as `[5, 8]`.
+    Milestone 6 can add a display override for the two-pointer problems if the team wants.
+25. *(Superseded by 66: placeholders were removed in Milestone 6.)* **Temporary placeholder problems.** Missing study problems are replaced in the app by labelled copies of the tutorial
+    ("PLACEHOLDER (tp_pre not written yet)"), so the full session can be clicked through. The server logs a warning at
+    startup. `validate_content.py --strict` fails while any placeholder is needed, and they disappear in Milestone 6.
+26. **No double submissions.** One lock serialises `state`/`submit` (one participant at a time), and a submission for a
+    step that is not current gets 409. The browser then just reloads the current step.
+27. **When content is read:** problems are loaded once at server start (restart after editing). `texts.json` is read on every request.
+28. **Frontend kept minimal:**
+    - No router library (`/s/<token>` is parsed from the URL).
+    - No React StrictMode, because it would double-log events in development.
+    - No UI framework.
+    - Visible texts come from `texts.json` (`ui` section). The exceptions are "Loading…", the connection fallback shown
+      before the texts load, and the temporary developer placeholders.
+29. **Rollup uses its WebAssembly build** (`overrides` in `frontend/package.json`), because Smart App Control blocks its
+    native binary on this laptop. It works on every OS and is slightly slower (build < 1 s here).
+30. **Retries:**
+    - Network errors and 5xx are retried every 2 s, with a "Connection problem. Retrying..." banner.
+    - 404 shows "This session link is not valid".
+    - 409 reloads the current step.
+    - Submissions retry until they succeed, so a timeout submit is never lost.
+31. **Placeholder screens** for consent, background, prediction, questionnaire, break and debrief submit `{}`. Their real
+    forms and answer validation come in Milestone 4. `version_intro` and `done` already show their real texts.
+
+Milestone 3:
+
+32. **The browser asks for one specific level** (`POST .../help {step_index, level}`), and the server checks it against
+    the block's mode:
+    - `answer_first`: only level 4.
+    - `system`: only the next level, `len(shown) + 1`.
+    - `learner`: any level 1–4.
+
+    A level that isn't allowed gets 409; a level outside 1–4 gets 422. The rules are in one small function,
+    `sessions.level_allowed`.
+33. **Asking again for a level that is already shown returns the same hints and is not logged again.** Retries and double
+    clicks can't create fake help clicks. A button is also disabled once its level is shown:
+    - `learner`: that level's button.
+    - `system`: the single button, after level 4.
+    - `answer_first`: the single button, after its one click.
+
+    So every `help_requested` event shows a new level, and `help_requests` in the metrics means "levels opened".
+34. **Shown hints are listed in level order, each with its label** ("Small hint" … "Full solution"), even if a `learner`
+    participant opened level 3 before level 1.
+35. **Where opened hints come from:** they are rebuilt from the `help_requested` events of the step. So they survive a
+    refresh, reset for each new problem, and are never sent to the browser before being asked for.
+36. **What `help_requested` stores:** the payload `{mode, level_shown}` as in §10, plus the browser's `ts_client`. With
+    that, Milestone 5 can compute `time_to_first_help_s` on the browser clock against `problem_shown`.
+37. **Hint formatting:** level 4 is always shown as a code block. Levels 1–3 support `` `inline code` `` and fenced code
+    blocks (README "Writing hints").
+38. **All tutor buttons look the same**, with no special colour on "Full solution", so the layout doesn't push towards
+    one level. The panel stays visible (sticky) while the problem scrolls.
+39. **A network error on a help click** shows the connection message, and the participant can click again. There is no
+    automatic retry, which could show the hint long after the click.
+40. **Shared test fixtures:** the API tests now share fixtures (`conftest.py`) and helpers (`api_helpers.py`), and
+    `backend/tests` is a package.
+
+Milestone 4:
+
+41. **What each screen sends** is defined in `backend/questionnaires.py`: flat keys and raw values.
+    - consent: `agreed`
+    - background: `years_programming`, `python_level`, `know_two_pointers` / `know_sliding_window` / `know_prefix_sums`
+      (`never_heard` | `heard` | `used`), `ai_use` (`never` | `monthly` | `weekly` | `daily`)
+    - prediction: `predicted`
+    - questionnaire: `imi_1` … `imi_7`, `manip_check`
+    - debrief: `comment`
+42. **Allowed values live in code; labels live in `texts.json`.** The validator checks that the option keys in
+    `texts.json` are exactly the server's values, in display order. It also checks that there are 7 IMI statements and
+    that all sections exist. So a texts edit can't silently break the data.
+43. **The server checks every screen's answers.** Missing or out-of-range answers get a 422 with a message, and the
+    step doesn't change. Unknown fields are dropped. The cleaned answers are stored in `StepResponse.data` and in the
+    `…_submitted` event payload.
+44. **The browser checks the same rules.** Pressing Continue on an incomplete form shows "Please answer every question
+    before continuing" and highlights the unanswered questions, instead of a button that is disabled with no
+    explanation. The exception is the prediction slider (next decision).
+45. **The prediction slider starts with no value:** the thumb is hidden and the value shows "–". Clicking anywhere on
+    the track or using the arrow keys sets it, and Continue stays disabled until then. This avoids anchoring on a default
+    position.
+46. **Years of programming** is a text field that accepts decimals written with "." or "," (French keyboards), from 0 to 60.
+    Python level is 5 radio buttons labelled "1 (beginner)" … "5 (expert)". Familiarity is a small table
+    (techniques × 3 answers).
+47. **IMI answers are stored raw (1–7)** as `imi_1..imi_7`, in the order of `texts.json`. The reverse-scored items are
+    listed in `questionnaires.IMI_REVERSED_ITEMS`, ready for the metrics in Milestone 5.
+48. **Consent is the text plus an "I agree" button.** There is no checkbox and no "decline" button; declining means
+    telling the experimenter, as the text says. The debrief button says "Finish" and leads to the "done" screen.
+49. **The consent and debrief texts are my drafts.** Each has a `_review` entry that is never displayed, and the
+    validator warns until it is removed. They need the team's (and ethics) approval.
+50. **The break countdown comes from the server,** so a refresh doesn't restart it. It doesn't turn red, shows "The break
+    is over…" at 0, and never moves on by itself.
+51. **The debrief comment is optional**, at most 2000 characters (limited in the browser and checked by the server),
+    and stored trimmed.
+
+Milestone 5:
+
+52. **Admin login:** a PIN form sets an httpOnly, SameSite=Strict cookie with no expiry, so it's deleted when the
+    browser closes. The cookie value is a SHA-256 of the PIN: it survives a server restart and stops working when the PIN
+    changes. There is no rate limiting, since this is a local study laptop. Participants use the same browser, so the
+    README says to **log out before handing over the laptop**.
+53. **Assignment override:** the order/rotation is chosen in the "New session" form, before the session is created
+    (that is "before start"). A non-default choice is logged. A session created by mistake can be deleted only while not
+    started; this frees its number, so counterbalancing has no gaps.
+54. **Every experimenter action is logged** as `admin_override` (the event type of §10), with `payload.action` being
+    `set_assignment`, `set_score` or `skip_step`, plus the old and new values.
+55. **"Skip current step" stores nothing** for that step (no Attempt / StepResponse). The metrics leave those cells
+    empty. The participant's screen updates at their next action, or when the experimenter refreshes it.
+56. **Score override:** `override_score` can be 0/25/50/75/100 or none, and exports use `final_score` (the override if set).
+    An attempt counts as "to review" (in the list and in `needs_review` of `blocks.csv`) only while it has no override.
+57. **How the `blocks.csv` metrics are computed** (top of `metrics.py`):
+    - `pre_score` is the pre-test attempt's score; train/post are the mean of the available attempts (normally 2).
+    - `gain` and `gap` are empty if a part is missing.
+    - `full_solution_share` is out of the 2 training problems of the plan, and `help_requests` counts levels opened.
+    - `time_to_first_help_s` uses the browser clock (`problem_shown` → `help_requested`, both with `ts_client`), and
+      otherwise the server clock from `step_started`. It's the mean over the problems where help was asked.
+    - Phase times are the sum of attempt durations.
+    - Rounding: times to 2 decimals, `imi_choice` to 3.
+58. **Who appears in which export:** `blocks.csv` has every participant whose session has started, 3 rows each, ordered
+    by number. `participants.csv` has everyone, with `time_scale` (to filter out pilots), status, timestamps, background
+    answers and the debrief comment.
+59. **CSV format:** UTF-8 without BOM (pandas-friendly), comma-separated, a header row, empty = missing, booleans
+    `True`/`False`, timestamps in ms, event payload as JSON text. `dump.json` holds every table plus the block metrics.
+60. **Admin page:** its texts are hard-coded English, because they are for the experimenter (not in `texts.json`). The
+    selected session is kept in the URL (`/admin?session=P07`), and the list and detail refresh every 5 s.
+
+Milestone 6:
+
+61. **The 14 missing problems are written** with the examples of the spec table, all marked `draft`. Each has 6 hidden tests, including edge cases:
+    - k equal to the list length, and k = 1;
+    - no pair → None, and a single-element list;
+    - a case where `left <= right` would wrongly use the same element twice;
+    - an even-length palindrome;
+    - the best/lowest window first or last;
+    - a single query, single-day ranges, and the last day included.
+62. **Blanks follow the 4 steps of §7.2.** Specific choices:
+    - **Pair problems:** the decision is `total < budget` and the move is `left += 1`; `else: right -= 1` is given.
+    - **Palindrome problems:** blank 4 moves both indexes on one line.
+    - **`sw_train2` (count):** totals are collected and counted at the end (`sum(1 for total in totals if total >= minimum)`).
+      Checking the first window before the loop would have written the answer to blank 4 on screen.
+    - **`ps_train2`:** `round(…, 2)` is given around blank 4.
+    - **`ps_post2`:** the range formula sits in a small nested function `period_total(period)`, so it is written once;
+      a second given line would have revealed it. Ties are excluded ("the two totals are never equal").
+63. **Typical mistakes are caught.** I checked 60 of them (4 per study problem: off-by-one init, `left <= right`,
+    reversed comparison, wrong pointer move, window init 0, wrong range, missing removal, wrong `max`/`min`/`>`,
+    prefix array too short, missing running total, `prefix[j] - prefix[i]`, …). Each is detected and costs exactly 25
+    points (a one-off script in the session scratchpad, not in the repo).
+    - **Known limit:** a blank can be correct without the technique, e.g. `sum(sales[i:j + 1])` as a prefix-sum query.
+      `left <= right` in the palindrome problems is genuinely correct. Scoring means "passes the tests" (§8.2), and the
+      needs-review/override flow handles disputes.
+64. **How the hints are built** (6 training problems × 4 levels):
+    - level 1 gives the orientation;
+    - level 2 is instrumental: it names the variables and the rule;
+    - level 3 is a worked example on the visible example, plus partial code (first two steps written, the rest as comments);
+    - level 4 is the complete code, checked by the validator.
+
+    All of them are drafts for the team.
+65. **`example_display` (optional field)** answers my Milestone 5 question. Without a reply I took the option I had
+    proposed, so tuples display as in the spec table, e.g. `find_pair([2, 5, 8, 12, 15], 13) → (5, 8)`. The validator
+    checks that the call and the result mean the same values as `example`.
+66. **Placeholders removed.** The app raises an error if a problem is missing, the validator reports missing problems
+    as errors, and `--strict` is gone.
+67. **Hint code wraps long lines** instead of hiding them behind a horizontal scrollbar (found thanks to the end-to-end
+    screenshots), and the level-3 comments are short.
+68. **How the end-to-end test works:** it uses Python Playwright (runs with pytest) driving the **installed Edge**
+    (`channel="msedge"`; Chrome elsewhere; `E2E_BROWSER_CHANNEL` overrides).
+    - It starts its own server process with a fresh database, `TIME_SCALE=0.05` and its own PIN.
+    - It plays the plan of P01 (order A, rotation 0).
+    - It also exercises what screenshots could not: the missing-answer warning, the decimal comma, the slider click,
+      the tutor buttons in each mode, and the tutorial's automatic submit at 0.
+    - It checks `blocks.csv` (header = §11 columns, 3 rows, gains, help metrics, prediction, IMI), `attempts.csv`
+      (16 attempts, tutorial = timeout) and `participants.csv`.
+    - It's marked `e2e` and skipped when Playwright, a browser or `frontend/dist` is missing.
+69. **`playwright==1.65.2` is in `requirements.txt`.** No browser download is needed, because it uses the installed Edge.
+
+Milestone 7 (you didn't pick the options I listed, so I used my proposed defaults):
+
+70. **Python, α = 0.05, and who is analysed:** unfinished sessions and pilots (`time_scale` ≠ 1) are excluded.
+    `--include-incomplete`, `--include-pilots` and `--alpha` change this. A participant missing a value is left out of
+    the tests that need it (listwise per test), and every test reports its n.
+71. **No pandas.** Smart App Control blocked pandas' compiled `timezones` module on this laptop, the same way it blocked
+    SQLAlchemy and Rollup. The script reads the CSVs with Python's `csv` module and computes with numpy/scipy, so only
+    numpy, scipy and matplotlib are needed (pinned in `analysis/requirements.txt`, separate from the app's requirements).
+72. **Tests as in §14, all two-sided:**
+    - the Wilcoxon manipulation check (learner vs system);
+    - Friedman on gain and on gap;
+    - pairwise Wilcoxon tests with Holm correction for RQ1, and for RQ2 too, for symmetry, labelled "interpret only if
+      the Friedman test is significant";
+    - Spearman for RQ1.2 within system and within learner. Answer-first is left out: any help there shows the full
+      solution, so `full_solution_share` only says whether help was used.
+73. **Effect sizes:** Kendall's W = χ² / (n(k−1)) for Friedman, matched-pairs rank-biserial r for Wilcoxon (zeros dropped,
+    as in scipy's default), and ρ for Spearman. When a test can't be computed (n too small, no variation), the report says
+    so instead of crashing.
+74. **The report** (`report.md`) covers:
+    - the data and exclusions, plus a needs-review warning and a counterbalancing count;
+    - descriptives as mean (SD), median [Q1–Q3];
+    - each analysis in APA-like text (χ²(2) = …, p = …, W = …) with a plain-language verdict;
+    - post-hoc tables;
+    - a descriptive order check (mean gain by block position).
+
+    `descriptives.csv` and `tests.csv` hold every number.
+75. **Figures** follow the dataviz guidelines:
+    - one fixed colour per version (blue / orange / aqua, validated colourblind-safe as a set, including all-pairs for the scatter);
+    - text in neutral ink, the versions named in visible labels, thin marks, hairline grid, one axis per chart;
+    - paired lines between each participant's versions.
+
+    The five figures: gain, pre/post (small multiples), gap, manipulation check + IMI, and the RQ1.2 scatters.
+76. **`analysis/simulate.py`** writes fake exports in the exact export format (codes `SIM…`, invented effects), so the
+    script can be tried and tested before the study. `analysis/data/`, `analysis/output/` and `analysis/simulated/` are gitignored.
+
+## Questions
+
+None blocking. To check later:
+- ~~Node.js not installed~~ Resolved: Node v26.13.1 is installed with fnm, and the frontend builds with it (npm 11).
+- Should the tutorial be followed by a short "now the real study begins" screen? The spec has none, so none is planned.
+
+## Milestones (SPEC §14)
+
+- [x] **1. Core backend without UI:** repo scaffold, models, `counterbalance.assign` + tests, session plan builder + tests,
+      `runner` + `scoring` + tests, content schema with `sw_pre` and `tutorial` fully written, `validate_content.py` passing.
+- [x] **2. Participant flow:** API (`GET /api/session/{token}/state`, `POST .../submit`, `POST .../events`, `POST .../run`),
+      frontend renderer for every step type, timers with resume after refresh, problem screen with inline blanks + Run + Submit.
+- [x] **3. Tutor panel:** 3 modes exactly as in §6, with logging.
+- [x] **4. Questionnaires & screens:** consent, background, prediction, IMI + manipulation check, break, debrief, with `texts.json`.
+- [x] **5. Experimenter page & exports:** §11 and §12, metrics with unit tests on a hand-made fake session.
+- [x] **6. Full content & end-to-end test:** all 15 problems + 24 draft hints passing the validator; Playwright test
+      of a full session with `TIME_SCALE=0.05`, checking that `blocks.csv` has 3 rows with the right columns.
+- [x] **7. Analysis:** `analysis/` statistics and plots.
+
+## Status
+
+**Milestone 7: done.** All milestones of SPEC §14 are complete.
+
+### Milestone 7 report
+- **Built:**
+  - `analysis/analyze.py`: report, descriptives, tests, 5 figures.
+  - `analysis/simulate.py`: fake data in the export format.
+  - `analysis/test_analyze.py`.
+  - `analysis/requirements.txt` (numpy 2.4.6, scipy 1.17.1, matplotlib 3.11.2), a `make analysis` target, and a README section.
+- **Tests:** 9 new tests (Holm values, rank-biserial, Kendall's W = 1 for identical rankings, "not computable"
+  cases, listwise exclusion, the whole run on 26 simulated participants with exclusions, the include flags, missing
+  files, export format). They pass, and the full suite passes too (see below).
+- **Run on 24 simulated participants:** every section is filled. The invented effects are found where they are
+  large: the manipulation check, RQ1 and RQ2 are significant, and RQ1.2 is borderline in system. The figures were
+  checked by eye: no label collisions, versions named, colours consistent.
+- **When real data arrive:**
+  1. Download `blocks.csv` and `participants.csv` into `analysis/data/`.
+  2. Check the report's needs-review warning (override the flagged scores first on the admin page).
+  3. Run `python analysis/analyze.py`.
+
+---
+
+**Milestone 6: done** (see "Milestone 6 report" below). The app is feature-complete for SPEC §1–§13.
+
+### Milestone 6 report
+- **Content:** `content/problems.json` now holds all 16 problems: the tutorial plus 5 per subtopic. That's 14 new ones
+  with 6 tests each, and the 24 hints of the 6 training problems. Every problem is `draft`.
+  - The validator reports **0 errors** and 18 warnings: 16 drafts, plus the consent and debrief drafts.
+  - 60 typical mistakes (4 per study problem) are each detected and cost exactly 25 points.
+- **Code:**
+  - The optional `example_display` field, with its validator check, is used by the state.
+  - Placeholders are removed, and a missing problem is an error in both the app and the validator (`--strict` is gone).
+  - Hint code blocks wrap long lines.
+  - `playwright` is in `requirements.txt`, and there's a `make e2e` target.
+- **Tests:** **185 passed** (`pytest`, ~80 s including the browser test). The end-to-end test alone takes ~25 s.
+  - New: the end-to-end test; all 16 problems present with 24 hints; unique titles; the validator catching missing
+    problems and wrong `example_display` values; the app refusing to run with a missing problem; tuples shown in the state.
+  - `test_reference_answers_score_100` and the validator test now cover all 16 problems.
+- **Frontend build:** `tsc` reports **0 errors**, and `vite build` succeeds.
+- **Seen in the end-to-end screenshots** (`E2E_SCREENSHOT_DIR`): the tuple examples, the hint mini-format (inline code
+  and code blocks), and the full solution fitting in the panel after the wrapping fix.
+- **To do by the team before the study:**
+  1. Review every problem and hint (statements, difficulty in 120 s / 180 s, hint wording), then switch them to `"reviewed"`.
+  2. Replace the consent and debrief drafts, and delete their `_review` lines.
+  3. Set `ADMIN_PIN` in `.env` on the study laptop.
+  4. Install Node LTS (or keep the built `frontend/dist`).
+  5. Run a pilot with `TIME_SCALE=0.1`, then a full-length one with `TIME_SCALE=1`.
+
+---
+
+**Milestone 5: done** (see "Milestone 5 report" below).
+
+### Milestone 5 report
+- **Backend:**
+  - `metrics.py`: a pure `block_rows()` computes every §11 column, and `participant_block_rows` / `all_block_rows` load from the database.
+  - `export.py`: the 4 CSVs and the JSON dump.
+  - `routes/admin.py`: PIN login/logout, next-session preview, create (with a logged override), list, detail, skip,
+    delete unstarted, score override, exports.
+  - `sessions.py` gained `next_number`, `skip_current_step` and `delete_unstarted`.
+- **Frontend** (`frontend/src/admin/`):
+  - PIN form, pilot banner, and "New session" (preview, override selects, create, participant URL with Copy).
+  - Sessions list (5 s refresh, status, current step, pilot and to-review pills).
+  - Session detail: answers with ✓/✗ per blank, final score, needs-review highlight, override menu, Skip current step,
+    Delete (unstarted), block metrics table, questionnaire answers.
+  - Export buttons.
+- **Tests:** **181 passed** (`pytest`, ~31 s), 19 of them new.
+  - `test_metrics.py` (7) checks every column of all 3 blocks of a hand-made session. It covers the 3 modes, an override
+    used in `post_score`, `needs_review` cleared by an override, skipped steps giving empty cells, the browser vs server
+    clock for time to first help, IMI reversal, and a block without help.
+  - `test_admin_api.py` (12) covers PIN protection, the preview, numbering, a logged override, invalid overrides, delete
+    rules, the list, score override with the event log, detail, skip, and all exports after a full session (`blocks.csv`
+    header equals the §11 columns, 3 rows, an unstarted participant excluded).
+- **Frontend build:** `tsc` reports **0 errors**, and `vite build` succeeds.
+- **Checked in a real browser** (headless Edge, on a scratch server with the login check off, 3 sessions created through
+  the admin API, `TIME_SCALE=0.1`): the pilot banner, the next-session preview, the sessions list with progress and
+  review counts, and P01's details all render correctly. The tutorial attempt that used a different valid approach is
+  highlighted as needs review.
+- **Not checked in a browser:** the PIN form, the Copy button and the override menu, which all need clicks. The API
+  behind them is tested.
+
+---
+
+**Milestone 4: done** (see "Milestone 4 report" below).
+
+### Milestone 4 report
+- **Backend:**
+  - `questionnaires.py`: the answer formats, allowed values and checks for each screen.
+  - `sessions.submit_other_step` now checks and cleans the answers (422 if invalid).
+  - `validate_content.py` also checks `texts.json` (sections, option keys, 7 items, `_review` warnings), with a new `--texts` option.
+- **Content:** `texts.json` now has every participant-facing text: consent, background, prediction, questionnaire,
+  break and debrief, plus `ui.answer_all`. Consent and debrief are drafts to review.
+- **Frontend:** one component per screen (`ConsentStep`, `BackgroundStep`, `PredictionStep`, `QuestionnaireStep`,
+  `BreakStep`, `DebriefStep`) and shared pieces in `form.tsx` (radio group, question table, Continue button with the
+  missing-answers warning). The Milestone 2 placeholder screen is gone.
+- **Tests:** **162 passed** (`pytest`, ~23 s), 42 of them new:
+  - valid answers kept and unknown fields dropped;
+  - 25 invalid-answer cases (consent, years, Python level, familiarity, AI use, prediction steps of 5, IMI range,
+    missing manipulation check, comment type and length);
+  - through the API: 422 with the step unchanged, cleaned answers stored and logged, one prediction and one questionnaire per block;
+  - the validator checking texts on the real file and on broken files.
+- **Frontend build:** `tsc` reports **0 errors**, and `vite build` succeeds.
+- **Checked in a real browser** (headless Edge screenshots of the built app on the real server, one participant placed on
+  each screen through the API): all six screens render as intended. The slider has no thumb and Continue is disabled
+  before a value is chosen. The break counts down from the server time. The `_review` markers don't appear.
+- **Not checked in a browser:** the interactions (the missing-answer highlight after pressing Continue, clicking the
+  slider). They need clicks, which the Milestone 6 Playwright test will do.
+
+---
+
+**Milestone 3: done** (see "Milestone 3 report" below).
+
+### Milestone 3 report
+- **Backend:** `sessions.py` gained `level_allowed` (the rules of the 3 modes), `revealed_levels`, `request_help`, and a
+  `tutor` field in the state of training steps. There is a new route, `POST /api/session/{token}/help`.
+- **Frontend:** `TutorPanel.tsx` replaces the placeholder on training screens.
+  - It's titled "AI Tutor". `answer_first` and `system` have one "Ask the tutor for help" button; `learner` has 4 level buttons.
+  - Shown hints stay stacked with their labels, and buttons are disabled once their level is shown.
+  - Level 4 appears as a code block. There's a mini-format for levels 1–3, and the panel is sticky.
+  - Texts come from `texts.json` (`tutor`).
+- **Tests:** **120 passed** (`pytest`, ~22 s), 23 of them new tutor tests:
+  - the rule table;
+  - each mode end to end: answer_first only shows 4, system can't skip, learner opens any order;
+  - a repeated level logged once, and the event fields (block, problem, `ts_client`);
+  - an invalid level gives 422;
+  - hints survive a refresh, are never sent before being asked for, and reset for the next problem;
+  - each block uses its own mode, there's no tutor outside training, and an old step is refused.
+- **Frontend build:** `tsc` reports **0 errors**, and `vite build` succeeds.
+- **Checked in a real browser** (headless Microsoft Edge screenshots of the built app on the real server, one participant
+  per mode with hints opened through the API):
+  - answer_first shows the full solution as code, with the button disabled afterwards.
+  - system shows the button with hints 1–2 stacked.
+  - learner shows a 2×2 level grid with the opened levels greyed out, and hints 1 and 3 in level order.
+  - The tutorial screen restored the typed answers after a reload, and the timer kept counting from the server's start time.
+- **Not checked visually:** the fenced and inline code formatting of hints. The training problems are still placeholders
+  with plain-text hints. It will show up once Milestone 6 writes the real hints.
+
+---
+
+**Milestone 2: done** (see "Milestone 2 report" below).
+
+### Milestone 2 report
+- **Backend:**
+  - `sessions.py`: session creation, step start/advance, deadlines, the 5 s grace, forced timeouts with the last typed
+    answers, submissions (Attempt / StepResponse), client events, and building the state.
+  - `routes/participant.py`: `GET /api/texts`, `GET .../state`, `POST .../submit`, `POST .../events`, `POST .../run`.
+  - `main.py` serves `frontend/dist` (every non-API URL gets `index.html`).
+  - `scripts/create_session.py`.
+- **Frontend** (`frontend/`, Vite + React + TS, plain CSS):
+  - A renderer for every step type. The tutorial, pre-test, training and post-test use the problem screen.
+    `version_intro` and `done` show their real texts. The Milestone 4 screens are placeholders.
+  - The problem screen has inline blanks (Tab to move), Run (example only, no correctness shown), Submit, and a
+    countdown from the server's remaining time that auto-submits at 0 and resumes after a refresh.
+  - The training layout has a placeholder for the tutor panel. An event queue sends batches every 2 s and retries, with `sendBeacon` on page close.
+- **Tests:** **97 passed** (`pytest`, ~20 s). That's the 70 from Milestone 1 plus 27 API tests with a fake clock: session
+  creation and overrides, state, no solution leak, submit/409/422, a full 30-step session to `done`, timer resume, the grace
+  period, a late submit stored as timeout, a forced timeout with the last typed answers, the break never forced, drafts after
+  refresh, event whitelisting, Run, texts, and frontend file serving.
+- **Frontend build:** `tsc` reports **0 TypeScript errors**, and `vite build` succeeds (150 kB JS, 49 kB gzipped).
+- **Smoke test against the real server** (built frontend + uvicorn): the page and assets are served, a walk to the tutorial
+  works, drafts and the timer survive a "refresh", Run shows the error with its line number, submit takes 0.3 s, and a double submit gets 409.
+- **Not yet checked in a real browser:** the countdown display, Tab order, auto-submit at 0 and `sendBeacon` were not
+  clicked through by hand. The Milestone 6 Playwright test covers this. A manual try with `TIME_SCALE=0.1` is recommended.
+
+---
+
+**Milestone 1: done** (see "Milestone 1 report" below).
+
+### Milestone 1 report
+- Built: scaffold (Makefile, `.env.example`, `.gitignore`, `requirements.txt`, `pytest.ini`, README), `config.py`, `db.py`,
+  `models.py`, `counterbalance.py`, `plan.py`, `content.py`, `runner.py` + `harness.py`, `scoring.py`, minimal `main.py`
+  (`/api/health`), `content/problems.json` (`sw_pre`, `tutorial`), `content/texts.json` (texts given verbatim in the spec only),
+  `scripts/validate_content.py`.
+- Tests: **70 passed** (`pytest`, ~20 s): counterbalance 15, plan 8, runner 17, scoring 20, content + validator 8,
+  models 1, health endpoint 1. One warning: Starlette says that using `httpx` with its TestClient is deprecated and suggests
+  `httpx2`. Harmless; revisit when we pin new versions.
+- Validator: `python scripts/validate_content.py` gives **0 errors**, with 3 warnings (2 problems in draft, 14 study problems not written yet).
+- No frontend yet, so "frontend builds with no TypeScript errors" doesn't apply until Milestone 2.
+

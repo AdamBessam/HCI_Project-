@@ -1,0 +1,250 @@
+"""End-to-end test (SPEC §14, Milestone 6): one complete participant session in a real browser.
+
+It starts the real server (built frontend, TIME_SCALE = 0.05), creates the session on the experimenter
+page, clicks through all 30 steps as the participant, then downloads the exports.
+
+Needs (the test is SKIPPED otherwise):
+  - Playwright for Python (in requirements.txt);
+  - a built frontend: `make build` (or `cd frontend; npm run build`). Rebuild after changing the frontend!
+  - Microsoft Edge (default on Windows) or Google Chrome (default elsewhere). Choose with
+    E2E_BROWSER_CHANNEL=msedge|chrome, or E2E_BROWSER_CHANNEL= (empty) for Playwright's own Chromium
+    after `python -m playwright install chromium`.
+
+Only this test: pytest -m e2e        Everything else: pytest -m "not e2e"
+Set E2E_SCREENSHOT_DIR=<folder> to save a screenshot of every step.
+"""
+
+import csv
+import io
+import os
+import socket
+import subprocess
+import sys
+import time
+
+import httpx
+import pytest
+
+from backend.config import ROOT
+from backend.content import load_problems, load_texts
+from backend.counterbalance import blocks_for
+from backend.metrics import BLOCK_COLUMNS
+from backend.plan import build_plan
+
+playwright_api = pytest.importorskip("playwright.sync_api")
+expect = playwright_api.expect
+
+pytestmark = pytest.mark.e2e
+
+TIME_SCALE = 0.05
+PIN = "e2e-pin"
+WAIT_MS = 20_000  # longest wait for a screen (the tutorial waits for its 6-second timer)
+INDEX_HTML = ROOT / "frontend" / "dist" / "index.html"
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+@pytest.fixture
+def server(tmp_path):
+    """The real app in its own process, with a fresh database."""
+    if not INDEX_HTML.exists():
+        pytest.skip("frontend not built: run `make build` first")
+    port = free_port()
+    env = {**os.environ, "DB_PATH": str(tmp_path / "e2e.db"), "TIME_SCALE": str(TIME_SCALE), "ADMIN_PIN": PIN}
+    process = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--port", str(port)],
+        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    base_url = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(100):
+            try:
+                httpx.get(f"{base_url}/api/health")
+                break
+            except httpx.TransportError:
+                time.sleep(0.1)
+        yield base_url
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
+@pytest.fixture
+def browser():
+    default_channel = "msedge" if sys.platform == "win32" else "chrome"
+    channel = os.environ.get("E2E_BROWSER_CHANNEL", default_channel) or None
+    with playwright_api.sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(channel=channel, headless=True)
+        except Exception as exc:  # the browser is not installed
+            pytest.skip(f"cannot start the browser (channel={channel}): {exc}")
+        yield browser
+        browser.close()
+
+
+def read_csv(context, url) -> tuple[str, list[dict]]:
+    response = context.request.get(url)
+    assert response.ok, response.status
+    return response.text(), list(csv.DictReader(io.StringIO(response.text())))
+
+
+def test_full_session_in_a_real_browser(server, browser):
+    texts = load_texts()
+    ui = texts["ui"]
+    tutor = texts["tutor"]
+    problems = load_problems()
+    screenshot_dir = os.environ.get("E2E_SCREENSHOT_DIR")
+
+    # --- 1. Experimenter: log in and create P01 (default assignment: order A, rotation 0) ---
+    admin_context = browser.new_context()
+    admin = admin_context.new_page()
+    admin.goto(f"{server}/admin")
+    admin.get_by_label("PIN").fill(PIN)
+    admin.get_by_role("button", name="Log in").click()
+    expect(admin.get_by_text("Pilot mode: TIME_SCALE = 0.05")).to_be_visible()
+    admin.get_by_role("button", name="Create session P01").click()
+    participant_link = admin.locator(".created-session a")
+    expect(participant_link).to_be_visible()
+
+    # --- 2. Participant: a separate browser window, without the admin cookie ---
+    page = browser.new_context().new_page()
+    page.goto(server + participant_link.get_attribute("href"))
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    def heading(name):
+        return page.get_by_role("heading", name=name, exact=True)
+
+    def wait_for(locator):
+        expect(locator).to_be_visible(timeout=WAIT_MS)
+
+    def fill_blanks(answers):
+        for i, answer in enumerate(answers):
+            page.get_by_label(f"Blank {i + 1}").fill(answer)
+
+    def snap(step):
+        if screenshot_dir:
+            page.screenshot(path=os.path.join(screenshot_dir, f"{step['index']:02d}_{step['type']}.png"), full_page=True)
+
+    for step in build_plan(blocks_for("A", 0), TIME_SCALE):
+        kind = step["type"]
+        problem = problems[step["problem_id"]] if step["problem_id"] else None
+        if problem:
+            wait_for(heading(problem.title))
+
+        if kind == "consent":
+            wait_for(heading(texts["consent"]["title"]))
+            snap(step)
+            button(texts["consent"]["button"]).click()
+
+        elif kind == "background":
+            background = texts["background"]
+            wait_for(heading(background["title"]))
+            button(ui["continue_button"]).click()  # nothing answered yet: warning
+            wait_for(page.get_by_text(ui["answer_all"]))
+            page.get_by_label(background["years_label"]).fill("2,5")  # decimal comma (French keyboard)
+            page.get_by_role("radio", name="3", exact=True).check()
+            for name in background["techniques"].values():
+                page.get_by_role("radio", name=f"{name}: {background['familiarity_options']['heard']}").check()
+            page.get_by_role("radio", name=background["ai_use_options"]["weekly"], exact=True).check()
+            snap(step)
+            button(ui["continue_button"]).click()
+
+        elif kind == "tutorial":
+            fill_blanks(problem.reference_blanks)
+            button(ui["run_button"]).click()
+            expect(page.locator(".run-output pre")).to_have_text("Returned: 9")
+            snap(step)
+            # No Submit: the 6-second timer submits automatically (reason "timeout").
+
+        elif kind == "version_intro":
+            wait_for(page.get_by_text(texts["version_intro"][step["version"]]))
+            snap(step)
+            button(ui["start_button"]).click()
+
+        elif kind == "training":
+            first_problem = problem.id.endswith("train1")
+            hints = page.locator(".hint")
+            if step["version"] == "answer_first":  # both problems: one click shows the full solution
+                button(tutor["ask_button"]).click()
+                wait_for(page.locator(".hint h3", has_text=tutor["level_labels"]["4"]))
+            elif step["version"] == "system" and first_problem:  # two clicks: levels 1 then 2
+                button(tutor["ask_button"]).click()
+                expect(hints).to_have_count(1)
+                button(tutor["ask_button"]).click()
+                expect(hints).to_have_count(2)
+            elif step["version"] == "learner" and first_problem:  # opens the detailed hint directly
+                button(tutor["level_labels"]["3"]).click()
+                wait_for(page.locator(".hint h3", has_text=tutor["level_labels"]["3"]))
+            fill_blanks(problem.reference_blanks)
+            snap(step)
+            button(ui["submit_button"]).click()
+
+        elif kind in ("pre_test", "post_test"):
+            answers = list(problem.reference_blanks)
+            if kind == "post_test" and step["block_index"] == 3:
+                answers[3] = ""  # one blank left empty: 75 points
+            fill_blanks(answers)
+            snap(step)
+            button(ui["submit_button"]).click()
+
+        elif kind == "prediction":
+            wait_for(page.get_by_text(texts["prediction"]["question"]))
+            expect(button(ui["continue_button"])).to_be_disabled()  # no value before the slider is touched
+            page.locator("input.slider").click()  # a click in the middle chooses 50
+            expect(page.locator(".prediction-value strong")).to_have_text("50")
+            snap(step)
+            button(ui["continue_button"]).click()
+
+        elif kind == "questionnaire":
+            questionnaire = texts["questionnaire"]
+            wait_for(heading(questionnaire["title"]))
+            button(ui["continue_button"]).click()  # nothing answered yet: warning
+            wait_for(page.get_by_text(ui["answer_all"]))
+            for statement in questionnaire["items"] + [questionnaire["manip_check"]["question"]]:
+                page.get_by_role("radio", name=f"{statement}: 4", exact=True).check()
+            snap(step)
+            button(ui["continue_button"]).click()
+
+        elif kind == "break":
+            wait_for(heading(texts["break"]["title"]))
+            expect(page.get_by_role("timer")).to_be_visible()
+            snap(step)
+            button(ui["continue_button"]).click()
+
+        elif kind == "debrief":
+            wait_for(heading(texts["debrief"]["title"]))
+            page.get_by_label(texts["debrief"]["comment_label"]).fill("Automatic end-to-end test.")
+            snap(step)
+            button(texts["debrief"]["button"]).click()
+
+        elif kind == "done":
+            wait_for(page.get_by_text(texts["done"]))
+            snap(step)
+
+    # --- 3. Experimenter: the exports contain the session ---
+    text, blocks = read_csv(admin_context, f"{server}/api/admin/export/blocks.csv")
+    assert text.splitlines()[0].split(",") == BLOCK_COLUMNS
+    assert [(row["block_index"], row["version"], row["subtopic"]) for row in blocks] == [
+        ("1", "answer_first", "two_pointers"),
+        ("2", "system", "sliding_window"),
+        ("3", "learner", "prefix_sums"),
+    ]
+    assert [float(row["gain"]) for row in blocks] == [0.0, 0.0, -25.0]
+    assert (blocks[0]["full_solution_share"], blocks[0]["help_requests"]) == ("1.0", "2")
+    assert (blocks[1]["highest_level_max"], blocks[1]["help_requests"]) == ("2", "2")
+    assert (blocks[2]["highest_level_max"], blocks[2]["help_requests"]) == ("3", "1")
+    assert all(row["predicted"] == "50" and row["imi_choice"] == "4.0" for row in blocks)
+
+    _, attempts = read_csv(admin_context, f"{server}/api/admin/export/attempts.csv")
+    assert len(attempts) == 16
+    assert (attempts[0]["problem_id"], attempts[0]["submit_reason"], attempts[0]["final_score"]) == ("tutorial", "timeout", "100")
+
+    _, participants = read_csv(admin_context, f"{server}/api/admin/export/participants.csv")
+    assert (participants[0]["status"], participants[0]["years_programming"]) == ("completed", "2.5")
+    assert participants[0]["debrief_comment"] == "Automatic end-to-end test."
