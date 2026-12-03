@@ -1,6 +1,89 @@
 # PLAN – "Who Controls the Help?" experiment app
 
-## What the app does (in my own words)
+## v2 – SPEC_CHANGES_v2.md (current work)
+
+`SPEC_CHANGES_v2.md` updates the app for the final paper. `SPEC.md` now includes it (v2); where they differ,
+`SPEC_CHANGES_v2.md` wins. Everything below the v2 section describes v1 and stays as history.
+
+**What changes:**
+- **Measures (final paper):** no pre-test (27 steps, ~45 min), the outcome is the post-test score, the prediction is
+  a number of problems (0–2) with `gap = predicted − post_solved`, and the questionnaire uses the paper's 3
+  perceived-control statements. The manipulation check stays behind a flag, `ASK_MANIP_CHECK`.
+- **Version 1 (`answer_first`):** becomes a free chatbot backed by OpenAI GPT-4o mini. It has a streaming chat, a
+  question limit, an API key asked by `run.py` and never stored, full logging, a cost estimate and an LLM status on
+  the admin page.
+- **Unchanged:** `system` and `learner` (stored hints, buttons, no LLM), counterbalancing, scoring, timers, the
+  sandbox and the Windows workarounds.
+- **Local network:** participants use their own browser. `run.py` listens on `0.0.0.0`, the admin page shows the LAN
+  URL, and `/admin` is localhost-only by default.
+
+### v2 steps (stop and report after each one)
+- [ ] **A. Flow and measures without the LLM** (Changes 1, 2, 3, 7): plan without pre-test, prediction 0/1/2,
+      perceived-control statements with `reversed` flags, `ASK_MANIP_CHECK`, consent, version intro and prediction texts.
+- [ ] **B. LLM and network** (Changes 4, 5): `backend/llm.py` (OpenAI-compatible + fake), `content/llm_prompts.json`,
+      `run.py`, streaming chat panel, question limit, logging, `contains_solution`, cost, admin LLM status, LAN URL,
+      localhost-only admin.
+- [ ] **C. Metrics, exports, analysis** (Change 6): final `blocks.csv` columns, `answer_first` help metrics, `llm_*`
+      columns, `analyze.py` (RQ1 on `post_score`, RQ1.2 in all 3 versions, RQ2, perceived control, conditional
+      manipulation check), `simulate.py`, report and figures.
+- [ ] **D. Tests:** update the existing ones and add the tests listed in SPEC §14 (chat with the fake provider, limit,
+      `contains_solution`, `answer_first` metrics, admin localhost restriction, API key never in logs/exports, e2e with
+      one chat message). Everything green, plus the validator.
+
+### v2 decisions (numbering continues from v1)
+
+77. **The v2 work is on a git branch `v2`.** The repository already existed with everything committed, so step 0 only
+    committed `SPEC_CHANGES_v2.md` on `main`. Every later commit is on `v2`; merge it into `main` when the team is
+    happy (`git checkout main; git merge v2`). Nothing is pushed.
+78. **SPEC.md keeps its section numbers** (the code comments cite "SPEC §11", "§9"…). The v2 material is added as
+    §3.1 (launcher, network), §6.2 (chatbot) and §11.1 (analysis), or inside the existing sections.
+79. **The test suite stays green after every step.** The tests a step breaks are updated in that step. Step D adds the
+    new tests it lists and reviews coverage.
+80. **`blocks.csv` between steps A and C.**
+    - **Step A** already applies the columns that Changes 2 and 3 define, so an export is never wrong in between:
+      - `gap = predicted − post_solved`, with a new `post_solved` column;
+      - `perceived_control` replaces `imi_choice`;
+      - `manip_check` is empty when the question is off.
+    - **Step C** does the rest of Change 6: it removes `pre_score`, `gain` and `time_pre_s` (always empty after step A),
+      adds the `llm_*` columns and the `answer_first` help metrics, and changes the analysis.
+    - **Only change made to the analysis in step A:** `imi_choice` is renamed to `perceived_control` in `analyze.py`
+      and `simulate.py`, so they keep running.
+81. **The `pre` problems stay required.** `EXPECTED_PROBLEM_IDS` is unchanged, and the validator and the app still check
+    the 3 `pre` problems; the plan just doesn't use them. The `pre_test` step type is gone from the plan, its time
+    limit and the frontend.
+82. **`post_solved`** = number of the block's post-test problems with final score 100 (after any override). It is
+    empty unless both post-test problems were submitted: a skipped problem would otherwise count as unsolved. `gap` is
+    empty when `predicted` or `post_solved` is.
+83. **Prediction screen:** 3 radio buttons labelled 0, 1, 2 (plain numbers; the question is in `texts.json`).
+    Nothing is pre-selected and Continue stays disabled until a choice is made, as with the old slider.
+84. **Perceived-control items.**
+    - **Format:** `texts.json` → `questionnaire.items` is a list of `{"id", "text", "reversed"}`. Answers are stored
+      under each item's `id` (`pc_1`, `pc_2`, `pc_3`).
+    - **Checks:** the server checks the answers against the current `texts.json`. The validator checks that ids are
+      unique and simple (lowercase letters, digits, `_`, not `manip_check`), that texts are not empty, and that flags
+      are booleans.
+    - **Score:** `perceived_control` = mean of the answered items, each reversed (8 − x) when its flag in the current
+      `texts.json` says so.
+    - **Rule:** don't change ids or flags once real sessions have started. Adding a new item is fine.
+85. **`ASK_MANIP_CHECK`** is read like the other settings (`true`/`false`, also `1`/`0`, `yes`/`no`) and used at
+    request time. The state tells the browser whether to show the question. When it is off, the server ignores any
+    `manip_check` value.
+86. **Consent (still a draft):** the duration is now about 45 minutes. A new paragraph says that one part uses
+    OpenAI's GPT-4o mini, that chat messages are sent to OpenAI and recorded for the study, and that participants must
+    not write personal information in the chat.
+87. **Debrief (still a draft) is updated too.** It described the old answer-first version and said the hints were the
+    same in all three parts, which is no longer true. It now describes the chatbot and says the hints of the other two
+    parts were prepared in advance.
+88. **Between steps A and B, `answer_first` is inconsistent.** Its intro already says "chat with the AI tutor", but the
+    panel is still the old one-button tutor until step B. Don't run pilots before step B.
+89. **Start v2 with a fresh database.** A v1 database has 30-step plans with `pre_test` steps, which the v2 frontend no
+    longer renders. This laptop has no `data/study.db`, and the tests always use a fresh one.
+
+### v2 questions
+None blocking. For the team, before the study:
+- The consent wording about OpenAI (what is sent, how long OpenAI keeps it) needs the team's and the supervisor's approval.
+
+## What the app does (in my own words, v1)
 
 A local web app that runs one participant at a time on the study laptop for a ~50-minute session.
 Participants solve short Python problems by filling 4 inline blanks in a code skeleton. Each blank
