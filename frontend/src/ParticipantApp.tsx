@@ -1,4 +1,5 @@
-// The participant's session. Asks the server "what is my current step?" and renders it by type.
+// The participant's session. Asks the server "what is my current step?" and renders it by type, under the header
+// (part, step, timer, progress) that every screen shares (SPEC §3.2).
 // The server decides everything (order, timers); this component never goes back a step.
 
 import { useCallback, useEffect, useState } from "react";
@@ -9,10 +10,14 @@ import BackgroundStep from "./steps/BackgroundStep";
 import BreakStep from "./steps/BreakStep";
 import ConsentStep from "./steps/ConsentStep";
 import DebriefStep from "./steps/DebriefStep";
+import Header from "./steps/Header";
 import PredictionStep from "./steps/PredictionStep";
 import ProblemStep from "./steps/ProblemStep";
 import QuestionnaireStep from "./steps/QuestionnaireStep";
 import { InfoStep, Message } from "./steps/SimpleSteps";
+import { useStepCountdown } from "./steps/Timer";
+import { useToast } from "./steps/Toast";
+import VersionIntroStep from "./steps/VersionIntroStep";
 import type { SessionState, Texts } from "./types";
 
 const FALLBACK_CONNECTION_TEXT = "Connection problem. Retrying...";
@@ -34,6 +39,7 @@ export default function ParticipantApp({ token, logger }: Props) {
   const [texts, setTexts] = useState<Texts | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [fatalError, setFatalError] = useState<string | null>(null);
+  const [toast, showToast] = useToast();
 
   const reloadState = useCallback(() => {
     withRetry(() => getState(token), () => setRetrying(true))
@@ -63,21 +69,24 @@ export default function ParticipantApp({ token, logger }: Props) {
         );
         setRetrying(false);
         setState(next);
+        if (body.answers && texts) showToast(body.reason === "timeout" ? texts.ui.timeout_submitted : texts.ui.submitted);
       } catch (error) {
         if (error instanceof HttpError && error.status === 409) reloadState();
         else setFatalError(errorMessage(error));
       }
     },
-    [state, token, reloadState],
+    [state, texts, token, reloadState, showToast],
   );
 
   // Logs when the participant leaves the window and comes back, on every step (SPEC §4.1). Problem screens hide
   // their content while the window is not active.
   const windowActive = useWindowActive(logger, state?.step.index ?? null);
+  // One countdown for the current step: the header shows it, the problem screen submits at 0.
+  const remainingMs = useStepCountdown(state?.step.index ?? null, state?.remaining_ms ?? null);
 
   if (fatalError) return <Message text={fatalError} />;
   if (!state || !texts) {
-    return <Message text={retrying ? FALLBACK_CONNECTION_TEXT : "Loading..."} />;
+    return <Message text={retrying ? FALLBACK_CONNECTION_TEXT : "Loading..."} busy />;
   }
 
   const currentState = state;
@@ -102,19 +111,23 @@ export default function ParticipantApp({ token, logger }: Props) {
             key={key}
             token={token}
             state={currentState}
+            remainingMs={remainingMs ?? 0}
             texts={ui}
             tutorTexts={currentTexts.tutor}
             protectionTexts={currentTexts.protection}
             windowActive={windowActive}
             logger={logger}
+            onToast={showToast}
             onSubmit={submit}
           />
         );
       case "version_intro":
         return (
-          <InfoStep
+          <VersionIntroStep
             key={key}
+            version={step.version!}
             text={currentTexts.version_intro[step.version!]}
+            tutorTexts={currentTexts.tutor}
             button={ui.start_button}
             onContinue={() => submit({})}
           />
@@ -133,13 +146,7 @@ export default function ParticipantApp({ token, logger }: Props) {
         );
       case "break":
         return (
-          <BreakStep
-            key={key}
-            remainingMs={currentState.remaining_ms ?? 0}
-            texts={currentTexts.break}
-            ui={ui}
-            onSubmit={submitAnswers}
-          />
+          <BreakStep key={key} remainingMs={remainingMs ?? 0} texts={currentTexts.break} ui={ui} onSubmit={submitAnswers} />
         );
       case "debrief":
         return <DebriefStep key={key} texts={currentTexts.debrief} onSubmit={submitAnswers} />;
@@ -149,9 +156,13 @@ export default function ParticipantApp({ token, logger }: Props) {
   }
 
   return (
-    <div className="app">
-      {retrying && <div className="banner">{ui.connection_problem}</div>}
-      {renderStep()}
-    </div>
+    <>
+      <Header state={currentState} texts={currentTexts.header} ui={ui} remainingMs={remainingMs} />
+      <main className="app">
+        {retrying && <div className="banner">{ui.connection_problem}</div>}
+        {renderStep()}
+      </main>
+      {toast}
+    </>
   );
 }

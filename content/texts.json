@@ -7,19 +7,57 @@
       "training": "Practice with the AI tutor",
       "post_test": "Test"
     },
-    "tutorial_note": "This problem is only here to get used to the screen. Fill in the blanks (Tab moves to the next blank), press Run to try your code on the example, then press Submit. The timer shows how much time is left; when it reaches 0, your answers are submitted automatically.",
+    "tutorial_note": "This problem is only here to get used to the screen. Fill in the blanks (Tab moves to the next blank), press Run (or Ctrl+Enter) to try your code on the example, then press Submit. The timer at the top shows how much time is left; when it reaches 0, your answers are submitted automatically.",
+    "no_help": "No help in this part",
     "example_label": "Example",
     "time_left": "Time left",
+    "timer_warning": "Less than 30 s",
+    "timer_danger": "Less than 10 s",
+    "timer_one_minute": "1 minute left",
+    "timer_ten_seconds": "10 seconds left",
+    "blank_placeholder": "…",
     "run_button": "Run",
     "running": "Running...",
+    "run_shortcut": "Ctrl+Enter runs your code",
     "run_output_title": "Output on the example",
+    "run_error_title": "Error",
     "fill_all_blanks": "Fill in all 4 blanks before running.",
     "submit_button": "Submit",
     "submitting": "Submitting...",
+    "confirm_one": "1 blank is empty. Submit anyway?",
+    "confirm_many": "{n} blanks are empty. Submit anyway?",
+    "confirm_submit": "Submit anyway",
+    "confirm_cancel": "Keep working",
+    "submitted": "Answers submitted",
+    "timeout_submitted": "Time is up: your answers were submitted",
     "start_button": "Start",
     "continue_button": "Continue",
     "answer_all": "Please answer every question before continuing.",
+    "required_note": "All questions are required.",
+    "missing_answer": "Please answer this question.",
     "connection_problem": "Connection problem. Retrying..."
+  },
+
+  "header": {
+    "_note": "The header on every screen (SPEC 3.2): where the participant is, the timer and the progress bar. Never name the tutor versions here. {n} and {total} are filled in.",
+    "part": "Part {n} of {total}",
+    "start": "Getting started",
+    "end": "End",
+    "progress": "Session progress",
+    "progress_value": "Step {n} of {total}",
+    "steps": {
+      "consent": "Consent",
+      "background": "About you",
+      "tutorial": "Practice problem",
+      "version_intro": "Introduction",
+      "training": "Practice",
+      "prediction": "Questions",
+      "post_test": "Test",
+      "questionnaire": "Questions",
+      "break": "Short break",
+      "debrief": "Debriefing",
+      "done": "Finished"
+    }
   },
 
   "protection": {
@@ -81,7 +119,17 @@
 
   "tutor": {
     "title": "AI Tutor",
-    "ask_button": "Ask the tutor for help",
+    "ask_button": "Ask the tutor",
+    "level": "Level {n}",
+    "shown": "Shown",
+    "all_shown": "All hints are shown.",
+    "illustration": "How the AI Tutor panel works in this part",
+    "_empty_note": "Shown in the tutor panel before any help, one sentence per version. Keep them neutral: they must not push towards using the tutor more or less.",
+    "empty": {
+      "answer_first": "Ask the tutor anything about this problem.",
+      "system": "Ask the tutor when you need help. Each time, it shows the next hint.",
+      "learner": "Open any of the 4 help levels when you need help."
+    },
     "level_labels": {"1": "Small hint", "2": "Hint", "3": "Detailed hint", "4": "Full solution"},
     "_lock_note": "System-controlled version only: after each hint the button is locked until the participant tries it or waits (SPEC §6.1.1). {time} is replaced by the countdown, e.g. 0:24. locked_help_no_run is used when HINT_UNLOCK_REQUIRES_RUN=false.",
     "locked_button": "Try this hint first",

@@ -560,7 +560,7 @@ Projet_HCI/
     routes/ (participant.py, admin.py)
     tests/
   content/ problems.json  texts.json  llm_prompts.json
-  scripts/ validate_content.py  create_session.py
+  scripts/ validate_content.py  create_session.py  take_screenshots.py (v3)
   frontend/ (Vite + React + TS)
   analysis/ analyze.py  simulate.py  test_analyze.py
   data/ (gitignored)

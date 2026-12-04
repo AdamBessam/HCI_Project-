@@ -183,8 +183,9 @@ def test_full_session_in_a_real_browser(server, browser):
             button(ui["continue_button"]).click()
 
         elif kind == "tutorial":
+            expect(page.get_by_role("timer")).to_be_visible()  # the countdown is in the header (SPEC §3.2)
             fill_blanks(problem.reference_blanks)
-            button(ui["run_button"]).click()
+            page.get_by_label("Blank 4").press("Control+Enter")  # the keyboard shortcut for Run
             expect(page.locator(".run-output pre")).to_have_text("Returned: 9")
             snap(step)
             # Protection (SPEC §4.1): the statement cannot be selected, and a right-click does nothing (logged).
@@ -204,10 +205,13 @@ def test_full_session_in_a_real_browser(server, browser):
             # PrintScreen hides the screen for 2 seconds (last: the cover would catch the clicks above).
             page.keyboard.press("PrintScreen")
             expect(page.locator(".cover", has_text=protection["screenshot"])).to_be_visible()
-            # No Submit: the 6-second timer submits automatically (reason "timeout").
+            # No Submit: the 6-second timer submits automatically (reason "timeout"), and a toast says so.
+            wait_for(page.get_by_text(ui["timeout_submitted"]))
 
         elif kind == "version_intro":
             wait_for(page.get_by_text(texts["version_intro"][step["version"]]))
+            part = texts["header"]["part"].replace("{n}", str(step["block_index"])).replace("{total}", "3")
+            expect(page.locator(".site-header-part")).to_have_text(part)  # "Part 1 of 3"
             snap(step)
             button(ui["start_button"]).click()
 
@@ -268,6 +272,11 @@ def test_full_session_in_a_real_browser(server, browser):
             fill_blanks(answers)
             snap(step)
             button(ui["submit_button"]).click()
+            if "" in answers:  # an empty blank: Submit asks first (error prevention), in the page, not a pop-up
+                wait_for(page.get_by_role("alertdialog", name=ui["confirm_one"]))
+                if screenshot_dir:
+                    page.screenshot(path=os.path.join(screenshot_dir, f"{step['index']:02d}_post_test_confirm.png"))
+                button(ui["confirm_submit"]).click()
 
         elif kind == "prediction":
             wait_for(page.get_by_text(texts["prediction"]["question"]))

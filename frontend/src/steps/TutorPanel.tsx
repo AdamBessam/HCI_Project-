@@ -1,17 +1,21 @@
 // The "AI Tutor" hint panel shown next to system and learner training problems (SPEC §6.1).
 // The hints are identical in both versions; only WHO decides which level is shown changes:
-//   system        one button -> shows the next level, 1 -> 2 -> 3 -> 4, disabled after level 4.
+//   system        one primary button -> shows the next level, 1 -> 2 -> 3 -> 4, disabled after level 4.
 //                 After levels 1-3 the button is LOCKED ("Try this hint first") until the participant
 //                 changes a blank and clicks Run, or the countdown ends (SPEC §6.1.1).
-//   learner       four buttons, any level in any order, never locked
-// (Version 1, answer_first, is the chatbot: ChatPanel.tsx.)
+//   learner       the four levels as a vertical list of buttons, any level in any order, never locked; the
+//                 levels already opened say so ("Shown", with a check mark)
+// (Version 1, answer_first, is the chatbot: ChatPanel.tsx. Both panels have the same size and place.)
+// Hints are stacked cards ("Level 2 · Hint"); the newest card is highlighted and scrolled into view (SPEC §3.2).
 // The server enforces these rules and logs every click (help_requested); the lock shown here is the
 // server's (from the state, the help response or the Run response), so a refresh restores it.
-// All buttons look the same on purpose: the layout must not push towards one level.
+// All level buttons look the same on purpose: the layout must not push towards one level.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HttpError, lockFromError, requestHelp } from "../api";
+import { Icon, Spinner } from "../icons";
 import type { HintLock, RevealedHint, TutorState, TutorTexts } from "../types";
+import { HintText } from "./RichText";
 
 const LEVELS = [1, 2, 3, 4];
 const FULL_SOLUTION = 4;
@@ -33,20 +37,29 @@ interface Props {
 export default function TutorPanel(props: Props) {
   const { token, stepIndex, tutor, lock, onLockChange, answers, texts, errorText, disabled } = props;
   const [revealed, setRevealed] = useState<RevealedHint[]>(tutor.revealed);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<number | null>(null); // the level being loaded
   const [failed, setFailed] = useState(false);
+  const [newest, setNewest] = useState<number | null>(null); // the level shown last (highlighted)
+  const newestCard = useRef<HTMLElement>(null);
   const countdown = useLockCountdown(lock, answers);
   const { justUnlocked, announcement } = useUnlockSignal(countdown.locked, texts.unlocked);
 
   const shown = new Set(revealed.map((hint) => hint.level));
-  const busy = disabled || asking;
+  const busy = disabled || asking !== null;
+
+  useEffect(() => {
+    if (newest === null) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    newestCard.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+  }, [newest]);
 
   async function ask(level: number) {
-    setAsking(true);
+    setAsking(level);
     setFailed(false);
     try {
       const result = await requestHelp(token, stepIndex, level, answers);
       setRevealed(result.revealed);
+      setNewest(level);
       onLockChange(result.lock);
     } catch (error) {
       const serverLock = lockFromError(error);
@@ -54,43 +67,65 @@ export default function TutorPanel(props: Props) {
       // Other 409: this problem is already over (e.g. the timer just submitted it). The next screen is coming.
       else if (!(error instanceof HttpError && error.status === 409)) setFailed(true);
     } finally {
-      setAsking(false);
+      setAsking(null);
     }
   }
 
-  let buttons;
+  let controls;
   if (tutor.mode === "learner") {
-    buttons = (
-      <div className="tutor-levels">
+    controls = (
+      <ul className="level-list">
         {LEVELS.map((level) => (
-          <button key={level} type="button" disabled={busy || shown.has(level)} onClick={() => ask(level)}>
-            {texts.level_labels[level]}
-          </button>
+          <li key={level}>
+            <button
+              type="button"
+              className={shown.has(level) ? "level-button shown" : "level-button"}
+              disabled={busy || shown.has(level)}
+              aria-busy={asking === level}
+              onClick={() => ask(level)}
+            >
+              <span className="level-number" aria-hidden="true">
+                {level}
+              </span>
+              <span className="level-name">{texts.level_labels[level]}</span>
+              {asking === level && <Spinner />}
+              {shown.has(level) && (
+                <span className="level-status">
+                  <Icon name="check" size={16} /> {texts.shown}
+                </span>
+              )}
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
     );
   } else {
     const nextLevel = revealed.length + 1; // system: always the next level
     const finished = shown.has(FULL_SOLUTION);
     const locked = countdown.locked && !finished;
     const help = lock?.requires_run === false ? texts.locked_help_no_run : texts.locked_help;
-    buttons = (
+    controls = (
       <>
         <button
           type="button"
-          className={justUnlocked ? "tutor-ask just-unlocked" : "tutor-ask"}
+          className={justUnlocked ? "primary tutor-ask just-unlocked" : "primary tutor-ask"}
           disabled={busy || finished || locked}
+          aria-busy={asking !== null}
           aria-describedby={locked ? "hint-lock-help" : undefined}
           onClick={() => ask(nextLevel)}
         >
+          {asking !== null ? <Spinner /> : locked && <Icon name="lock" size={16} />}
           {locked ? texts.locked_button : texts.ask_button}
         </button>
-        {locked && (
-          <p id="hint-lock-help" className="hint-lock">
-            <ProgressRing fraction={1 - countdown.remainingMs / countdown.totalMs} />
-            <span>{help.replace("{time}", formatSeconds(countdown.remainingMs))}</span>
-          </p>
-        )}
+        <div className="tutor-status">
+          {locked && (
+            <p id="hint-lock-help" className="hint-lock">
+              <ProgressRing fraction={1 - countdown.remainingMs / countdown.totalMs} />
+              <span>{help.replace("{time}", formatSeconds(countdown.remainingMs))}</span>
+            </p>
+          )}
+          {finished && <p className="tutor-note">{texts.all_shown}</p>}
+        </div>
         <p className="sr-only" aria-live="polite">
           {announcement}
         </p>
@@ -100,15 +135,29 @@ export default function TutorPanel(props: Props) {
 
   return (
     <aside className="card tutor" aria-label={texts.title} data-area="hints">
-      <h2>{texts.title}</h2>
-      {buttons}
-      {failed && <p className="tutor-error">{errorText}</p>}
-      {revealed.map((hint) => (
-        <section key={hint.level} className="hint">
-          <h3>{texts.level_labels[hint.level]}</h3>
-          {hint.level === FULL_SOLUTION ? <pre className="hint-code">{hint.text}</pre> : <HintText text={hint.text} />}
-        </section>
-      ))}
+      <h2 className="tutor-title">{texts.title}</h2>
+      <div className="tutor-controls">{controls}</div>
+      {failed && (
+        <p className="tutor-error" role="alert">
+          <Icon name="alert" size={16} /> {errorText}
+        </p>
+      )}
+      <div className="tutor-hints" aria-live="polite">
+        {revealed.length === 0 && <p className="empty-state">{texts.empty[tutor.mode]}</p>}
+        {revealed.map((hint) => (
+          <article
+            key={hint.level}
+            ref={hint.level === newest ? newestCard : undefined}
+            className={hint.level === newest ? "hint newest" : "hint"}
+          >
+            <h3>
+              <span className="hint-level">{texts.level.replace("{n}", String(hint.level))}</span>
+              {texts.level_labels[hint.level]}
+            </h3>
+            {hint.level === FULL_SOLUTION ? <pre className="hint-code">{hint.text}</pre> : <HintText text={hint.text} />}
+          </article>
+        ))}
+      </div>
     </aside>
   );
 }
@@ -183,45 +232,4 @@ function ProgressRing({ fraction }: { fraction: number }) {
       />
     </svg>
   );
-}
-
-/**
- * Hint (or chat reply) text with a tiny bit of formatting (see README "Writing hints"):
- *   ```code block```  -> monospace block (an optional first line like "python" is dropped)
- *   `inline code`     -> monospace
- *   **bold**          -> bold, only with `bold` (chat replies; hints are shown exactly as written)
- * Line breaks are kept.
- */
-export function HintText({ text, bold = false }: { text: string; bold?: boolean }) {
-  const pieces = text.split("```"); // odd positions are inside a code block
-  return (
-    <>
-      {pieces.map((piece, position) => {
-        if (position % 2 === 1) {
-          const code = piece.replace(/^[a-z]*\n/, "").replace(/\n$/, "");
-          return (
-            <pre key={position} className="hint-code">
-              {code}
-            </pre>
-          );
-        }
-        if (piece.trim() === "") return null;
-        return (
-          <p key={position} className="hint-text">
-            {piece
-              .trim()
-              .split("`")
-              .map((part, i) => {
-                if (i % 2 === 1) return <code key={i}>{part}</code>;
-                return bold ? <BoldText key={i} text={part} /> : part;
-              })}
-          </p>
-        );
-      })}
-    </>
-  );
-}
-
-function BoldText({ text }: { text: string }) {
-  return <>{text.split("**").map((part, i) => (i % 2 === 1 ? <strong key={i}>{part}</strong> : part))}</>;
 }

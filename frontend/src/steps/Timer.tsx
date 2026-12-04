@@ -1,49 +1,87 @@
-// Countdown for timed steps. The server sends the remaining time with every state, so after a
-// page refresh the countdown continues from the original start time.
+// The countdown of timed steps (SPEC §3.2). The server sends the remaining time with every state, so after a
+// page refresh the countdown continues from the original start time. ParticipantApp runs ONE countdown for the
+// current step and shows it in the header; the problem screen submits when it reaches 0.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "../icons";
+import type { UiTexts } from "../types";
 
 const TICK_MS = 250;
-const WARNING_MS = 30_000;
+const WARNING_S = 30; // amber below 30 s
+const DANGER_S = 10; // red below 10 s
 
-/** Milliseconds left, updated 4 times per second. Calls `onZero` once when it reaches 0. */
-export function useCountdown(initialRemainingMs: number, onZero: () => void): number {
-  const deadline = useRef(performance.now() + initialRemainingMs);
-  const [remainingMs, setRemainingMs] = useState(initialRemainingMs);
-  const onZeroRef = useRef(onZero);
-  onZeroRef.current = onZero;
+/**
+ * Milliseconds left on the current step, updated 4 times per second; null for an untimed step.
+ * It starts again from the server's remaining time each time `stepKey` changes (a new step).
+ */
+export function useStepCountdown(stepKey: number | null, initialRemainingMs: number | null): number | null {
+  // Only `stepKey` in the list: a new deadline for a new step, not when the same step's state is reloaded.
+  const deadline = useMemo(() => (initialRemainingMs === null ? null : performance.now() + initialRemainingMs), [stepKey]);
+  const [now, setNow] = useState(() => performance.now());
 
   useEffect(() => {
-    let fired = false;
-    const tick = () => {
-      const left = Math.max(0, deadline.current - performance.now());
-      setRemainingMs(left);
-      if (left === 0 && !fired) {
-        fired = true;
-        onZeroRef.current();
-      }
-    };
-    tick();
-    const interval = window.setInterval(tick, TICK_MS);
+    if (deadline === null) return;
+    setNow(performance.now());
+    const interval = window.setInterval(() => setNow(performance.now()), TICK_MS);
     return () => window.clearInterval(interval);
-  }, []);
+  }, [deadline]);
 
-  return remainingMs;
+  if (deadline === null || initialRemainingMs === null) return null;
+  return Math.max(0, Math.min(initialRemainingMs, deadline - now));
 }
 
+/** Seconds shown on the timer: rounded up, so it never shows 00:00 while time is left. */
+function shownSeconds(ms: number): number {
+  return Math.ceil(ms / 1000);
+}
+
+/** 125 000 ms -> "02:05" */
 export function formatTime(ms: number): string {
-  const totalSeconds = Math.ceil(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+  const seconds = shownSeconds(ms);
+  return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** `warn`: turn red in the last 30 s (not wanted for the break). */
-export function Timer({ remainingMs, label, warn = true }: { remainingMs: number; label: string; warn?: boolean }) {
+/** A sentence for screen readers when the timer goes below 1 minute and below 10 seconds (once each). */
+function useAnnouncement(remainingMs: number, enabled: boolean, texts: UiTexts): string {
+  const previous = useRef(shownSeconds(remainingMs));
+  const [announcement, setAnnouncement] = useState("");
+  const seconds = shownSeconds(remainingMs);
+
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = seconds;
+    if (!enabled) return;
+    if (before > 60 && seconds <= 60) setAnnouncement(texts.timer_one_minute);
+    else if (before > DANGER_S && seconds <= DANGER_S) setAnnouncement(texts.timer_ten_seconds);
+  }, [seconds, enabled, texts]);
+
+  return announcement;
+}
+
+interface TimerProps {
+  remainingMs: number;
+  texts: UiTexts;
+  warn?: boolean; // amber / red and announcements; not wanted for the break, which has no deadline
+  announce?: boolean; // false for a second copy of the timer (the protection cover), so it is announced once
+}
+
+/** mm:ss with a label that also says the state (neutral, below 30 s, below 10 s): never colour alone. */
+export function Timer({ remainingMs, texts, warn = true, announce = true }: TimerProps) {
+  const seconds = shownSeconds(remainingMs);
+  const level = !warn ? "normal" : seconds < DANGER_S ? "danger" : seconds < WARNING_S ? "warning" : "normal";
+  const label = level === "danger" ? texts.timer_danger : level === "warning" ? texts.timer_warning : texts.time_left;
+  const announcement = useAnnouncement(remainingMs, warn && announce, texts);
+
   return (
-    <div className={warn && remainingMs <= WARNING_MS ? "timer warning" : "timer"} role="timer">
-      <span className="timer-label">{label}</span>
-      <span className="timer-time">{formatTime(remainingMs)}</span>
-    </div>
+    <>
+      <div className={`timer ${level}`} role="timer" aria-label={`${label}: ${formatTime(remainingMs)}`}>
+        <Icon name={level === "normal" ? "clock" : "alert"} />
+        <span className="timer-label">{label}</span>
+        <span className="timer-time">{formatTime(remainingMs)}</span>
+      </div>
+      <span className="sr-only" aria-live="assertive">
+        {announcement}
+      </span>
+    </>
   );
 }

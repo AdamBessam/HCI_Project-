@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import type { PredictionTexts, SubmitAnswers, UiTexts } from "../types";
-import { FormActions, RadioGroup } from "./form";
+import { ChoiceButtons, FormActions } from "./form";
 
 const CHOICES: [number, string][] = [0, 1, 2].map((value) => [value, String(value)]);
 
@@ -23,7 +23,14 @@ export default function PredictionStep({ texts, ui, onSubmit }: Props) {
       <p className="lead">{texts.question}</p>
 
       <div className="prediction-choices">
-        <RadioGroup name="predicted" label={texts.question} options={CHOICES} value={predicted} onChange={setPredicted} />
+        <ChoiceButtons
+          name="predicted"
+          label={texts.question}
+          options={CHOICES}
+          value={predicted}
+          onChange={setPredicted}
+          large
+        />
       </div>
 
       <FormActions

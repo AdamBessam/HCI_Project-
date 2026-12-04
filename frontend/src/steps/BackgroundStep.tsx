@@ -1,8 +1,8 @@
-// Background questions (SPEC §9). No identifying data. All answers required.
+// Background questions (SPEC §9). No identifying data. All answers required (marked with *).
 
 import { useState } from "react";
 import type { BackgroundTexts, SubmitAnswers, UiTexts } from "../types";
-import { ChoiceTable, FormActions, RadioGroup } from "./form";
+import { ChoiceButtons, FormActions, Question } from "./form";
 
 const MAX_YEARS = 60;
 
@@ -38,10 +38,6 @@ export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
     return [level, String(level)];
   });
 
-  function questionClass(isMissing: boolean) {
-    return showMissing && isMissing ? "question missing" : "question";
-  }
-
   function submit() {
     if (!complete) {
       setShowMissing(true);
@@ -57,54 +53,65 @@ export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
     <section className="card form">
       <h1>{texts.title}</h1>
       <p className="muted">{texts.intro}</p>
+      <p className="required-note">* {ui.required_note}</p>
 
-      <div className={questionClass(yearsValue === null)}>
-        <label className="question-label" htmlFor="years">
-          {texts.years_label}
-        </label>
+      <Question
+        label={texts.years_label}
+        labelFor="years"
+        missing={showMissing && yearsValue === null}
+        missingText={ui.missing_answer}
+      >
         <input
           id="years"
           className="number-input"
           type="text"
           inputMode="decimal"
           autoComplete="off"
+          aria-required="true"
           value={years}
           onChange={(event) => setYears(event.target.value)}
         />
-      </div>
+      </Question>
 
-      <div className={questionClass(pythonLevel === null)}>
-        <p className="question-label">{texts.python_level_label}</p>
-        <RadioGroup
+      <Question label={texts.python_level_label} missing={showMissing && pythonLevel === null} missingText={ui.missing_answer}>
+        <ChoiceButtons
           name="python_level"
           label={texts.python_level_label}
           options={levelOptions}
           value={pythonLevel}
           onChange={setPythonLevel}
         />
-      </div>
+      </Question>
 
-      <div className={questionClass(unknownTechniques.length > 0)}>
-        <p className="question-label">{texts.techniques_label}</p>
-        <ChoiceTable
-          rows={techniques}
-          options={Object.entries(texts.familiarity_options)}
-          answers={known}
-          onChange={(key, value) => setKnown((old) => ({ ...old, [key]: value }))}
-          missingKeys={showMissing ? unknownTechniques : []}
-        />
-      </div>
+      <Question
+        label={texts.techniques_label}
+        missing={showMissing && unknownTechniques.length > 0}
+        missingText={ui.missing_answer}
+      >
+        {techniques.map(([key, name]) => (
+          <div key={key} className={showMissing && !known[key] ? "technique missing" : "technique"}>
+            <span className="technique-name">{name}</span>
+            <ChoiceButtons
+              name={`know_${key}`}
+              label={name}
+              options={Object.entries(texts.familiarity_options)}
+              value={known[key] ?? null}
+              onChange={(value) => setKnown((old) => ({ ...old, [key]: value }))}
+              prefixNames
+            />
+          </div>
+        ))}
+      </Question>
 
-      <div className={questionClass(aiUse === null)}>
-        <p className="question-label">{texts.ai_use_label}</p>
-        <RadioGroup
+      <Question label={texts.ai_use_label} missing={showMissing && aiUse === null} missingText={ui.missing_answer}>
+        <ChoiceButtons
           name="ai_use"
           label={texts.ai_use_label}
           options={Object.entries(texts.ai_use_options)}
           value={aiUse}
           onChange={setAiUse}
         />
-      </div>
+      </Question>
 
       <FormActions
         buttonLabel={ui.continue_button}

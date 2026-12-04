@@ -1,10 +1,13 @@
-// Small screens: a centered message, and a text with (optionally) one button.
+// Small screens: a centred message (loading, errors), and a text with (optionally) one button.
 
 import { useState } from "react";
+import { Spinner } from "../icons";
+import { FormActions } from "./form";
 
-export function Message({ text }: { text: string }) {
+export function Message({ text, busy = false }: { text: string; busy?: boolean }) {
   return (
-    <div className="centered">
+    <div className="centered" role="status">
+      {busy && <Spinner />}
       <p>{text}</p>
     </div>
   );
@@ -22,19 +25,15 @@ export function InfoStep({ text, button, onContinue }: InfoStepProps) {
     <section className="card narrow">
       <p className="lead">{text}</p>
       {button && onContinue && (
-        <div className="actions">
-          <button
-            type="button"
-            className="primary"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void onContinue();
-            }}
-          >
-            {button}
-          </button>
-        </div>
+        <FormActions
+          buttonLabel={button}
+          busy={busy}
+          warning={null}
+          onClick={() => {
+            setBusy(true);
+            void onContinue();
+          }}
+        />
       )}
     </section>
   );

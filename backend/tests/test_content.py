@@ -114,6 +114,28 @@ def test_validator_checks_the_protection_texts(tmp_path):
     assert "missing sections: protection" in run_validator("--texts", str(path)).stdout
 
 
+def test_validator_checks_the_interface_texts(tmp_path):
+    texts = load_texts()
+    texts["ui"]["confirm_submit"] = ""
+    del texts["tutor"]["empty"]["learner"]
+    texts["ui"]["confirm_many"] = "Some blanks are empty. Submit anyway?"  # no {n}
+    texts["header"]["part"] = "Part {n}"  # no {total}
+    del texts["header"]["steps"]["break"]
+    path = tmp_path / "texts.json"
+    path.write_text(json.dumps(texts), encoding="utf-8")
+    result = run_validator("--texts", str(path))
+    assert result.returncode == 1
+    assert "ui needs a non-empty text for: confirm_submit" in result.stdout
+    assert "tutor needs a non-empty text for: empty.learner" in result.stdout
+    assert "ui.confirm_many must contain {n}" in result.stdout
+    assert "header.part must contain {total}" in result.stdout
+    assert "header.steps must have a non-empty name for exactly these steps" in result.stdout
+
+    del texts["header"]
+    path.write_text(json.dumps(texts), encoding="utf-8")
+    assert "missing sections: header" in run_validator("--texts", str(path)).stdout
+
+
 def test_validator_checks_that_level_4_stays_reachable():
     assert "OK       settings (HINT_UNLOCK_SECONDS)" in run_validator().stdout
     result = run_validator(env={"HINT_UNLOCK_SECONDS": "60"})  # 3 x 60 s = the whole 180-second problem

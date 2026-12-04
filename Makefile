@@ -8,7 +8,7 @@ else
   PY := .venv/bin/python
 endif
 
-.PHONY: install test e2e validate session dev dev-backend dev-frontend build serve analysis
+.PHONY: install test e2e screenshots validate session dev dev-backend dev-frontend build serve analysis
 
 install:            ## create .venv, install backend and frontend dependencies
 	$(PYTHON) -m venv .venv
@@ -22,6 +22,10 @@ test:               ## all tests (the browser test runs only if frontend/dist ex
 e2e:                ## rebuild the frontend, then run only the end-to-end browser test
 	cd frontend && npm run build
 	$(PY) -m pytest -m e2e
+
+screenshots:        ## rebuild the frontend, then save every participant screen at 1366x768 and 1920x1080 in docs/screenshots/
+	cd frontend && npm run build
+	$(PY) scripts/take_screenshots.py
 
 validate:           ## check content/problems.json
 	$(PY) scripts/validate_content.py

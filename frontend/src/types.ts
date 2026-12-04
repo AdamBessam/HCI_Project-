@@ -105,18 +105,44 @@ export interface ClientEvent {
 export interface UiTexts {
   problem_headings: Record<string, string>;
   tutorial_note: string;
+  no_help: string; // post-test label
   example_label: string;
   time_left: string;
+  timer_warning: string; // the timer's label below 30 s (the state is never shown by colour only)
+  timer_danger: string; // below 10 s
+  timer_one_minute: string; // announced to screen readers
+  timer_ten_seconds: string;
+  blank_placeholder: string;
   run_button: string;
   running: string;
+  run_shortcut: string;
   run_output_title: string;
+  run_error_title: string;
   fill_all_blanks: string;
   submit_button: string;
   submitting: string;
+  confirm_one: string; // Submit with 1 empty blank
+  confirm_many: string; // Submit with several empty blanks: contains {n}
+  confirm_submit: string;
+  confirm_cancel: string;
+  submitted: string; // toasts after a problem
+  timeout_submitted: string;
   start_button: string;
   continue_button: string;
   answer_all: string;
+  required_note: string;
+  missing_answer: string;
   connection_problem: string;
+}
+
+/** The header on every screen (SPEC §3.2). */
+export interface HeaderTexts {
+  part: string; // "Part {n} of {total}"
+  start: string; // the part label before part 1
+  end: string; // the part label after part 3
+  progress: string; // the progress bar's name, for screen readers
+  progress_value: string; // "Step {n} of {total}"
+  steps: Record<StepType, string>; // the step name shown in the header
 }
 
 /** Screenshot and copy protection on the problem screens (SPEC §4.1). */
@@ -187,6 +213,11 @@ export type SubmitAnswers = (data: Record<string, unknown>) => Promise<void>;
 export interface TutorTexts {
   title: string;
   ask_button: string;
+  level: string; // "Level {n}", on the hint cards
+  shown: string; // learner: an opened level
+  all_shown: string; // system: after the full solution
+  illustration: string; // the version intro's picture of the panel
+  empty: Record<Version, string>; // the panel before any help, one sentence per version
   level_labels: Record<string, string>; // "1".."4"
   locked_button: string; // system tutor's lock (SPEC §6.1.1)
   locked_help: string; // contains {time}
@@ -204,6 +235,7 @@ export interface TutorTexts {
 
 export interface Texts {
   ui: UiTexts;
+  header: HeaderTexts;
   protection: ProtectionTexts;
   consent: ConsentTexts;
   background: BackgroundTexts;

@@ -23,7 +23,7 @@
       after a refresh, locked button with countdown and progress ring, new `blocks.csv` columns, tests.
 - [x] **E2. Protection** (Change 2): copy and paste blocking, focus-loss overlay and logs, PrintScreen, full-screen
       banner, watermark, admin counters, new columns, end-to-end test.
-- [ ] **E3. UI** (Change 3): design tokens, layout, components, accessibility, screenshots, `DESIGN.md`.
+- [x] **E3. UI** (Change 3): design tokens, layout, components, accessibility, screenshots, `DESIGN.md`.
 - **v2 step D (tests) is still open.** v3 does not replace it; see decision 119.
 
 ### v3 decisions (numbering continues from v2)
@@ -150,6 +150,51 @@ Step E2:
 149. **`simulate.py`** fills the 7 columns with rare invented values. They are not analysed.
 150. **The UI of the protection** (cover, message, banner) uses the current look; E3 restyles it.
 
+Step E3:
+
+151. **Plain CSS, no framework.** `tokens.css` holds the variables; `styles.css` uses only them. No CSS rule is
+     written for a single version, except the chat's message list, which has no equivalent elsewhere.
+     `test_design_tokens.py` reads the colours from `tokens.css` and checks every text/background pair for 4.5:1.
+152. **Fonts:** no web font is bundled (no external services, and the app works offline). "JetBrains Mono" is used
+     when installed; otherwise Consolas, then the system monospace font.
+153. **One countdown, in the header.** `useStepCountdown` lives in `ParticipantApp`; the problem screen gets the
+     remaining time and submits at 0. Before, each screen had its own timer. The break's timer is in the header too,
+     but always neutral, since a break should not feel urgent.
+154. **The header's part:** "Part n of 3" on the steps of a block; "Getting started" before the first block; "End" for
+     the debriefing and the end; nothing on the break, which is between parts. The step names are in `texts.json`
+     (`header.steps`, one per step type): the prediction and the questionnaire both say "Questions", as the spec asks.
+155. **The progress bar** counts steps (step n of 27), not time. It is simple and the same for everyone.
+156. **Timer levels** use the seconds shown: amber below 30 s, red below 10 s. The announcements ("1 minute left",
+     "10 seconds left") are in a separate `aria-live` region next to the `role="timer"`, so they are read once. The timer
+     on the "window left" cover does not announce, so they are not read twice.
+157. **The Submit confirmation is in the page** (`role="alertdialog"`, "Keep working" focused), not `window.confirm`:
+     a browser pop-up blurs the window, which the protection would log as leaving it.
+158. **Ctrl+Enter** runs from any blank (Cmd+Enter on a Mac). Run with an empty blank does not call the server and
+     shows "Fill in all 4 blanks before running." in the output panel, as before.
+159. **Answer buttons are native radio inputs** (invisible, covering the button), not `<button>`s. The keyboard (Tab,
+     arrows), screen readers and Playwright's `check()` work without any extra code. The old `ChoiceTable` and
+     `RadioGroup` are gone; the techniques question is one row of buttons per technique.
+160. **Hint panel height:** the AI Tutor panel is exactly the screen's height below the header, at the same place in
+     all versions. Its cards or messages scroll inside it, under a dividing line. Below 1100 px wide it goes under the
+     problem, at 70% of the screen's height.
+161. **The newest hint card** is highlighted and scrolled into view (`scrollIntoView`, without smooth scrolling under
+     `prefers-reduced-motion`). In `learner`, an opened level turns grey with "✓ Shown"; all levels otherwise look the
+     same, so the look does not push towards a level.
+162. **Chat replies:** a small Markdown renderer in `RichText.tsx` (paragraphs, lists, headings as bold lines, bold,
+     inline code, code blocks), with no library and no HTML. The tutor's bubbles use the panel's full width and 14 px code, so
+     the solution code does not wrap at 1366×768. "Tutor is typing…" stays until the reply is complete: the
+     end-to-end test uses it to know that the reply is finished.
+163. **Version intro pictures** are plain HTML/CSS miniatures of the panel (no image files), `aria-hidden`, 320×300 px
+     in all three versions.
+164. **Toasts** (3 s, bottom centre, `role="status"`, no clicks) for "Answers submitted", "Time is up: your answers
+     were submitted" and the blocked paste, which had its own small message on the problem card in E2.
+165. **Interface texts** are in `texts.json` (`ui`, `header`, `tutor`). The validator requires them, non-empty, with
+     their placeholders. The tutorial note now mentions Ctrl+Enter and the timer at the top.
+166. **Screenshots:** `scripts/take_screenshots.py` (also `make screenshots`) runs one real session with real timers
+     and the fake chatbot, on a throw-away database. It moves the browser's clock forward with Playwright's `clock`
+     for the amber and red timer, and hides toasts except in one screenshot. It saves 25 screens × 2 sizes
+     (2.6 MB, committed in `docs/screenshots/`).
+
 ### v3 questions
 None blocking. For the team:
 - On Windows 11 the PrintScreen key opens the Snipping Tool by default, and the browser may then not see the key.
@@ -238,6 +283,55 @@ None blocking. For the team:
     them).
   - Other browsers than Edge (Chrome, Firefox, Safari on participants' laptops).
   - A real participant's reaction to the full-screen request.
+
+### v3 step E3 report
+- **Design system:** `frontend/src/tokens.css` (new) holds the colours, 4/8 px spacing, radii, font sizes, shadows and
+  layout sizes. `styles.css` was rewritten to use only the tokens. The admin page keeps its layout with the new
+  colours.
+- **New components:**
+  - `Header.tsx`: part, step, timer, progress bar.
+  - `Timer.tsx`, rewritten: `useStepCountdown`, `mm:ss`, levels with words, announcements.
+  - `Toast.tsx`; `icons.tsx` (6 SVG icons and the spinner).
+  - `RichText.tsx`: hint text, plus the Markdown renderer for chat replies.
+  - `VersionIntroStep.tsx`: the intro text with its picture of the panel.
+- **Rewritten screens:**
+  - `ParticipantApp`: the header, one countdown, toasts.
+  - `ProblemStep`: 60/40 or centred layout, "No help in this part", the shortcut hint, the in-page Submit
+    confirmation, Run output blocks.
+  - `CodeWithBlanks`: "…", Ctrl+Enter.
+  - `TutorPanel`: the learner list, the newest card highlighted and scrolled to, empty states.
+  - `ChatPanel`: bubbles, Markdown, typing dots, a growing input.
+  - `form.tsx`: answer buttons, Likert rows, required questions, Continue with a spinner. Background, questionnaire,
+    prediction and break use them.
+- **Texts:** new keys in `ui`, `tutor` and a new `header` section. The validator requires them (with placeholders).
+- **Docs:** `DESIGN.md` (new) gives the rationale for each choice, with Nielsen's heuristics and the "identical
+  versions" rule, and a table of all screenshots at both sizes. Also README (status, design section, commands,
+  content, code map), SPEC §13 (the script), `make screenshots`.
+- **Tests:** **255 passed** (`pytest`, including the browser test), up from 228.
+  - **New `test_design_tokens.py` (26 tests):** the contrast formula, and 25 text/background pairs at 4.5:1 or more
+    (lowest: 5.7:1).
+  - **`test_content`:** one new validator test for the interface texts (empty text, missing key, missing `{n}` /
+    `{total}`, incomplete `header.steps`, missing `header` section).
+  - **The end-to-end test now also checks:** the timer in the header, Ctrl+Enter instead of the Run button,
+    "Part n of 3" on each intro, the timeout toast after the tutorial, and the "1 blank is empty. Submit anyway?"
+    question (then "Submit anyway") for the block 3 post-test with an empty blank.
+  - The browser test passed 4 times in a row.
+- **Validator:** 0 errors, 18 warnings (the drafts, unchanged). **Frontend:** `tsc` 0 errors, build OK.
+- **Screenshots:** 25 screens × 2 sizes in `docs/screenshots/`. All 50 were looked at. Fixed after looking:
+  - At 1366×768 the problem page scrolled by 29 px. The panel's height did not count the progress bar, and the page
+    had 48 px of bottom padding.
+  - In `learner`, an older card seemed to slide under the level buttons when the newest card scrolled into view. Now
+    a dividing line separates the controls from the cards, and the title from the messages in the chat.
+  - The solution code in a chat reply wrapped. The tutor's bubbles now use the full width, with 14 px code.
+  - The consent page scrolled by 30 px at 1366×768 (narrow cards had a 32 px top margin).
+  - Left as is, and described in `DESIGN.md` §10: at 1366×768 the two 11-line skeletons still make the page about
+    30 px taller than the screen. Run and Submit stay visible.
+- **Not checked:**
+  - A real screen reader (NVDA or Narrator) on the announcements.
+  - Browsers other than Edge.
+  - **Windows display scaling:** a 1920×1080 laptop at 125% or 150% shows the app at 1536×864 or 1280×720 CSS pixels.
+    The layout keeps two columns down to 1100 px, but the page scrolls more at 720 px high. Worth a look on the
+    participants' laptops during the pilot.
 
 ## v2 – SPEC_CHANGES_v2.md
 

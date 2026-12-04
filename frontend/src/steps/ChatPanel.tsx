@@ -3,13 +3,17 @@
 // enforces the question limit (no counter is shown, on purpose) and logs every exchange.
 // The chat starts empty for each problem. The timer keeps running while the tutor answers; when the
 // problem ends, this component disappears and cancels a reply that is still coming.
+// Look (SPEC §3.2): message bubbles, Markdown and code in the replies, a typing indicator, Send disabled while
+// waiting, a text box that grows with the message; Enter sends, Shift+Enter makes a new line.
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { HttpError, streamChat } from "../api";
+import { Icon } from "../icons";
 import type { ChatMessage, ChatState, TutorTexts } from "../types";
-import { HintText } from "./TutorPanel";
+import { Markdown } from "./RichText";
 
 const MAX_LENGTH = 1000; // characters per message (the server checks it too)
+const MAX_INPUT_HEIGHT_PX = 160; // the text box grows up to about 6 lines, then scrolls
 
 interface Props {
   token: string;
@@ -28,6 +32,7 @@ export default function ChatPanel({ token, stepIndex, chat, texts, getAnswers, d
   const [limitReached, setLimitReached] = useState(chat.limit_reached);
   const controller = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // Leaving the problem (Submit or timer) cancels a reply that is still coming.
   useEffect(() => () => controller.current?.abort(), []);
@@ -36,6 +41,14 @@ export default function ChatPanel({ token, stepIndex, chat, texts, getAnswers, d
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages, waiting]);
+
+  // The text box grows with the message.
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.style.height = "auto";
+    input.style.height = `${Math.min(input.scrollHeight + 2, MAX_INPUT_HEIGHT_PX)}px`;
+  }, [draft]);
 
   function appendToReply(piece: string) {
     setMessages((old) => {
@@ -86,27 +99,44 @@ export default function ChatPanel({ token, stepIndex, chat, texts, getAnswers, d
     }
   }
 
+  const visible = messages.filter((message) => message.role === "user" || message.text !== "");
+
   return (
     <aside className="card tutor chat" aria-label={texts.title} data-area="chat">
-      <h2>{texts.title}</h2>
+      <h2 className="tutor-title">{texts.title}</h2>
       <div className="chat-messages" ref={listRef} aria-live="polite">
-        {messages
-          .filter((message) => message.role === "user" || message.text !== "")
-          .map((message, i) => (
-            <div key={i} className={`chat-message ${message.role}`}>
-              <p className="chat-author">{message.role === "user" ? texts.chat.you : texts.title}</p>
-              {message.role === "user" ? <p className="chat-text">{message.text}</p> : <HintText text={message.text} bold />}
+        {visible.length === 0 && <p className="empty-state">{texts.empty.answer_first}</p>}
+        {visible.map((message, i) => (
+          <div key={i} className={`chat-message ${message.role}`}>
+            <p className="chat-author">{message.role === "user" ? texts.chat.you : texts.title}</p>
+            <div className="bubble">
+              {message.role === "user" ? <p className="chat-text">{message.text}</p> : <Markdown text={message.text} />}
             </div>
-          ))}
-        {waiting && <p className="chat-typing">{texts.chat.typing}</p>}
+          </div>
+        ))}
+        {waiting && (
+          <p className="chat-typing">
+            <span className="typing-dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+            {texts.chat.typing}
+          </p>
+        )}
       </div>
-      {failed && <p className="tutor-error">{texts.chat.unavailable}</p>}
+      {failed && (
+        <p className="tutor-error" role="alert">
+          <Icon name="alert" size={16} /> {texts.chat.unavailable}
+        </p>
+      )}
       {limitReached && <p className="chat-limit">{texts.chat.limit_reached}</p>}
       <form className="chat-form" onSubmit={send}>
         <textarea
+          ref={inputRef}
           value={draft}
           maxLength={MAX_LENGTH}
-          rows={3}
+          rows={2}
           placeholder={texts.chat.placeholder}
           aria-label={texts.chat.placeholder}
           disabled={limitReached || disabled}

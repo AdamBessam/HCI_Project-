@@ -1,16 +1,22 @@
-// The code skeleton in a monospace block, with an inline text input for each {{n}} placeholder.
-// The inputs are in reading order, so Tab moves to the next blank.
+// The code skeleton in a monospace block, with an inline text input for each {{n}} placeholder (SPEC §3.2).
+// The inputs are in reading order, so Tab / Shift+Tab move between blanks; each one grows with its content and
+// shows "…" while empty. Ctrl+Enter (Cmd+Enter on a Mac) runs the code.
 // Paste and drop do nothing in the blanks: participants type their answers (SPEC §4.1).
 
 interface Props {
   skeleton: string;
   answers: string[];
   disabled: boolean;
+  placeholder: string;
   onChange: (index: number, value: string) => void;
+  onRun: () => void;
   onPasteBlocked: (index: number, action: "paste" | "drop") => void;
 }
 
-export default function CodeWithBlanks({ skeleton, answers, disabled, onChange, onPasteBlocked }: Props) {
+const MIN_WIDTH_CH = 6;
+
+export default function CodeWithBlanks(props: Props) {
+  const { skeleton, answers, disabled, placeholder, onChange, onRun, onPasteBlocked } = props;
   // "a {{0}} b {{1}}".split(...) gives ["a ", "0", " b ", "1", ""]: odd positions are blank numbers.
   const parts = skeleton.split(/\{\{(\d+)\}\}/);
 
@@ -26,15 +32,22 @@ export default function CodeWithBlanks({ skeleton, answers, disabled, onChange, 
               key={position}
               className="blank"
               aria-label={`Blank ${index + 1}`}
+              aria-keyshortcuts="Control+Enter"
               value={value}
+              placeholder={placeholder}
               disabled={disabled}
               autoFocus={index === 0}
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="off"
               spellCheck={false}
-              style={{ width: `${Math.max(8, value.length + 2)}ch` }}
+              style={{ width: `${Math.max(MIN_WIDTH_CH, value.length + 2)}ch` }}
               onChange={(event) => onChange(index, event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault(); // a blank is one line
+                if (event.ctrlKey || event.metaKey) onRun();
+              }}
               onPaste={(event) => {
                 event.preventDefault();
                 onPasteBlocked(index, "paste");
@@ -42,9 +55,6 @@ export default function CodeWithBlanks({ skeleton, answers, disabled, onChange, 
               onDrop={(event) => {
                 event.preventDefault();
                 onPasteBlocked(index, "drop");
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") event.preventDefault();
               }}
             />
           );

@@ -3,6 +3,7 @@ import AdminApp from "./admin/AdminApp";
 import { EventLogger } from "./events";
 import ParticipantApp from "./ParticipantApp";
 import { Message } from "./steps/SimpleSteps";
+import "./tokens.css"; // design tokens first: styles.css uses them
 import "./styles.css";
 
 // No router library: the app has only two kinds of pages.

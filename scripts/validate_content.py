@@ -41,14 +41,33 @@ from backend.questionnaires import AI_USE_VALUES, FAMILIARITY_VALUES, TECHNIQUES
 from backend.scoring import find_failures, score_answers, values_match  # noqa: E402
 
 REQUIRED_TEXT_SECTIONS = [
-    "ui", "protection", "consent", "background", "version_intro", "tutor", "prediction", "questionnaire", "break",
-    "debrief", "done",
+    "ui", "header", "protection", "consent", "background", "version_intro", "tutor", "prediction", "questionnaire",
+    "break", "debrief", "done",
 ]
 ITEM_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")  # e.g. pc_1: the key under which the answer is stored
 CHAT_TEXT_KEYS = ["placeholder", "send_button", "you", "typing", "unavailable", "limit_reached"]  # tutor.chat
 LOCK_TEXT_KEYS = ["locked_button", "locked_help", "locked_help_no_run", "unlocked"]  # tutor: system tutor's lock
 COUNTDOWN_TEXT_KEYS = ["locked_help", "locked_help_no_run"]  # must contain {time} (the live countdown)
 PROTECTION_TEXT_KEYS = ["paste_blocked", "window_inactive", "screenshot", "fullscreen_banner", "fullscreen_button"]
+# The v3 interface (SPEC §3.2): texts that must exist and not be empty, per section ("a.b" = key b inside a).
+UI_TEXT_KEYS = {
+    "ui": [
+        "no_help", "timer_warning", "timer_danger", "timer_one_minute", "timer_ten_seconds", "blank_placeholder",
+        "run_shortcut", "run_error_title", "confirm_one", "confirm_many", "confirm_submit", "confirm_cancel",
+        "submitted", "timeout_submitted", "required_note", "missing_answer",
+    ],
+    "header": ["part", "start", "end", "progress", "progress_value"],
+    "tutor": ["level", "shown", "all_shown", "illustration", "empty.answer_first", "empty.system", "empty.learner"],
+}
+STEP_TYPES = [
+    "consent", "background", "tutorial", "version_intro", "training", "prediction", "post_test", "questionnaire",
+    "break", "debrief", "done",
+]
+# Placeholders the app fills in: they must stay in the text.
+PLACEHOLDERS = {
+    "ui.confirm_many": ["{n}"], "header.part": ["{n}", "{total}"], "header.progress_value": ["{n}", "{total}"],
+    "tutor.level": ["{n}"],
+}
 
 
 def check_example_display(problem: Problem) -> list[str]:
@@ -183,6 +202,7 @@ def check_texts(texts: dict) -> tuple[list[str], list[str]]:
     missing_protection = [key for key in PROTECTION_TEXT_KEYS if not str(protection.get(key, "")).strip()]
     if missing_protection:
         errors.append(f"protection needs a non-empty text for: {', '.join(missing_protection)}")
+    errors += check_ui_texts(texts)
 
     warnings = [
         f"texts.json {name}: {section['_review']}"
@@ -190,6 +210,32 @@ def check_texts(texts: dict) -> tuple[list[str], list[str]]:
         if isinstance(section, dict) and "_review" in section
     ]
     return errors, warnings
+
+
+def text_at(texts: dict, path: str) -> str:
+    """texts["tutor"]["empty"]["system"] for "tutor.empty.system"; "" when missing."""
+    value = texts
+    for key in path.split("."):
+        value = value.get(key, {}) if isinstance(value, dict) else {}
+    return value if isinstance(value, str) else ""
+
+
+def check_ui_texts(texts: dict) -> list[str]:
+    """The texts of the v3 interface (SPEC §3.2): present, not empty, with their placeholders."""
+    errors = []
+    for section, keys in UI_TEXT_KEYS.items():
+        missing = [key for key in keys if not text_at(texts, f"{section}.{key}").strip()]
+        if missing:
+            errors.append(f"{section} needs a non-empty text for: {', '.join(missing)}")
+    steps = texts["header"].get("steps", {})
+    if list(steps) != STEP_TYPES or not all(str(name).strip() for name in steps.values()):
+        errors.append(f"header.steps must have a non-empty name for exactly these steps, in this order: {STEP_TYPES}")
+    for path, placeholders in PLACEHOLDERS.items():
+        text = text_at(texts, path)
+        for placeholder in placeholders:
+            if text and placeholder not in text:
+                errors.append(f"{path} must contain {placeholder}")
+    return errors
 
 
 def check_prompts(prompts: dict) -> list[str]:

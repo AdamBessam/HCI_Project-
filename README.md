@@ -10,11 +10,12 @@ Local web app for our HCI lab study. See `SPEC.md` (the specification) and `PLAN
 - **Step C (done):** the final `blocks.csv` (chat measures for version 1, no pre-test columns) and the v2 analysis.
 - **Still to come:** D, the new tests.
 
-**v3 is in progress** (`SPEC_CHANGES_v3.md`, on the `v3` branch):
+**v3 is done** (`SPEC_CHANGES_v3.md`, on the `v3` branch):
 - **Step E1 (done):** the system-controlled tutor makes the participant try each hint (change a blank and click Run,
   or wait 30 s) before the next one.
 - **Step E2 (done):** screenshot and copy protection on the problem screens (see "Screenshot and copy protection").
-- **Still to come:** E3, the UI redesign.
+- **Step E3 (done):** the UI redesign: design tokens, a header with the part, step, timer and progress, the same
+  60/40 layout in all versions, and screenshots of every screen. `DESIGN.md` explains each choice.
 
 **Before the study:** the team must review the problems, hints, consent and debrief texts (all drafts), then run a pilot.
 
@@ -203,6 +204,7 @@ at the top of `backend/metrics.py`.
 |---|---|---|
 | Run the tests | `make test` | `.venv\Scripts\python.exe -m pytest` and `cd frontend; npm run typecheck` |
 | Check the problems file | `make validate` | `.venv\Scripts\python.exe scripts\validate_content.py` |
+| Screenshots of every screen | `make screenshots` | `cd frontend; npm run build; cd ..` then `.venv\Scripts\python.exe scripts\take_screenshots.py` |
 
 On Linux/macOS replace `.venv\Scripts\python.exe` with `.venv/bin/python`.
 
@@ -215,12 +217,24 @@ the experimenter page, and clicks through the whole participant session in **Mic
 In the version 1 block it sends two chat messages with the fake LLM provider. In the system block it opens the hint
 lock once by trying the hint (blanks + Run) and once by waiting (`HINT_UNLOCK_SECONDS=50`, so 2.5 s). It also tries
 the protection: a right-click, full screen and PrintScreen in the tutorial, then leaving the window and pasting in a
-post-test problem. Then it checks `blocks.csv`, `events.csv` (the chat log, the protection events), `attempts.csv`,
+post-test problem. It also checks the interface: the timer in the header, Ctrl+Enter to run, "Part n of 3", the
+timeout toast, and the "Submit anyway?" question when a blank is empty. Then it checks `blocks.csv`, `events.csv` (the chat log, the protection events), `attempts.csv`,
 `participants.csv` and the counters on the experimenter page. It takes about 25 s.
 
 - It uses the **built** frontend: run `make e2e` (rebuild + test), or `cd frontend; npm run build` before `pytest`.
 - It is skipped when Playwright, the browser or `frontend/dist` is missing. Run `pytest -m "not e2e"` to leave it out.
 - Choose the browser with `E2E_BROWSER_CHANNEL=chrome`. Set `E2E_SCREENSHOT_DIR=some/folder` to get a screenshot of every step.
+
+### Screenshots and the design
+
+`DESIGN.md` explains the look of the participant screens. In short: every colour, space and font size is a variable in
+`frontend/src/tokens.css`, and the three versions share every rule, so the look never differs between conditions.
+
+- **Colours:** change a colour in `tokens.css`, never directly in `styles.css`. `backend/tests/test_design_tokens.py`
+  checks that every text colour keeps a 4.5:1 contrast (WCAG AA) on its backgrounds.
+- **Screenshots:** `scripts/take_screenshots.py` saves all 25 participant screens at 1366×768 and 1920×1080 in
+  `docs/screenshots/`. It uses real timers, the fake chatbot and a throw-away database, and takes about a minute.
+  After a visible change, run it again and look at the images, especially the 1366×768 ones, which are the tightest.
 
 ## Settings (`.env`)
 
@@ -269,6 +283,10 @@ It is never stored in a file.
     locked button. Keep `{time}` in the two help texts: it is replaced by the countdown (e.g. `0:24`).
   - `protection`: the protection messages ("Pasting is disabled in this study", the hidden-screen texts, the
     full-screen banner and its button).
+  - `header`: the header's texts ("Part {n} of {total}", the step names in `header.steps`, one per step type).
+    `ui` and `tutor` also hold the interface texts: the timer labels, the Submit confirmation ("{n} blanks are
+    empty. Submit anyway?"), the toasts and the empty-panel sentences (`tutor.empty`). Keep the `{n}`, `{total}`
+    and `{time}` placeholders. The validator checks them.
 - `content/llm_prompts.json`: the version 1 chatbot's system prompt.
   - **Placeholders:** the server fills in `{statement}`, `{skeleton}` and `{blanks}` (the problem and the
     participant's current answers).
@@ -337,13 +355,20 @@ flags the session. The app never falls back to the stored hints, because that wo
 | `backend/scoring.py` | Blank-substitution scoring (25 points per correct blank) |
 | `backend/models.py`, `backend/db.py` | SQLite tables: Participant, Attempt, StepResponse, Event |
 | `backend/main.py` | FastAPI app; also serves the built frontend |
-| `frontend/src/ParticipantApp.tsx` | Asks the server for the current step and renders it by type |
-| `frontend/src/steps/ProblemStep.tsx` | Problem screen: blanks, Run, Submit, countdown with auto-submit |
+| `frontend/src/ParticipantApp.tsx` | Asks the server for the current step, renders the header and the step by type, runs the one countdown |
+| `frontend/src/tokens.css`, `frontend/src/styles.css` | The design tokens (colours, spacing, fonts...), then every style, using only the tokens |
+| `frontend/src/steps/Header.tsx` | The header: "Part n of 3", step name, timer, progress bar |
+| `frontend/src/steps/Timer.tsx` | The countdown (`useStepCountdown`) and the timer display (colours with words, screen-reader announcements) |
+| `frontend/src/steps/ProblemStep.tsx` | Problem screen: blanks, Run and its output, Submit (asks if blanks are empty), submits at 0 |
+| `frontend/src/steps/CodeWithBlanks.tsx` | The code with its inline blanks (Tab between blanks, Ctrl+Enter runs, no paste) |
 | `frontend/src/protection.tsx` | Screenshot and copy protection: window focus, copy blocking, PrintScreen, full screen, watermark |
-| `frontend/src/steps/TutorPanel.tsx` | "AI Tutor" hint panel (system and learner training): buttons, hint display |
-| `frontend/src/steps/ChatPanel.tsx` | "AI Tutor" chat (version 1 training): streamed replies, question limit |
+| `frontend/src/steps/TutorPanel.tsx` | "AI Tutor" hint panel (system and learner training): buttons, lock, hint cards |
+| `frontend/src/steps/ChatPanel.tsx` | "AI Tutor" chat (version 1 training): bubbles, streamed replies, question limit |
+| `frontend/src/steps/RichText.tsx` | Hint text with code, and the small Markdown renderer for chat replies |
+| `frontend/src/steps/VersionIntroStep.tsx` | The screen before each part, with its picture of the AI Tutor panel |
 | `frontend/src/steps/*Step.tsx` | One file per screen: consent, background, prediction, questionnaire, break, debrief |
-| `frontend/src/steps/form.tsx` | Shared form pieces: radio buttons, question tables, Continue button |
+| `frontend/src/steps/form.tsx` | Shared form pieces: answer buttons, 1–7 scales, required questions, Continue button |
+| `frontend/src/steps/Toast.tsx`, `frontend/src/icons.tsx` | Short confirmations ("Answers submitted"); the few SVG icons and the spinner |
 | `frontend/src/events.ts` | Event queue: batched every 2 s, retried on failure, `sendBeacon` on page close |
 | `frontend/src/admin/` | Experimenter page: login, LLM status, new session, sessions list, session detail, exports |
 | `scripts/validate_content.py` | Checks `problems.json`, `texts.json` and `llm_prompts.json` |
@@ -351,3 +376,4 @@ flags the session. The app never falls back to the stored hints, because that wo
 | `analysis/analyze.py` | Statistics: descriptives, RQ1, RQ1.2, RQ2, perceived control, manipulation check, figures, report |
 | `analysis/simulate.py` | Writes fake exports to try the analysis before the study |
 | `scripts/create_session.py` | Creates a participant session from the command line |
+| `scripts/take_screenshots.py` | Screenshots of every participant screen at both screen sizes, into `docs/screenshots/` |
