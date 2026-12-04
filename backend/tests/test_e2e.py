@@ -63,6 +63,10 @@ def server(tmp_path):
         "LLM_PROVIDER": "fake",  # canned chatbot replies, no network
         "ASK_MANIP_CHECK": "true",
         "ALLOW_REMOTE_ADMIN": "false",
+        # 50 s x 0.05 = a 2.5-second lock: enough time to try the hint (fill + Run) before the timer opens it,
+        # and the timer still opens the second lock well before the 9-second training problem ends.
+        "HINT_UNLOCK_SECONDS": "50",
+        "HINT_UNLOCK_REQUIRES_RUN": "true",
     }
     env.pop("LLM_API_KEY", None)
     process = subprocess.Popen(
@@ -194,11 +198,21 @@ def test_full_session_in_a_real_browser(server, browser):
                 expected = "fake tutor" if first_problem else problem.reference_blanks[0]
                 wait_for(page.locator(".chat-message.assistant", has_text=expected))
                 expect(page.get_by_text(chat_texts["typing"])).to_have_count(0)  # the reply is complete
-            elif step["version"] == "system" and first_problem:  # two clicks: levels 1 then 2
-                button(tutor["ask_button"]).click()
+            elif step["version"] == "system" and first_problem:  # levels 1 and 2, with both kinds of unlock
+                ask_button, locked_button = button(tutor["ask_button"]), button(tutor["locked_button"])
+                ask_button.click()
                 expect(hints).to_have_count(1)
-                button(tutor["ask_button"]).click()
+                expect(locked_button).to_be_disabled()  # try this hint first (SPEC §6.1.1)
+                expect(page.locator(".hint-lock")).to_contain_text("click Run to unlock the next hint, or wait 0:0")
+                fill_blanks(problem.reference_blanks)
+                button(ui["run_button"]).click()
+                expect(ask_button).to_be_enabled()  # unlocked by the attempt: blanks changed + Run
+                ask_button.click()
                 expect(hints).to_have_count(2)
+                expect(locked_button).to_be_disabled()
+                if screenshot_dir:  # the locked state (waiting for the timer, so the screenshot's time does not matter)
+                    page.screenshot(path=os.path.join(screenshot_dir, f"{step['index']:02d}_training_locked.png"))
+                expect(ask_button).to_be_enabled(timeout=WAIT_MS)  # unlocked by the timer (2.5 s)
             elif step["version"] == "learner" and first_problem:  # opens the detailed hint directly
                 button(tutor["level_labels"]["3"]).click()
                 wait_for(page.locator(".hint h3", has_text=tutor["level_labels"]["3"]))
@@ -272,7 +286,12 @@ def test_full_session_in_a_real_browser(server, browser):
     assert (chat_block["help_requests"], chat_block["llm_messages"], chat_block["highest_level_max"]) == ("2", "2", "")
     assert float(chat_block["llm_cost_usd"]) > 0 and float(chat_block["llm_mean_latency_ms"]) >= 0
     assert (blocks[1]["highest_level_max"], blocks[1]["help_requests"], blocks[1]["llm_messages"]) == ("2", "2", "")
+    # Block 2 (system): level 1's lock opened by the attempt, level 2's by the timer (logged at the submission).
+    assert (blocks[1]["unlock_by_attempt_count"], blocks[1]["unlock_by_timer_count"]) == ("1", "1")
+    assert float(blocks[1]["mean_time_between_hints_s"]) > 0
     assert (blocks[2]["highest_level_max"], blocks[2]["help_requests"]) == ("3", "1")
+    assert (blocks[2]["unlock_by_attempt_count"], blocks[2]["mean_time_between_hints_s"]) == ("0", "")  # learner
+    assert all(blocks[0][column] == "" for column in ["unlock_by_attempt_count", "mean_time_between_hints_s"])
     assert all(row["perceived_control"] == "4.0" and row["manip_check"] == "4" for row in blocks)
 
     _, events = read_csv(admin_context, f"{server}/api/admin/export/events.csv")

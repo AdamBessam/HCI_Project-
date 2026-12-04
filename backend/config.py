@@ -52,6 +52,12 @@ if not DB_PATH.is_absolute():
 # Experimenter page from other computers on the network. false = only from this laptop (localhost).
 ALLOW_REMOTE_ADMIN = _flag("ALLOW_REMOTE_ADMIN", "false")
 
+# --- System-controlled tutor: try each hint before the next one (SPEC §6.1.1) ---
+# After hint levels 1-3 the button stays locked for this long (x TIME_SCALE, like every timer), unless the
+# participant tries the hint first: changes a blank and clicks Run (or only changes a blank if REQUIRES_RUN is false).
+HINT_UNLOCK_SECONDS = float(os.environ.get("HINT_UNLOCK_SECONDS", "30"))
+HINT_UNLOCK_REQUIRES_RUN = _flag("HINT_UNLOCK_REQUIRES_RUN", "true")
+
 # --- Version 1 chatbot (SPEC §6.2) ---
 LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai_compatible")  # or "fake": canned replies, no network
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1")

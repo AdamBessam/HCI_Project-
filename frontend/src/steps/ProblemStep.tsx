@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { runCode } from "../api";
 import type { EventLogger } from "../events";
-import type { RunResult, SessionState, TutorTexts, UiTexts } from "../types";
+import type { HintLock, RunResult, SessionState, TutorTexts, UiTexts } from "../types";
 import ChatPanel from "./ChatPanel";
 import CodeWithBlanks from "./CodeWithBlanks";
 import { Timer, useCountdown } from "./Timer";
@@ -29,6 +29,8 @@ export default function ProblemStep({ token, state, texts, tutorTexts, logger, o
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // System tutor only: the "try this hint first" lock. Kept here because both a Run and the tutor panel change it.
+  const [hintLock, setHintLock] = useState<HintLock | null>(state.tutor?.lock ?? null);
 
   // Refs hold values that the timer callback needs without re-creating the timer.
   const answersRef = useRef(answers);
@@ -96,7 +98,9 @@ export default function ProblemStep({ token, state, texts, tutorTexts, logger, o
     }
     setRunning(true);
     try {
-      setRunResult(await runCode(token, step.index, answers));
+      const result = await runCode(token, step.index, answers);
+      setRunResult(result);
+      if (result.hint_lock !== undefined) setHintLock(result.hint_lock); // a Run with changed blanks unlocks
     } catch {
       setRunResult({ output: "", error: texts.connection_problem });
     } finally {
@@ -152,6 +156,9 @@ export default function ProblemStep({ token, state, texts, tutorTexts, logger, o
           token={token}
           stepIndex={step.index}
           tutor={tutor}
+          lock={hintLock}
+          onLockChange={setHintLock}
+          answers={answers}
           texts={tutorTexts}
           errorText={texts.connection_problem}
           disabled={submitting}

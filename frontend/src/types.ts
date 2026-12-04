@@ -38,10 +38,23 @@ export interface RevealedHint {
   text: string;
 }
 
+/**
+ * system mode only: after a hint, the next one is locked until the participant tries it (changes a blank
+ * and clicks Run) or the timer runs out (SPEC §6.1.1). null = the button is not locked.
+ */
+export interface HintLock {
+  level: number; // the hint to try first
+  remaining_ms: number; // until the timer opens the lock (counted from when the server answered)
+  total_ms: number; // the whole delay, for the progress ring
+  requires_run: boolean; // false: changing a blank is enough (HINT_UNLOCK_REQUIRES_RUN)
+  answers: string[] | null; // the blanks when that hint was shown
+}
+
 /** system/learner training steps only. Hints that were not asked for are never sent. */
 export interface TutorState {
   mode: Version;
   revealed: RevealedHint[]; // in level order
+  lock: HintLock | null; // restored after a refresh
 }
 
 export interface ChatMessage {
@@ -77,6 +90,7 @@ export interface SessionState {
 export interface RunResult {
   output: string;
   error: string | null;
+  hint_lock?: HintLock | null; // the system tutor's lock after this Run (a Run can open it)
 }
 
 export interface ClientEvent {
@@ -164,6 +178,10 @@ export interface TutorTexts {
   title: string;
   ask_button: string;
   level_labels: Record<string, string>; // "1".."4"
+  locked_button: string; // system tutor's lock (SPEC §6.1.1)
+  locked_help: string; // contains {time}
+  locked_help_no_run: string; // contains {time}
+  unlocked: string; // announced to screen readers when the lock opens
   chat: {
     placeholder: string;
     send_button: string;

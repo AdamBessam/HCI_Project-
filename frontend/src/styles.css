@@ -517,6 +517,70 @@ a.button:hover {
   width: 100%;
 }
 
+/* System tutor's lock (SPEC §6.1.1): helper text with a countdown ring, and a short highlight on unlock. */
+.hint-lock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.progress-ring {
+  flex: none;
+}
+
+.progress-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+
+.progress-ring-track {
+  stroke: var(--border);
+}
+
+.progress-ring-value {
+  stroke: var(--accent);
+}
+
+.tutor-ask.just-unlocked {
+  animation: unlock-flash 1.5s ease-out;
+}
+
+@keyframes unlock-flash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(47, 93, 138, 0.6);
+  }
+  40% {
+    box-shadow: 0 0 0 6px rgba(47, 93, 138, 0.25);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(47, 93, 138, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutor-ask.just-unlocked {
+    animation: none;
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Read by screen readers, not shown. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .tutor-levels {
   display: grid;
   grid-template-columns: 1fr 1fr;

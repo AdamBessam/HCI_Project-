@@ -18,12 +18,15 @@ Help measures, which depend on the version:
 - system / learner (hint buttons, help_requested events): full_solution_share = share of the 2 training
   problems where level 4 was shown; jumped_to_solution_count = problems where the first click showed
   level 4; highest_level_max = highest level shown (0 = no help); help_requests = clicks.
+  unlock_by_attempt_count / unlock_by_timer_count = hint_unlocked events by reason (SPEC §6.1.1; only the
+  system tutor has locks, so they are 0 for learner); mean_time_between_hints_s = mean of every gap between
+  two consecutive hints on the same training problem (empty if no problem had 2 hints).
   The llm_* columns are empty.
 - answer_first (the chatbot, llm_message events): full_solution_share = share of the 2 training problems
   where a reply had contains_solution = true; jumped_to_solution_count = problems where the FIRST reply
   (the first message that did not fail) had it; highest_level_max is empty (not applicable);
   help_requests = participant messages (all of them, failed or cancelled ones too);
-  time_to_first_help_s = time to the first message.
+  time_to_first_help_s = time to the first message; the unlock and time-between-hints columns are empty.
   llm_messages = the same count; llm_mean_latency_ms = mean over complete replies (not failed, not
   cancelled); llm_cost_usd = estimated from the token counts and the configured prices (failed and
   cancelled calls report no tokens, so they cost 0 here).
@@ -44,6 +47,7 @@ BLOCK_COLUMNS = [
     "participant_code", "number", "order_letter", "rotation", "block_index", "version", "subtopic",
     "train_score", "post_score", "post_solved",
     "full_solution_share", "jumped_to_solution_count", "highest_level_max", "help_requests", "time_to_first_help_s",
+    "unlock_by_attempt_count", "unlock_by_timer_count", "mean_time_between_hints_s",
     "predicted", "gap", "perceived_control", "manip_check",
     "llm_messages", "llm_mean_latency_ms", "llm_cost_usd",
     "time_train_s", "time_post_s", "needs_review",
@@ -119,10 +123,13 @@ def hint_metrics(training_steps: list[int], events: list[Event]) -> dict:
     helps = sorted((e for e in events if e.type == "help_requested"), key=lambda e: e.id)
     levels_by_step = {step: [e.payload["level_shown"] for e in helps if e.step_index == step] for step in training_steps}
     first_help = {}
+    gaps = []  # seconds between two consecutive hints on the same problem
     for step in training_steps:
         step_helps = [e for e in helps if e.step_index == step]
         if step_helps:
             first_help[step] = step_helps[0]
+        gaps += [seconds_between(before, after) for before, after in zip(step_helps, step_helps[1:])]
+    unlocks = [e for e in events if e.type == "hint_unlocked" and e.step_index in training_steps]
 
     all_levels = [level for levels in levels_by_step.values() for level in levels]
     reached_solution = [FULL_SOLUTION in levels for levels in levels_by_step.values()]
@@ -132,6 +139,9 @@ def hint_metrics(training_steps: list[int], events: list[Event]) -> dict:
         "highest_level_max": max(all_levels, default=0),
         "help_requests": len(helps),
         "time_to_first_help_s": mean_seconds_to_first_help(first_help, events),
+        "unlock_by_attempt_count": sum(1 for e in unlocks if e.payload.get("reason") == "attempt"),
+        "unlock_by_timer_count": sum(1 for e in unlocks if e.payload.get("reason") == "timer"),
+        "mean_time_between_hints_s": round(mean(gaps), 2) if gaps else None,
         **NO_LLM,
     }
 
@@ -164,6 +174,9 @@ def chat_metrics(training_steps: list[int], events: list[Event]) -> dict:
         "highest_level_max": None,  # no hint levels in the chat
         "help_requests": len(messages),
         "time_to_first_help_s": mean_seconds_to_first_help(first_message, events),
+        "unlock_by_attempt_count": None,  # no hint locks in the chat
+        "unlock_by_timer_count": None,
+        "mean_time_between_hints_s": None,
         "llm_messages": len(messages),
         "llm_mean_latency_ms": round(mean(latencies)) if latencies else None,
         "llm_cost_usd": round(cost, 6),
@@ -230,7 +243,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
 
 # --- loading from the database ----------------------------------------------------------------------
 
-METRIC_EVENT_TYPES = ["help_requested", "llm_message", "problem_shown", "step_started"]
+METRIC_EVENT_TYPES = ["help_requested", "hint_unlocked", "llm_message", "problem_shown", "step_started"]
 
 
 def participant_block_rows(db: Session, participant: Participant) -> list[dict]:

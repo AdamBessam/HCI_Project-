@@ -233,7 +233,7 @@ def test_run_returns_the_output_and_is_logged(client, engine, token):
     current = go_to_step(client, token, "tutorial")
     answers = ["values[0]", "range(1, len(values))", "values[i] > best", "values[i]"]
     response = client.post(url(token, "run"), json={"step_index": current["step"]["index"], "answers": answers})
-    assert response.json() == {"output": "Returned: 9", "error": None}
+    assert response.json() == {"output": "Returned: 9", "error": None, "hint_lock": None}  # no tutor lock here
     assert query(engine, Event, type="code_run")[0].payload["output"] == "Returned: 9"
 
 

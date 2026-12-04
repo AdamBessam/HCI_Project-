@@ -24,6 +24,7 @@ from backend.scoring import score_answers
 GRACE_MS = 5000  # a problem submitted up to 5 s after its deadline still counts as "submit"
 MAX_BLANK_LENGTH = 500  # characters per blank answer
 HINT_LEVELS = (1, 2, 3, 4)  # small hint, hint, detailed hint, full solution (SPEC §6)
+FULL_SOLUTION = 4  # the last level: no lock after it (SPEC §6.1.1)
 
 # Event types the browser is allowed to send. All other events are logged by the server itself.
 CLIENT_EVENT_TYPES = {"problem_shown", "blank_changed", "visibility_changed"}
@@ -59,6 +60,17 @@ class StepConflict(Exception):
 
 class HelpNotAllowed(Exception):
     """The requested hint level cannot be shown in this block's tutor mode (e.g. skipping a level in `system`)."""
+
+
+class HintLocked(Exception):
+    """`system` mode: the next hint is still locked, the participant must try the last one first (SPEC §6.1.1).
+
+    `lock` is the lock state for the browser (see lock_state), so it can show the right countdown.
+    """
+
+    def __init__(self, lock: dict):
+        super().__init__("Try this hint first: the next hint is still locked.")
+        self.lock = lock
 
 
 class ChatNotAllowed(Exception):
@@ -195,6 +207,8 @@ def submit_problem(db: Session, participant: Participant, problems: dict[str, Pr
     deadline = deadline_ms(participant)
     if deadline is not None and now > deadline + GRACE_MS:
         reason = "timeout"  # the browser was too late: the server forces the timeout
+    # A system-mode hint lock whose timer ran out before the problem ended is logged now (SPEC §6.1.1).
+    check_unlock(db, participant, step["index"], now if deadline is None else min(now, deadline))
 
     result = score_answers(problem, answers)
     attempt = Attempt(
@@ -298,7 +312,8 @@ def delete_unstarted(db: Session, participant: Participant) -> None:
 def level_allowed(mode: str, level: int, revealed: list[int]) -> bool:
     """Can `level` be shown now, given the levels already shown on this problem? (SPEC §6.1)
 
-    system:       only the next level, in order 1 -> 2 -> 3 -> 4.
+    system:       only the next level, in order 1 -> 2 -> 3 -> 4 (and only once the last hint's lock is
+                  open, see "try each hint first" below).
     learner:      any level, any time.
     answer_first: never. Version 1 is the chatbot (§6.2) and never falls back to the stored hints.
     """
@@ -309,22 +324,116 @@ def level_allowed(mode: str, level: int, revealed: list[int]) -> bool:
     return mode == "learner"
 
 
+def step_events(db: Session, participant: Participant, step_index: int, event_type: str) -> list[Event]:
+    """This step's events of one type, oldest first."""
+    return list(
+        db.exec(
+            select(Event)
+            .where(Event.participant_id == participant.id, Event.step_index == step_index, Event.type == event_type)
+            .order_by(Event.id)
+        ).all()
+    )
+
+
 def revealed_levels(db: Session, participant: Participant, step_index: int) -> list[int]:
     """Hint levels already shown on this step, rebuilt from the help_requested events (so they survive a refresh)."""
-    events = db.exec(
-        select(Event).where(
-            Event.participant_id == participant.id, Event.step_index == step_index, Event.type == "help_requested"
-        )
-    ).all()
-    return sorted({event.payload["level_shown"] for event in events})
+    return sorted({event.payload["level_shown"] for event in step_events(db, participant, step_index, "help_requested")})
 
 
 def hints_for_levels(problem: Problem, levels: list[int]) -> list[dict]:
     return [{"level": level, "text": problem.hints[str(level)]} for level in levels]
 
 
-def request_help(db: Session, participant: Participant, problems, step_index: int, level: int, ts_client=None):
-    """The participant clicked a tutor button asking for `level`. Returns every hint shown so far on this problem.
+# --- system mode: try each hint before the next one (SPEC §6.1.1) --------------------------------------
+#
+# After levels 1-3 the "Ask the tutor for help" button is locked. The lock opens (hint_unlocked is logged)
+# with an ATTEMPT (blanks different from those when the hint was shown, sent by a Run) or with the TIMER
+# (HINT_UNLOCK_SECONDS x TIME_SCALE after the hint). Everything is rebuilt from the events, so a refresh
+# restores the lock and its countdown.
+
+
+def unlock_delay_ms(participant: Participant) -> int:
+    """How long the button stays locked without an attempt: HINT_UNLOCK_SECONDS, scaled like every timer."""
+    return round(config.HINT_UNLOCK_SECONDS * participant.time_scale * 1000)
+
+
+def closed_lock(db: Session, participant: Participant, step_index: int) -> Event | None:
+    """The help_requested event of the hint whose lock is still closed, or None (no lock, or already open).
+
+    Only `system` training steps have locks: one after each of levels 1-3, none after level 4.
+    The lock stays closed until check_unlock logs hint_unlocked for that level.
+    """
+    step = participant.plan[step_index]
+    if step["type"] != "training" or step["version"] != "system":
+        return None
+    shown = step_events(db, participant, step_index, "help_requested")
+    if not shown or shown[-1].payload["level_shown"] == FULL_SOLUTION:
+        return None
+    level = shown[-1].payload["level_shown"]
+    if any(e.payload.get("level") == level for e in step_events(db, participant, step_index, "hint_unlocked")):
+        return None
+    return shown[-1]
+
+
+def check_unlock(db: Session, participant: Participant, step_index: int, now: int, answers=None, ran=False) -> None:
+    """Open the lock (log hint_unlocked) if its timer ran out by `now`, or if `answers` are an attempt.
+
+    An attempt: blanks different from those when the hint was shown, sent by a Run (`ran`), or sent by any
+    request when HINT_UNLOCK_REQUIRES_RUN is false. The timer is checked first: if it had already run out,
+    the timer is what unlocked the button.
+    """
+    shown = closed_lock(db, participant, step_index)
+    if shown is None:
+        return
+    delay = unlock_delay_ms(participant)
+    changed = answers is not None and list(answers) != shown.payload.get("answers")
+    if now >= shown.ts_server + delay:
+        reason, waited_ms = "timer", delay
+    elif changed and (ran or not config.HINT_UNLOCK_REQUIRES_RUN):
+        reason, waited_ms = "attempt", now - shown.ts_server
+    else:
+        return
+    payload = {"level": shown.payload["level_shown"], "reason": reason, "seconds_since_shown": round(waited_ms / 1000, 2)}
+    log_event(db, participant, "hint_unlocked", payload, step_index)
+
+
+def lock_state(db: Session, participant: Participant, step_index: int) -> dict | None:
+    """What the browser needs to show the locked button, or None when the button is not locked."""
+    shown = closed_lock(db, participant, step_index)
+    if shown is None:
+        return None
+    delay = unlock_delay_ms(participant)
+    remaining = shown.ts_server + delay - now_ms()
+    if remaining <= 0:
+        return None  # the timer ran out (hint_unlocked is logged at the next request)
+    return {
+        "level": shown.payload["level_shown"],  # the hint to try first
+        "remaining_ms": remaining,  # until the timer opens the lock
+        "total_ms": delay,
+        "requires_run": config.HINT_UNLOCK_REQUIRES_RUN,
+        "answers": shown.payload.get("answers"),  # the blanks when that hint was shown (an attempt changes them)
+    }
+
+
+def note_run(db: Session, participant: Participant, step_index: int, answers: list[str]) -> dict | None:
+    """After a Run: open the lock if this Run is an attempt (or the timer ran out). Returns the new lock state.
+
+    A Run with an empty blank does not run anything ("Fill in all 4 blanks"), so it is not an attempt.
+    """
+    if step_index != participant.current_step:
+        return None  # the problem was submitted while the code was running
+    ran = all(answer.strip() for answer in answers)
+    check_unlock(db, participant, step_index, now_ms(), answers, ran=ran)
+    return lock_state(db, participant, step_index)
+
+
+def request_help(db: Session, participant: Participant, problems, step_index: int, level: int, ts_client=None, answers=None):
+    """The participant clicked a tutor button asking for `level`.
+
+    Returns (every hint shown so far on this problem, the lock state after this request).
+    `answers` are the participant's current blanks (the last saved draft if not sent): `help_requested`
+    stores them, so that a later Run can be recognised as an attempt.
+    Raises HintLocked (and logs help_request_blocked) if the system tutor's next hint is still locked.
 
     Asking again for a level that is already shown changes nothing and is not logged again
     (a retried request or a double click).
@@ -337,9 +446,21 @@ def request_help(db: Session, participant: Participant, problems, step_index: in
     if level not in levels:
         if not level_allowed(mode, level, levels):
             raise HelpNotAllowed(f"Level {level} cannot be shown now (mode '{mode}', already shown: {levels}).")
-        log_event(db, participant, "help_requested", {"mode": mode, "level_shown": level}, step_index, ts_client)
+        answers = list(answers) if answers is not None else draft_answers(db, participant, step_index)
+        check_unlock(db, participant, step_index, now_ms(), answers)
+        lock = lock_state(db, participant, step_index)
+        if lock is not None:
+            waited_s = round((lock["total_ms"] - lock["remaining_ms"]) / 1000, 2)
+            payload = {"level": level, "locked_level": lock["level"], "seconds_since_shown": waited_s}
+            log_event(db, participant, "help_request_blocked", payload, step_index, ts_client)
+            raise HintLocked(lock)
+        payload = {"mode": mode, "level_shown": level, "answers": answers}
+        log_event(db, participant, "help_requested", payload, step_index, ts_client)
+        if mode == "system" and level != FULL_SOLUTION:
+            payload = {"level": level, "unlock_after_s": unlock_delay_ms(participant) / 1000}
+            log_event(db, participant, "hint_locked", payload, step_index)
         levels = sorted(levels + [level])
-    return hints_for_levels(problems[step["problem_id"]], levels)
+    return hints_for_levels(problems[step["problem_id"]], levels), lock_state(db, participant, step_index)
 
 
 # --- chatbot (answer_first training steps, SPEC §6.2; the streaming itself is in chat.py) ----------------
@@ -429,7 +550,7 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
         "remaining_ms": None if deadline is None else max(0, deadline - now_ms()),
         "problem": None,
         "draft_answers": None,
-        "tutor": None,  # system/learner training steps: the mode and the hints already shown (never the others)
+        "tutor": None,  # system/learner training steps: mode, hints already shown (never the others), lock
         "chat": None,  # answer_first training steps: this problem's chat so far, and whether the limit is reached
     }
     if step["problem_id"] is not None:
@@ -443,5 +564,9 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
             }
         elif step["type"] == "training":
             levels = revealed_levels(db, participant, step["index"])
-            state["tutor"] = {"mode": step["version"], "revealed": hints_for_levels(problem, levels)}
+            state["tutor"] = {
+                "mode": step["version"],
+                "revealed": hints_for_levels(problem, levels),
+                "lock": lock_state(db, participant, step["index"]),  # system mode only: restored after a refresh
+            }
     return state

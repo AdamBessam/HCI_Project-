@@ -4,8 +4,9 @@ GET  /api/texts                      all participant-facing texts (content/texts
 GET  /api/session/{token}/state      the current step (starts the session on first visit)
 POST /api/session/{token}/submit     submit the current step, returns the new state
 POST /api/session/{token}/events     a batch of logged events
-POST /api/session/{token}/run        the Run button: run the code on the visible example
-POST /api/session/{token}/help       a tutor button: show one hint level (system/learner training steps)
+POST /api/session/{token}/run        the Run button: run the code on the visible example (+ the hint lock state)
+POST /api/session/{token}/help       a tutor button: show one hint level (system/learner training steps);
+                                     409 {"code": "HINT_LOCKED", "lock": ...} while the system tutor is locked
 POST /api/session/{token}/chat       a chat message to the version 1 chatbot; the reply is streamed (chat.py)
 """
 
@@ -55,6 +56,7 @@ class EventsRequest(BaseModel):
 class HelpRequest(BaseModel):
     step_index: int
     level: int = Field(ge=1, le=4)  # the level the participant asks to see
+    answers: FourBlanks | None = None  # the current blanks: a later Run that changes them is an attempt (SPEC §6.1.1)
     ts_client: int | None = None
 
 
@@ -129,10 +131,13 @@ def run_code(
     step = sessions.current_step(participant)
     if body.step_index != participant.current_step or step["problem_id"] is None:
         raise HTTPException(status_code=409, detail="This step is not the current problem.")
-    result = run_example(problems[step["problem_id"]], body.answers)
-    sessions.log_event(db, participant, "code_run", {"answers": body.answers, **result}, step["index"])
-    db.commit()
-    return result
+    result = run_example(problems[step["problem_id"]], body.answers)  # outside the lock: it can take 2 s
+    with sessions.session_lock(token):
+        db.refresh(participant)
+        sessions.log_event(db, participant, "code_run", {"answers": body.answers, **result}, step["index"])
+        hint_lock = sessions.note_run(db, participant, step["index"], body.answers)  # a Run can be an attempt
+        db.commit()
+    return {**result, "hint_lock": hint_lock}
 
 
 @router.post("/session/{token}/help")
@@ -145,11 +150,16 @@ def ask_for_help(
     with sessions.session_lock(token):
         participant = find_participant(db, token)
         try:
-            revealed = sessions.request_help(db, participant, problems, body.step_index, body.level, body.ts_client)
+            revealed, lock = sessions.request_help(
+                db, participant, problems, body.step_index, body.level, ts_client=body.ts_client, answers=body.answers
+            )
+        except sessions.HintLocked as exc:
+            db.commit()  # keep the help_request_blocked event
+            raise HTTPException(status_code=409, detail={"code": "HINT_LOCKED", "message": str(exc), "lock": exc.lock})
         except (sessions.StepConflict, sessions.HelpNotAllowed) as exc:
             raise HTTPException(status_code=409, detail=str(exc))
         db.commit()
-        return {"revealed": revealed}
+        return {"revealed": revealed, "lock": lock}
 
 
 @router.post("/session/{token}/chat")

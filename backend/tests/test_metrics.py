@@ -91,14 +91,20 @@ EVENTS = [
     chat(5, ts_server=75_000, latency_ms=1000, error="HTTP 500"),
     chat(5, ts_server=80_000, ts_client=40_000, latency_ms=2000, tokens=(300, 400), contains_solution=True),
     chat(5, ts_server=90_000, ts_client=49_500, latency_ms=500, cancelled=True),
-    # block 2 (system): levels 1-4 on the first problem (first after 5 s), level 1 on the second (after 30 s)
+    # block 2 (system): levels 1-4 on the first problem (first after 5 s, then 15, 10 and 30 s apart), level 1 on
+    # the second (after 30 s). Locks (SPEC §6.1.1): levels 1 and 2 opened by an attempt, level 3 by the timer;
+    # problem 2's lock opened with the timer before the problem ended.
     event("problem_shown", 11, 2, ts_server=0, ts_client=100_000),
     event("help_requested", 11, 2, ts_server=0, ts_client=105_000, mode="system", level_shown=1),
+    event("hint_unlocked", 11, 2, ts_server=0, level=1, reason="attempt", seconds_since_shown=14.2),
     event("help_requested", 11, 2, ts_server=0, ts_client=120_000, mode="system", level_shown=2),
+    event("hint_unlocked", 11, 2, ts_server=0, level=2, reason="attempt", seconds_since_shown=9.5),
     event("help_requested", 11, 2, ts_server=0, ts_client=130_000, mode="system", level_shown=3),
-    event("help_requested", 11, 2, ts_server=0, ts_client=150_000, mode="system", level_shown=4),
+    event("hint_unlocked", 11, 2, ts_server=0, level=3, reason="timer", seconds_since_shown=30.0),
+    event("help_requested", 11, 2, ts_server=0, ts_client=160_000, mode="system", level_shown=4),
     event("problem_shown", 12, 2, ts_server=0, ts_client=300_000),
     event("help_requested", 12, 2, ts_server=0, ts_client=330_000, mode="system", level_shown=1),
+    event("hint_unlocked", 12, 2, ts_server=0, level=1, reason="timer", seconds_since_shown=30.0),
     # block 3 (learner): first problem jumps straight to 4 (problem_shown lost: server clock from step_started, 8 s);
     # second problem opens 3 then 4 (4 s after it was shown)
     event("step_started", 19, 3, ts_server=500_000),
@@ -119,6 +125,7 @@ RESPONSES = [
 
 ASSIGNMENT = {"participant_code": "P01", "number": 1, "order_letter": "A", "rotation": 0}
 NO_LLM = {"llm_messages": None, "llm_mean_latency_ms": None, "llm_cost_usd": None}
+NO_HINT_LOCK = {"unlock_by_attempt_count": None, "unlock_by_timer_count": None, "mean_time_between_hints_s": None}
 
 
 @pytest.fixture
@@ -140,6 +147,7 @@ def test_block_1_answer_first_uses_the_chat(rows):
         "highest_level_max": None,  # no hint levels in the chat
         "help_requests": 5,  # every message, failed and cancelled ones too
         "time_to_first_help_s": 8.0,  # mean of 12 s (browser clock) and 4 s (server clock, minus the latency)
+        **NO_HINT_LOCK,  # no hint levels, so no locks and no time between hints
         "predicted": 2, "gap": 1,
         "perceived_control": 5.667,  # (6 + (8 - 2) + 5) / 3: pc_2 is reversed in texts.json
         "manip_check": 2,
@@ -157,6 +165,8 @@ def test_block_2_system(rows):
         "train_score": 37.5, "post_score": 100.0, "post_solved": 2,
         "full_solution_share": 0.5, "jumped_to_solution_count": 0, "highest_level_max": 4, "help_requests": 5,
         "time_to_first_help_s": 17.5,  # mean of 5 s and 30 s
+        "unlock_by_attempt_count": 2, "unlock_by_timer_count": 2,
+        "mean_time_between_hints_s": 18.33,  # (15 + 10 + 30) / 3; problem 2 had a single hint
         "predicted": 1, "gap": -1,
         "perceived_control": 3.0, "manip_check": None,  # (3 + 2 + 4) / 3; no manipulation check asked
         "time_train_s": 350.0, "time_post_s": 190.0,
@@ -171,6 +181,8 @@ def test_block_3_learner_with_skipped_steps(rows):
         "post_solved": None,  # a skipped problem must not count as unsolved
         "full_solution_share": 1.0, "jumped_to_solution_count": 1, "highest_level_max": 4, "help_requests": 3,
         "time_to_first_help_s": 6.0,  # mean of 8 s (server clock) and 4 s (browser clock)
+        "unlock_by_attempt_count": 0, "unlock_by_timer_count": 0,  # the learner tutor has no lock
+        "mean_time_between_hints_s": 6.0,  # problem 2: levels 3 then 4, 6 s apart
         "predicted": 0, "gap": None, "perceived_control": None, "manip_check": None,
         "time_train_s": 330.0, "time_post_s": 120.0,
         "needs_review": False,
@@ -185,6 +197,8 @@ def test_blocks_without_help():
     assert (chatbot["llm_messages"], chatbot["llm_mean_latency_ms"], chatbot["llm_cost_usd"]) == (0, None, 0.0)
     assert (hints["full_solution_share"], hints["jumped_to_solution_count"], hints["highest_level_max"]) == (0.0, 0, 0)
     assert (hints["help_requests"], hints["time_to_first_help_s"], hints["llm_messages"]) == (0, None, None)
+    assert (hints["unlock_by_attempt_count"], hints["unlock_by_timer_count"], hints["mean_time_between_hints_s"]) == (0, 0, None)
+    assert all(chatbot[column] is None for column in NO_HINT_LOCK)
 
 
 def test_session_without_data_gives_empty_cells():

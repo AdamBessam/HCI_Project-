@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 
@@ -8,9 +9,10 @@ from backend.content import EXPECTED_PROBLEM_IDS, fill_skeleton, load_texts
 VALIDATOR = ROOT / "scripts" / "validate_content.py"
 
 
-def run_validator(*args):
+def run_validator(*args, env=None):
     return subprocess.run(
-        [sys.executable, str(VALIDATOR), *args], capture_output=True, text=True, cwd=ROOT, timeout=120
+        [sys.executable, str(VALIDATOR), *args], capture_output=True, text=True, cwd=ROOT, timeout=120,
+        env=None if env is None else {**os.environ, **env},
     )
 
 
@@ -85,6 +87,24 @@ def test_validator_checks_the_texts(tmp_path):
     texts["questionnaire"]["items"] = []
     path.write_text(json.dumps(texts), encoding="utf-8")
     assert "questionnaire.items must be a non-empty list" in run_validator("--texts", str(path)).stdout
+
+
+def test_validator_checks_the_hint_lock_texts(tmp_path):
+    texts = load_texts()
+    del texts["tutor"]["unlocked"]
+    texts["tutor"]["locked_help"] = "Change your code and click Run to unlock the next hint."  # no {time}
+    path = tmp_path / "texts.json"
+    path.write_text(json.dumps(texts), encoding="utf-8")
+    out = run_validator("--texts", str(path)).stdout
+    assert "tutor needs a non-empty text for: unlocked" in out
+    assert "tutor.locked_help must contain {time}" in out
+
+
+def test_validator_checks_that_level_4_stays_reachable():
+    assert "OK       settings (HINT_UNLOCK_SECONDS)" in run_validator().stdout
+    result = run_validator(env={"HINT_UNLOCK_SECONDS": "60"})  # 3 x 60 s = the whole 180-second problem
+    assert result.returncode == 1
+    assert "settings: 3 x HINT_UNLOCK_SECONDS = 180 s must be shorter than a training problem (180 s)" in result.stdout
 
 
 def test_validator_passes_on_the_real_content():

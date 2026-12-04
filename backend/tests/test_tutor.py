@@ -60,19 +60,22 @@ def test_answer_first_is_the_chat_and_never_shows_stored_hints(client, engine):
     assert query(engine, Event, type="help_requested") == []
 
 
-def test_system_reveals_the_levels_in_order(client, engine):
+def test_system_reveals_the_levels_in_order(client, engine, clock):
     token, current, i = first_training_problem(client, engine, "C")
     assert current["tutor"]["mode"] == "system"
 
     assert ask(client, token, i, 2).status_code == 409  # no skipping
     assert shown_levels(ask(client, token, i, 1)) == [1]
+    clock.advance(30)  # each hint must be tried first (or 30 s pass): see test_hint_lock.py
     assert shown_levels(ask(client, token, i, 2)) == [1, 2]
+    clock.advance(30)
     assert ask(client, token, i, 4).status_code == 409
     assert shown_levels(ask(client, token, i, 3)) == [1, 2, 3]
+    clock.advance(30)
     assert shown_levels(ask(client, token, i, 4)) == [1, 2, 3, 4]
 
     payloads = [event.payload for event in query(engine, Event, type="help_requested")]
-    assert payloads == [{"mode": "system", "level_shown": level} for level in (1, 2, 3, 4)]
+    assert payloads == [{"mode": "system", "level_shown": level, "answers": EMPTY} for level in (1, 2, 3, 4)]
 
 
 def test_learner_opens_any_level_in_any_order(client, engine):
@@ -106,9 +109,10 @@ def test_invalid_level_is_rejected(client, engine, level):
 # --- state, refresh, reset -----------------------------------------------------------------------
 
 
-def test_open_hints_survive_a_refresh(client, engine):
+def test_open_hints_survive_a_refresh(client, engine, clock):
     token, current, i = first_training_problem(client, engine, "C")
     ask(client, token, i, 1)
+    clock.advance(30)
     ask(client, token, i, 2)
     problem = get_problems()[current["problem"]["id"]]
     assert state(client, token)["tutor"]["revealed"] == [
@@ -133,7 +137,7 @@ def test_hints_reset_for_the_next_problem(client, engine):
     second = submit(client, token, i, answers=EMPTY).json()
     j = second["step"]["index"]
     assert second["step"]["type"] == "training"
-    assert second["tutor"] == {"mode": "system", "revealed": []}
+    assert second["tutor"] == {"mode": "system", "revealed": [], "lock": None}  # the lock does not carry over
     assert ask(client, token, j, 2).status_code == 409  # starts again at level 1
     assert shown_levels(ask(client, token, j, 1)) == [1]
 

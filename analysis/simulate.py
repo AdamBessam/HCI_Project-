@@ -61,18 +61,28 @@ def help_columns(version, effect, rng) -> dict:
             "highest_level_max": "",
             "help_requests": total,
             "time_to_first_help_s": round(float(np.mean(first)), 2) if first else "",
+            "unlock_by_attempt_count": "", "unlock_by_timer_count": "", "mean_time_between_hints_s": "",
             "llm_messages": total,
             "llm_mean_latency_ms": round(float(rng.uniform(1500, 6000))) if total else "",
             "llm_cost_usd": round(total * float(rng.uniform(0.0002, 0.0006)), 6),
         }
     problems = [levels_shown(version, got, rng) for got in reached]
     first = [rng.uniform(10, 90) for levels in problems if levels]
+    # Time between two hints; the system tutor's locks (one per hint before the last one shown) open by an
+    # attempt or by the 30 s timer, so its gaps are longer.
+    gaps = [rng.uniform(15, 30) if version == "system" else rng.uniform(3, 25)
+            for levels in problems for _ in levels[1:]]
+    locks = sum(len(levels[1:]) for levels in problems) if version == "system" else 0
+    by_attempt = int(rng.binomial(locks, 0.6)) if locks else 0
     return {
         "full_solution_share": share,
         "jumped_to_solution_count": sum(1 for levels in problems if levels and levels[0] == 4),
         "highest_level_max": max((max(levels) for levels in problems if levels), default=0),
         "help_requests": sum(len(levels) for levels in problems),
         "time_to_first_help_s": round(float(np.mean(first)), 2) if first else "",
+        "unlock_by_attempt_count": by_attempt,
+        "unlock_by_timer_count": locks - by_attempt,
+        "mean_time_between_hints_s": round(float(np.mean(gaps)), 2) if gaps else "",
         "llm_messages": "", "llm_mean_latency_ms": "", "llm_cost_usd": "",
     }
 

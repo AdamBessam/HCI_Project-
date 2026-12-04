@@ -73,6 +73,11 @@
     "title": "AI Tutor",
     "ask_button": "Ask the tutor for help",
     "level_labels": {"1": "Small hint", "2": "Hint", "3": "Detailed hint", "4": "Full solution"},
+    "_lock_note": "System-controlled version only: after each hint the button is locked until the participant tries it or waits (SPEC §6.1.1). {time} is replaced by the countdown, e.g. 0:24. locked_help_no_run is used when HINT_UNLOCK_REQUIRES_RUN=false.",
+    "locked_button": "Try this hint first",
+    "locked_help": "Change your code and click Run to unlock the next hint, or wait {time}.",
+    "locked_help_no_run": "Change your code to unlock the next hint, or wait {time}.",
+    "unlocked": "Next hint available",
     "chat": {
       "_note": "Version 1 (answer_first): the chat with the GPT-4o mini chatbot.",
       "placeholder": "Ask the AI tutor anything...",

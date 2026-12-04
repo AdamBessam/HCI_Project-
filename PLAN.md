@@ -18,7 +18,7 @@
   chatbot and the Windows workarounds.
 
 ### v3 steps (stop and report after each one)
-- [ ] **E1. Try each hint first** (Change 1): lock rules on the server (`HINT_UNLOCK_SECONDS`,
+- [x] **E1. Try each hint first** (Change 1): lock rules on the server (`HINT_UNLOCK_SECONDS`,
       `HINT_UNLOCK_REQUIRES_RUN`), 409 + `help_request_blocked`, `hint_locked` / `hint_unlocked`, lock state restored
       after a refresh, locked button with countdown and progress ring, new `blocks.csv` columns, tests.
 - [ ] **E2. Protection** (Change 2): copy and paste blocking, focus-loss overlay and logs, PrintScreen, full-screen
@@ -79,11 +79,56 @@ Step E1:
      limit, so a wrong `.env` cannot make level 4 unreachable.
 132. **The `system` version intro text is unchanged** (v3 does not mention it). See the questions.
 
+133. **A Run with an empty blank is not an attempt on the server either** (it runs nothing). This keeps decision 123
+     true even for a request that does not come from our page.
+134. **The end-to-end test uses `HINT_UNLOCK_SECONDS=50`** (a 2.5 s lock at scale 0.05). With 30 s (1.5 s) the test
+     could be too slow to fill the blanks and click Run before the timer, and the attempt count would be flaky.
+135. **`simulate.py`** fills the 3 new columns with invented values (system locks opened by attempt or timer, shorter
+     gaps for learner). They are not analysed: v3 adds no statistical test.
+
 ### v3 questions
 None blocking. For the team:
 - The `system` version intro does not mention that each hint must be tried first; the locked button explains it.
   You may want to add a sentence to `version_intro.system` in `texts.json` (for example "After each hint, try it in
   your code before asking for the next one.").
+
+### v3 step E1 report
+- **Server (`sessions.py`):**
+  - The lock is rebuilt from the events, like the hints: `closed_lock`, `check_unlock` (timer first, then attempt),
+    `lock_state` (what the browser needs) and `note_run`.
+  - `request_help` stores the blanks in `help_requested`, refuses a locked request with `HintLocked`
+    (`help_request_blocked` is logged and saved) and logs `hint_locked` after levels 1–3.
+  - `submit_problem` logs a timer unlock that happened before the problem ended.
+  - The state's `tutor` has a `lock` (restored after a refresh).
+- **Routes:**
+  - `POST .../help` takes the blanks and returns `lock`; a locked request gets 409 `{"code": "HINT_LOCKED", "lock"}`.
+  - `POST .../run` returns `hint_lock` and logs under the session lock (the code still runs outside it).
+- **Settings:** `HINT_UNLOCK_SECONDS` (30, × `TIME_SCALE`) and `HINT_UNLOCK_REQUIRES_RUN` (true), in `config.py`,
+  `.env.example` and the README. The validator checks the lock texts and that 3 locks fit in a training problem.
+- **`blocks.csv`:** `unlock_by_attempt_count`, `unlock_by_timer_count`, `mean_time_between_hints_s` after
+  `time_to_first_help_s` (system and learner; empty for `answer_first`).
+- **Browser:**
+  - `TutorPanel.tsx`: the locked button "Try this hint first", the helper text with a live countdown and a progress
+    ring, then a short highlight and an `aria-live` "Next hint available" when it unlocks.
+  - `ProblemStep.tsx` keeps the lock, because both a Run and the tutor panel change it. With
+    `HINT_UNLOCK_REQUIRES_RUN=false` the browser unlocks as soon as a blank changes.
+  - The texts are in `texts.json` (`tutor.locked_*`, `tutor.unlocked`).
+- **Tests:** **220 passed** (`pytest`, including the browser test), up from 198.
+  - **New `test_hint_lock.py` (20 tests):** first hint at once; 409 + `help_request_blocked`; retrying a shown level;
+    unlock by attempt; a Run without a change, a Run with an empty blank and a change without Run do not unlock;
+    `HINT_UNLOCK_REQUIRES_RUN=false`; unlock by timer; the timer wins when it came first; timer unlock logged at the
+    submission, but not after the deadline; lock restored after a refresh; no lock after level 4; level 4 reachable
+    in time at scales 1 and 0.1; lock reset for the next problem; learner and `answer_first` never lock; blanks
+    stored in `help_requested`; the 3 metrics through the real export.
+  - **Updated:** `test_tutor` (waits between system levels, `lock` in the state), `test_metrics` (system and learner
+    rows with locks and gaps), `test_participant_api` (`hint_lock` in the Run response), `test_content` (2 new
+    validator tests), and the end-to-end test, which opens one lock by trying the hint and one by waiting, then
+    checks the new columns in the real `blocks.csv`.
+- **Validator:** 0 errors, 18 warnings (the drafts, unchanged). **Frontend:** `tsc` 0 errors, build OK.
+- **Checked in a screenshot:** the locked button, the helper text with the countdown and the ring, in the system
+  block of the end-to-end test.
+- **Not checked:** the 30-second wait with a real participant, and the "Next hint available" announcement with a real
+  screen reader. The disabled button's grey text is faint; the E3 redesign handles the visual design.
 
 ## v2 – SPEC_CHANGES_v2.md
 

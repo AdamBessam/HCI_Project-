@@ -2,13 +2,18 @@
 
 Local web app for our HCI lab study. See `SPEC.md` (the specification) and `PLAN.md` (progress and decisions).
 
-**Status:** v1 is done (milestones 1–7). **v2 is in progress** (`SPEC_CHANGES_v2.md`, see `PLAN.md`):
+**Status:** v1 is done (milestones 1–7). **v2** (`SPEC_CHANGES_v2.md`, see `PLAN.md`):
 - **Step A (done):** no pre-test (27 steps), prediction as a number of problems (0–2), the paper's perceived-control
   statements.
 - **Step B (done):** version 1 (`answer_first`) is a chat with OpenAI GPT-4o mini, and participants connect from
   their own laptop over the local network.
 - **Step C (done):** the final `blocks.csv` (chat measures for version 1, no pre-test columns) and the v2 analysis.
 - **Still to come:** D, the new tests.
+
+**v3 is in progress** (`SPEC_CHANGES_v3.md`, on the `v3` branch):
+- **Step E1 (done):** the system-controlled tutor makes the participant try each hint (change a blank and click Run,
+  or wait 30 s) before the next one.
+- **Still to come:** E2, screenshot and copy protection; E3, the UI redesign.
 
 **Before the study:** the team must review the problems, hints, consent and debrief texts (all drafts), then run a pilot.
 
@@ -129,9 +134,9 @@ The **Export** buttons on the experimenter page download:
 | File | One row per | Content |
 |---|---|---|
 | `participants.csv` | participant | assignment, `time_scale` (filter out pilots), status, timestamps, background answers, debrief comment |
-| `blocks.csv` | participant × block | the analysis table of SPEC §11: post-test score, solved post-test problems (0–2), help use, prediction gap (predicted − solved), perceived control, chat use and cost (version 1), times. For version 1, the help columns come from the chat (messages, replies with a full solution). Only sessions that have started. |
+| `blocks.csv` | participant × block | the analysis table of SPEC §11: post-test score, solved post-test problems (0–2), help use, prediction gap (predicted − solved), perceived control, chat use and cost (version 1), times. For version 1, the help columns come from the chat (messages, replies with a full solution). For the system tutor, how its locks were opened (`unlock_by_attempt_count`, `unlock_by_timer_count`), and for both hint tutors the mean time between two hints. Only sessions that have started. |
 | `attempts.csv` | submitted problem | answers, per-blank results, score, override, final score, needs review, submit reason, duration |
-| `events.csv` | logged event | every action, with the payload as JSON text. Each chatbot exchange is an `llm_message` event: participant text, full reply, model, prompt version, latency, tokens, error, `cancelled`, `contains_solution`. There are also `llm_error` and `llm_limit_reached` events. |
+| `events.csv` | logged event | every action, with the payload as JSON text. Each chatbot exchange is an `llm_message` event: participant text, full reply, model, prompt version, latency, tokens, error, `cancelled`, `contains_solution`. There are also `llm_error` and `llm_limit_reached` events. The system tutor's lock logs `hint_locked`, `hint_unlocked` (reason `attempt` or `timer`, seconds since the hint) and `help_request_blocked`; `help_requested` includes the blanks at that moment. |
 | `dump.json` | — | every table as JSON, plus the block metrics |
 
 CSV format: UTF-8, comma-separated, header row. An empty cell means missing (e.g. a skipped step). Booleans are
@@ -183,7 +188,8 @@ The validator fails if one of the 16 problems is missing, and the app refuses to
 
 `backend/tests/test_e2e.py` starts the real app (with `TIME_SCALE=0.05` and a fresh database), creates a session on
 the experimenter page, and clicks through the whole participant session in **Microsoft Edge** (Chrome on Linux/macOS).
-In the version 1 block it sends two chat messages with the fake LLM provider. Then it checks `blocks.csv`,
+In the version 1 block it sends two chat messages with the fake LLM provider. In the system block it opens the hint
+lock once by trying the hint (blanks + Run) and once by waiting (`HINT_UNLOCK_SECONDS=50`, so 2.5 s). Then it checks `blocks.csv`,
 `events.csv` (the chat log), `attempts.csv` and `participants.csv`. It takes about 25 s.
 
 - It uses the **built** frontend: run `make e2e` (rebuild + test), or `cd frontend; npm run build` before `pytest`.
@@ -199,6 +205,8 @@ In the version 1 block it sends two chat messages with the fake LLM provider. Th
 | `ASK_MANIP_CHECK` | `true` | Ask the manipulation check question after each block. `false`: not shown, and `manip_check` is empty in exports. |
 | `DB_PATH` | `data/study.db` | SQLite file (the `data/` folder is gitignored). |
 | `ALLOW_REMOTE_ADMIN` | `false` | `true` lets other computers open `/admin`. By default only the server laptop can. |
+| `HINT_UNLOCK_SECONDS` | `30` | System tutor: after hint levels 1–3 the button is locked this long (× `TIME_SCALE`) unless the participant tries the hint first. Must stay below 60 (3 locks < 180 s), the validator checks it. |
+| `HINT_UNLOCK_REQUIRES_RUN` | `true` | System tutor: trying the hint = changing a blank **and** clicking Run. `false`: changing a blank is enough. |
 | `LLM_PROVIDER` | `openai_compatible` | `fake` = canned replies with no network (development, demos, tests). |
 | `LLM_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint. |
 | `LLM_MODEL` | `gpt-4o-mini` | |
@@ -230,6 +238,8 @@ It is never stored in a file.
   - A `_review` entry marks a text that still needs the team's approval. **The consent and debrief texts are drafts**,
     and the validator warns until you replace them and delete their `_review` line.
   - `tutor.chat`: the chat panel's texts (placeholder, Send, "Tutor is typing…", the error and limit messages).
+  - `tutor.locked_button`, `tutor.locked_help`, `tutor.locked_help_no_run`, `tutor.unlocked`: the system tutor's
+    locked button. Keep `{time}` in the two help texts: it is replaced by the countdown (e.g. `0:24`).
 - `content/llm_prompts.json`: the version 1 chatbot's system prompt.
   - **Placeholders:** the server fills in `{statement}`, `{skeleton}` and `{blanks}` (the problem and the
     participant's current answers).
