@@ -1,9 +1,95 @@
 # PLAN – "Who Controls the Help?" experiment app
 
-## v2 – SPEC_CHANGES_v2.md (current work)
+## v3 – SPEC_CHANGES_v3.md (current work)
 
-`SPEC_CHANGES_v2.md` updates the app for the final paper. `SPEC.md` now includes it (v2); where they differ,
-`SPEC_CHANGES_v2.md` wins. Everything below the v2 section describes v1 and stays as history.
+`SPEC_CHANGES_v3.md` applies on top of `SPEC_CHANGES_v2.md`; where they conflict, v3 wins. `SPEC.md` now includes it
+(v3). The v2 section below stays valid for everything v3 does not mention.
+
+**What changes:**
+- **System-controlled tutor ("try the hint first", SPEC §6.1.1):** after each of levels 1–3 the button is locked until
+  the participant changes a blank and clicks Run, or 30 s pass. The server enforces it and logs the locks.
+  `learner` and `answer_first` are unchanged.
+- **Protection (SPEC §4.1):** no copy on the problem, hints and chat replies; no paste in the blanks; a blurred overlay
+  when the window is left; PrintScreen handling; full-screen request and banner; watermark; counters on the admin page
+  and in `blocks.csv`. The same in all three versions.
+- **UI (SPEC §3.2):** one design-token CSS file, a header with part, step, timer and progress, the same layout in all
+  versions, better blanks, Run output, tutor cards and Likert buttons, accessibility, `DESIGN.md` and screenshots.
+- **Unchanged:** the `learner` and `answer_first` tutor rules, counterbalancing, scoring, timers, the sandbox, the
+  chatbot and the Windows workarounds.
+
+### v3 steps (stop and report after each one)
+- [ ] **E1. Try each hint first** (Change 1): lock rules on the server (`HINT_UNLOCK_SECONDS`,
+      `HINT_UNLOCK_REQUIRES_RUN`), 409 + `help_request_blocked`, `hint_locked` / `hint_unlocked`, lock state restored
+      after a refresh, locked button with countdown and progress ring, new `blocks.csv` columns, tests.
+- [ ] **E2. Protection** (Change 2): copy and paste blocking, focus-loss overlay and logs, PrintScreen, full-screen
+      banner, watermark, admin counters, new columns, end-to-end test.
+- [ ] **E3. UI** (Change 3): design tokens, layout, components, accessibility, screenshots, `DESIGN.md`.
+- **v2 step D (tests) is still open.** v3 does not replace it; see decision 119.
+
+### v3 decisions (numbering continues from v2)
+
+118. **The v3 work is on a git branch `v3`,** created from `v2` (which is not merged into `main` yet).
+     `SPEC_CHANGES_v3.md` is committed as is on `v3`. Nothing is pushed.
+119. **v2 step D stays open.** Its tests (chat endpoint, limit, `contains_solution`, admin localhost restriction, key
+     never in logs/exports...) are still to write when you ask for them. Each v3 step adds and updates its own tests,
+     and the suite stays green after every step.
+120. **SPEC.md keeps its section numbers.** v3 material is in §3.2 (UI), §4.1 (protection) and §6.1.1 (try first),
+     plus rows in the §10 events, §11 columns and §12 admin lists, and the E1–E3 steps in §14.
+
+Step E1:
+
+121. **The unlock delay follows `TIME_SCALE`,** like every timer: `HINT_UNLOCK_SECONDS × the session's time scale`.
+     Level 4 is then reachable at any scale (3 × 30 s = 90 s < 180 s), and pilots at `TIME_SCALE=0.1` wait 3 s.
+     The end-to-end test (scale 0.05) waits 1.5 s.
+122. **"Changed a blank since level L was shown"** means: the 4 blanks of the Run differ from the 4 blanks at the
+     moment level L was shown. To know them, the help request now sends the current blanks, and `help_requested`
+     stores them (`answers`, in both hint modes). A request without blanks uses the last saved draft. Typing something
+     and then deleting it is not a change.
+123. **A Run needs all 4 blanks filled** (existing rule: the browser says "Fill in all blanks" and does not call the
+     server). Such a click is not an attempt; the timer still unlocks the button within 30 s. Changing the Run rule
+     would change the problem screen in all versions.
+124. **`HINT_UNLOCK_REQUIRES_RUN=false`:** changing a blank is enough. The browser enables the button as soon as a
+     blank differs from the blanks at level L, and the server checks the blanks sent with the help request.
+125. **When `hint_unlocked` is logged:**
+     - **attempt:** at the Run that opens the lock; `seconds_since_shown` = Run time − time level L was shown.
+     - **timer:** the server notices it at the participant's next help request, Run or submission of that problem
+       (timeouts included). `seconds_since_shown` is the delay itself, the exact moment the button unlocked.
+     - A timer that would end after the problem's deadline does not count, and a lock still closed when the problem
+       ends is not logged as unlocked.
+     - If the timer had already run out when an attempt arrives, the reason is `timer` (it came first).
+126. **Blocked request:** HTTP 409 with `{"code": "HINT_LOCKED", "lock": ...}`, so the browser can show the right
+     countdown. `help_request_blocked` (requested level, locked level, seconds since shown) is saved even though the
+     request fails. A request for a level that is already shown stays a silent no-op, as before.
+127. **`hint_locked`** payload: the level and `unlock_after_s` (the scaled delay).
+128. **Metrics:**
+     - `unlock_by_attempt_count` / `unlock_by_timer_count` count the `hint_unlocked` events of the block's training
+       problems: always 0 for `learner` (no lock), empty for `answer_first`.
+     - `mean_time_between_hints_s`: every gap between two consecutive hints on the same training problem, pooled over
+       the block's 2 problems (browser clock when both events have it). Empty when no problem had 2 hints, and for
+       `answer_first`.
+     - The 3 columns come right after `time_to_first_help_s`.
+129. **Run and the session lock:** the code still runs outside the lock (up to 2 s), then the lock is taken to log
+     `code_run` and check the unlock, so a Run and a help request never decide the same unlock twice.
+130. **Locked-state UI:** the same button in the same place, disabled, with the text "Try this hint first"; under it
+     the helper text with a live `m:ss` countdown and a small progress ring; when it unlocks, a short highlight
+     (none with `prefers-reduced-motion`) and an `aria-live` "Next hint available". The texts are in `texts.json`
+     (`tutor.locked_button`, `tutor.locked_help`, `tutor.locked_help_no_run`, `tutor.unlocked`, `{time}` placeholder)
+     and the validator checks them. The full visual redesign is E3.
+131. **The validator also checks the setting:** `3 × HINT_UNLOCK_SECONDS` must be shorter than the training time
+     limit, so a wrong `.env` cannot make level 4 unreachable.
+132. **The `system` version intro text is unchanged** (v3 does not mention it). See the questions.
+
+### v3 questions
+None blocking. For the team:
+- The `system` version intro does not mention that each hint must be tried first; the locked button explains it.
+  You may want to add a sentence to `version_intro.system` in `texts.json` (for example "After each hint, try it in
+  your code before asking for the next one.").
+
+## v2 – SPEC_CHANGES_v2.md
+
+`SPEC_CHANGES_v2.md` updates the app for the final paper. `SPEC.md` now includes it (v2, then v3); where they
+differ, `SPEC_CHANGES_v2.md` wins over v1 and `SPEC_CHANGES_v3.md` wins over both. Everything below the v2 section
+describes v1 and stays as history.
 
 **What changes:**
 - **Measures (final paper):** no pre-test (27 steps, ~45 min), the outcome is the post-test score, the prediction is

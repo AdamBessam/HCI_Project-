@@ -1,11 +1,14 @@
-# SPEC – "Who Controls the Help?" experiment app (v2)
+# SPEC – "Who Controls the Help?" experiment app (v3)
 
 This file is the single source of truth for the app. Read it fully before writing code.
 If something is not in this spec, choose the simplest option and write it down in `PLAN.md` under "Decisions".
 
 **Version 2** merges `SPEC_CHANGES_v2.md` (final paper measures, a GPT-4o mini chatbot for version 1, use over the
-local network) into the first version. Section numbers are unchanged, so references such as "SPEC §11" in the code
-stay valid. v2 material is added as subsections (§3.1, §6.2, §11.1) or inside the existing sections.
+local network) into the first version. **Version 3** adds `SPEC_CHANGES_v3.md` on top of it: the system-controlled
+tutor makes the participant try each hint before the next one (§6.1.1), screenshot and copy protection (§4.1), and a
+UI design that is identical across the three versions (§3.2). Section numbers are unchanged, so references such as
+"SPEC §11" in the code stay valid. v2 and v3 material is added as subsections (§3.1, §3.2, §4.1, §6.1.1, §6.2,
+§11.1) or inside the existing sections.
 
 ---
 
@@ -20,7 +23,7 @@ We compare 3 versions of the tutor:
 | Version id | Name | Behaviour |
 |---|---|---|
 | `answer_first` | Free chatbot (baseline) | A chat backed by OpenAI GPT-4o mini. The participant can ask anything, the way students use ChatGPT today (§6.2). |
-| `system` | System-controlled hints | 4 stored hint levels. Each help request reveals only the next level, in order 1 → 2 → 3 → 4. No skipping. |
+| `system` | System-controlled hints | 4 stored hint levels. Each help request reveals only the next level, in order 1 → 2 → 3 → 4. No skipping. The tutor also decides *when*: after a hint, the participant must try it (or wait 30 s) before the next one (§6.1.1). |
 | `learner` | Learner-controlled hints | The same 4 stored hint levels, all available from the start; the participant opens any level, any time. |
 
 `system` and `learner` use identical pre-written hints; only who decides which hint is shown changes. They use buttons
@@ -60,7 +63,8 @@ to create sessions, watch them, and export data.
 ## 3. Stack and constraints
 
 - **Backend:** Python 3.11+, FastAPI, SQLModel on SQLite (`data/study.db`), pytest.
-- **Frontend:** React + Vite + TypeScript. Plain CSS (no UI framework needed). Clean, neutral, academic look.
+- **Frontend:** React + Vite + TypeScript. Plain CSS (no UI framework needed). Clean, neutral, academic look, from one
+  file of design tokens (§3.2).
 - **Run modes:**
   - `python run.py` → the normal way to start the app (§3.1): asks for the OpenAI API key, then serves the built
     frontend and the API on `0.0.0.0:8000`.
@@ -72,7 +76,9 @@ to create sessions, watch them, and export data.
   - `LLM_PROVIDER=openai_compatible`, `LLM_BASE_URL=https://api.openai.com/v1`, `LLM_MODEL=gpt-4o-mini`,
     `LLM_TEMPERATURE=0`, `LLM_SEED=42`, `LLM_MAX_TOKENS=700`, `LLM_TIMEOUT_S=60`,
     `LLM_PRICE_INPUT_PER_M=0.15`, `LLM_PRICE_OUTPUT_PER_M=0.60`, `LLM_MAX_MESSAGES_PER_STUDENT=10` (§6.2);
-  - `ALLOW_REMOTE_ADMIN` (default `false`, §3.1).
+  - `ALLOW_REMOTE_ADMIN` (default `false`, §3.1);
+  - `HINT_UNLOCK_SECONDS=30`, `HINT_UNLOCK_REQUIRES_RUN=true` (§6.1.1);
+  - `INTEGRITY_AWAY_LIMIT_S=20` (§4.1).
   - The API key is **never** in a file (§6.2.5).
 - UI language: **English**. All participant-facing texts live in `content/texts.json` so we can edit them without touching code.
 - Keep the code simple and readable: students will maintain it. Prefer plain functions over clever abstractions.
@@ -87,6 +93,42 @@ to create sessions, watch them, and export data.
 - `/admin` (the page and its API) only accepts requests from localhost unless `ALLOW_REMOTE_ADMIN=true`.
 - README: how to find the IP (`ipconfig`), allow port 8000 in the Windows firewall (private network), and what to do
   if the university Wi-Fi blocks device-to-device connections (phone hotspot or small router).
+
+### 3.2 UI design (identical across versions)
+**Principle:** clear, calm and **visually identical across the three versions**. Only the tutor's behaviour differs,
+so the visual design must not become a second difference between conditions.
+
+- **Design system:** one CSS file of design tokens (colours, spacing on a 4/8 px scale, radius, font sizes, shadows).
+  Light theme, neutral palette with one accent colour, text contrast at least 4.5:1 (WCAG AA). System UI font for
+  text; monospace for code ("JetBrains Mono", fallback Consolas), at least 15 px. Respect `prefers-reduced-motion`.
+- **Header on every screen:** "Part 1 of 3", the step name ("Practice" / "Test" / "Questions"), the timer on the
+  right, and a thin progress bar for the whole session. **Never show version names.**
+- **Training layout:** problem and code on the left (about 60%), "AI Tutor" panel on the right (about 40%), same size
+  and position in all versions; it stacks vertically below 1100 px wide. **Post-test:** the same layout without the
+  tutor panel, code area centred, with a clear "No help in this part" label.
+- **Timer:** `mm:ss`; neutral → amber below 30 s → red below 10 s, always with text too (not colour only);
+  `aria-live` announcements at 1 minute and 10 seconds.
+- **Code skeleton:** blanks are inline inputs that grow with their content, with a clear focus ring and a "…"
+  placeholder. Tab / Shift+Tab moves between blanks; Ctrl+Enter runs the code. The Run output panel under the code is
+  monospace, with output and errors visually distinct (icon + colour + label); it never says correct or incorrect.
+  Submit is the primary button; with empty blanks it asks "2 blanks are empty. Submit anyway?" (error prevention).
+- **Tutor panel:** hints are stacked cards showing the level number and label, with code formatted; the newest card is
+  highlighted and scrolled into view. `system`: one primary button plus the locked state of §6.1.1. `learner`: the 4
+  levels as a vertical list of buttons showing which ones are already opened; same cards. `answer_first`: message
+  bubbles, Markdown and code rendering, typing indicator, Send disabled while waiting, an input that grows, Enter to
+  send and Shift+Enter for a new line. An empty-state sentence per version, from `texts.json`.
+- **Other screens:** version intro with a small static illustration of how the help panel works in this part, plus a
+  "Start" button. Questionnaires: Likert items as large clickable 1–7 buttons with labels at both ends, required
+  answers clearly marked, fully usable with the keyboard. Loading states for every network call, no layout jumps,
+  short confirmation toasts.
+- **Accessibility:** every control reachable with the keyboard, visible focus, labels and `aria` attributes on buttons
+  and inputs.
+- **Microcopy:** plain, short English; the same verbs everywhere (Run, Submit, Ask the tutor).
+- **Documentation:** `DESIGN.md` gives the rationale for each design choice, linked to HCI principles (Nielsen's
+  heuristics: visibility of system status, consistency, error prevention, recognition rather than recall) and to the
+  need to keep the versions visually identical. Playwright screenshots of every screen type in each version at
+  1366×768 and 1920×1080 are saved in `docs/screenshots/`, checked for overlap, overflow or cut-off text, and the
+  final ones are included in `DESIGN.md`.
 
 ---
 
@@ -111,7 +153,7 @@ That is 27 steps: consent, background, tutorial, 3 × 7 block steps, break (afte
 
 | Step type | Content | Time limit (× TIME_SCALE) |
 |---|---|---|
-| `consent` | Consent text + "I agree" button | none |
+| `consent` | Consent text + "I agree" button (it also requests full screen, §4.1) | none |
 | `background` | Background questions (§9) | none |
 | `tutorial` | Neutral practice problem (find the max of a list) showing the skeleton, blanks, Run button and timer. **No tutor panel** in the tutorial. Not scored for the study. | 120 s |
 | `version_intro` | Explains how help works in this block (text per version in `texts.json`). Button "Start" | none |
@@ -133,6 +175,30 @@ Version intro texts (neutral wording, never say "learner-controlled" to particip
 - `answer_first`: "In this part, you can chat with the AI tutor and ask it anything, as you would with ChatGPT."
 - `system`: "In this part, each time you ask the tutor for help, it shows the next hint, from a small hint to the full solution, in order."
 - `learner`: "In this part, you can open any of the 4 help levels, from a small hint to the full solution, whenever you want."
+
+### 4.1 Screenshot and copy protection (deter, detect, protect the post-test)
+A web page **cannot** block screenshots (PrintScreen, Snipping Tool, phone camera). The goal is to deter, detect and
+log, and above all to stop hint or solution content from reaching the post-test. The same rules apply in all three
+versions, so they are not a difference between conditions.
+
+- **Copy:** text selection, copy, cut, drag and the right-click menu are disabled on the problem statement, the hints
+  and the chat replies. Log `copy_attempt`.
+- **Paste:** paste and drop are blocked in all blanks (training and post-test): participants type their answers. A
+  small toast "Pasting is disabled in this study" is shown and `paste_blocked` is logged. Paste stays allowed in the
+  chat input.
+- **Leaving the window:** when the page is hidden or the window loses focus (`visibilitychange`, `blur`), the problem
+  and the tutor panel are covered by a blurred overlay: "Content hidden while this window is not active. Click to
+  continue." The timer keeps running. Log `focus_lost` / `focus_back` with the duration.
+- **PrintScreen:** on keyup `PrintScreen`, hide the content for 2 seconds, try to clear the clipboard
+  (`navigator.clipboard.writeText("")`, failures ignored), and log `screenshot_key`.
+- **Full screen:** the consent screen's button requests full screen. If the participant leaves full screen during a
+  timed step, a banner "Please return to full screen" with a button is shown and `fullscreen_exit` is logged. Progress
+  is never blocked.
+- **Watermark:** a faint tiled watermark with the participant code (e.g. "P07", opacity about 6%,
+  `pointer-events: none`) over the problem and tutor areas, so a leaked screenshot can be traced.
+- **Consent text** adds: "Please do not take screenshots, photos or copies of the exercises or the tutor's help, and
+  stay in this window until the end of the session."
+- **Experimenter page and exports:** see §11 and §12 (counters per session, warning above `INTEGRITY_AWAY_LIMIT_S`).
 
 ---
 
@@ -181,10 +247,41 @@ Hint levels and labels:
 | 4 | Full solution | the completed skeleton |
 
 Behaviour per mode (hints reset for each new problem):
-- `system`: one button **"Ask the tutor for help"**. Each click reveals the next level (1, then 2, then 3, then 4). Revealed levels stay visible, stacked. Button disabled after level 4.
-- `learner`: four buttons (Small hint / Hint / Detailed hint / Full solution), clickable in any order. Opened levels stay visible.
+- `system`: one button **"Ask the tutor for help"**. Each click reveals the next level (1, then 2, then 3, then 4). Revealed levels stay visible, stacked. Button disabled after level 4. The button is also locked for a while after each of levels 1–3 (§6.1.1).
+- `learner`: four buttons (Small hint / Hint / Detailed hint / Full solution), clickable in any order. Opened levels stay visible. No lock.
 
 Every click is logged (§10).
+
+#### 6.1.1 Try each hint before the next one (`system` only)
+**Why:** in the system-controlled version the tutor decides not only *which* level comes next but also *when*. This
+prevents clicking through all hints in a few seconds ("gaming the system", Baker et al.) and follows the
+recommendation to let learners try on their own before more AI help (Kosmyna et al.).
+
+Rules (version `system`, training steps only):
+- The first hint is available immediately.
+- After level L (1, 2 or 3) is shown, the "Ask the tutor for help" button is **locked**.
+- It **unlocks** as soon as **one** of these is true:
+  - **attempt:** the participant changed at least one blank since level L was shown **and** clicked Run;
+  - **timer:** `HINT_UNLOCK_SECONDS` (default **30**) have passed since level L was shown.
+- No lock after level 4 (it is the last level).
+- Config: `HINT_UNLOCK_SECONDS=30`, `HINT_UNLOCK_REQUIRES_RUN=true` (`false`: changing a blank is enough, no Run needed).
+- The `learner` and `answer_first` versions are **unchanged** (no lock): free choice is the manipulation.
+
+Locked-state UI:
+- Button text: "Try this hint first". Helper text under it: "Change your code and click Run to unlock the next hint,
+  or wait 0:24." (live countdown + small progress ring).
+- When it unlocks: the button is enabled again, with a short highlight and an `aria-live` announcement "Next hint
+  available".
+
+Enforcement and robustness:
+- The **server** enforces the rule: a help request in `system` mode before unlock is rejected (HTTP 409) and logged
+  (`help_request_blocked`).
+- After a page refresh, the lock state and countdown are restored from server timestamps.
+- Level 4 can always be reached within the 180-second training limit (worst case 3 × 30 s = 90 s); tested.
+
+Logging and metrics: events `hint_locked` (level), `hint_unlocked` (level, reason `attempt|timer`, seconds since
+shown), `help_request_blocked` (§10); `blocks.csv` columns `unlock_by_attempt_count`, `unlock_by_timer_count`,
+`mean_time_between_hints_s` (§11).
 
 ### 6.2 Chatbot (`answer_first`)
 
@@ -382,7 +479,9 @@ Table `Event`: `id, participant_id, ts_server (ms), ts_client (ms), type, block_
 
 Event types (at least):
 `session_created, consent_given, background_submitted, step_started, problem_shown, blank_changed (debounced 1 s, payload: blank index + value), code_run (payload: output or error), help_requested (payload: mode, level_shown), problem_submitted (payload: answers, reason submit|timeout), prediction_submitted, questionnaire_submitted, break_started, break_ended, debrief_submitted, session_completed, admin_override`,
-and for the chatbot (§6.2): `llm_message, llm_error, llm_limit_reached`.
+for the chatbot (§6.2): `llm_message, llm_error, llm_limit_reached`,
+for the system tutor's lock (§6.1.1): `hint_locked, hint_unlocked, help_request_blocked`,
+and for the protection (§4.1): `copy_attempt, paste_blocked, focus_lost, focus_back, screenshot_key, fullscreen_exit`.
 
 Logging must never block the UI: the client batches events and retries if the request fails.
 The API key is never logged (§6.2.5).
@@ -404,6 +503,8 @@ The API key is never logged (§6.2.5).
 | `highest_level_max` | highest level displayed in the block (0 = no help); empty for `answer_first` (not applicable) |
 | `help_requests` | number of help clicks in the block; for `answer_first`, number of participant messages |
 | `time_to_first_help_s` | mean over training problems of seconds from `problem_shown` to the first help request (or first message for `answer_first`); empty if none |
+| `unlock_by_attempt_count`, `unlock_by_timer_count` | number of locks of §6.1.1 opened by an attempt / by the timer (`system`; always 0 for `learner`, which has no lock; empty for `answer_first`) |
+| `mean_time_between_hints_s` | mean seconds between two consecutive hints on the same training problem (`system` and `learner`; empty for `answer_first`) |
 | `predicted` | predicted number of solved post-test problems, 0–2 |
 | `gap` | `predicted − post_solved`, −2 … 2 (RQ2) |
 | `perceived_control` | mean of the perceived-control items after reversing the reversed ones with `8 − x` (§9) |
@@ -412,6 +513,8 @@ The API key is never logged (§6.2.5).
 | `llm_mean_latency_ms` | mean latency of the chat replies (`answer_first` only) |
 | `llm_cost_usd` | estimated cost of the block's chat (`answer_first` only) |
 | `time_train_s, time_post_s` | time spent per phase |
+| `focus_lost_count_train`, `time_away_s_train`, `focus_lost_count_post`, `time_away_s_post` | window focus losses and total time away (§4.1), training and post-test separately |
+| `screenshot_key_count`, `paste_blocked_count`, `fullscreen_exit_count` | PrintScreen presses, blocked pastes, full-screen exits in the block (§4.1) |
 | `needs_review` | true if any attempt in the block needs review |
 
 `llm_*` columns are empty for `system` and `learner` blocks. (v1 columns `pre_score`, `gain` and `time_pre_s` are removed.)
@@ -438,6 +541,8 @@ unless `ALLOW_REMOTE_ADMIN=true` (§3.1).
 - **Session detail:** attempts with answers, per-step results, score, `needs_review`, and an input to set `override_score`.
 - **LLM status** box and "Test LLM" button; estimated LLM cost per session and in total (§6.2).
 - **Pilot tools:** "Skip current step" button (logged), and a banner when `TIME_SCALE != 1`.
+- **Integrity (§4.1), per session:** focus losses, total time away, screenshot keys, blocked pastes, full-screen exits,
+  with a warning flag when the time away during a post-test is above `INTEGRITY_AWAY_LIMIT_S` (default 20).
 - **Export** buttons (§11).
 
 ---
@@ -446,7 +551,8 @@ unless `ALLOW_REMOTE_ADMIN=true` (§3.1).
 
 ```
 Projet_HCI/
-  SPEC.md  SPEC_CHANGES_v2.md  PLAN.md  README.md  Makefile  .env.example  run.py
+  SPEC.md  SPEC_CHANGES_v2.md  SPEC_CHANGES_v3.md  PLAN.md  README.md  DESIGN.md  Makefile  .env.example  run.py
+  docs/screenshots/ (v3, §3.2)
   backend/
     main.py  config.py  db.py  models.py  plan.py  counterbalance.py  sessions.py  questionnaires.py
     content.py  runner.py  harness.py  scoring.py  metrics.py  export.py  llm.py
@@ -478,7 +584,14 @@ Projet_HCI/
 - **C.** Metrics, exports, analysis, `simulate.py` (§11, §11.1).
 - **D.** Tests: update the existing ones; add tests for the new plan, the prediction count, perceived control scoring, the chat endpoint (fake provider), the question limit, `contains_solution`, `answer_first` metrics, the admin localhost restriction, and that the API key never appears in logs or exports. The end-to-end test sends at least one chat message with `LLM_PROVIDER=fake`. All tests and the content validator must pass.
 
+**v3 (implement in this order, stop after each step and report):**
+- **E1.** Try each hint first (§6.1.1) + tests: unlock by attempt, unlock by timer, server rejection before unlock,
+  restore after refresh, level 4 reachable within the time limit, new metrics.
+- **E2.** Protection (§4.1) + tests: copy and paste blocking, focus-loss overlay and logs, PrintScreen handling,
+  full-screen banner, watermark, admin counters, new columns. Update the end-to-end test.
+- **E3.** UI (§3.2) + screenshots + `DESIGN.md`.
+
 ## 15. Definition of done (every milestone or step)
-- `pytest` passes; frontend builds with no TypeScript errors.
+- `pytest` and the content validator pass; frontend builds with no TypeScript errors.
 - README explains how to run it (v2: start with `run.py`, network setup, LLM settings).
 - `PLAN.md` updated: what was done, decisions taken, what is next.
