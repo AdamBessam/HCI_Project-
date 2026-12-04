@@ -32,11 +32,20 @@ Help measures, which depend on the version:
   cancelled calls report no tokens, so they cost 0 here).
   contains_solution is computed a few seconds after each reply; an export taken during those seconds
   counts that reply as "no solution".
+
+Protection measures (SPEC §4.1), the same in every version:
+- focus_lost_count_train / _post = focus_lost events on the block's training / post-test problems.
+- time_away_s_train / _post = the time away sent with focus_back (browser clock, from losing the window to getting
+  it back). The browser logs focus_back on the step where the window was lost, so a time away that goes on after
+  the problem ended (e.g. the timer submitted it) still counts for that problem. A window lost and never got back
+  (page closed) is counted in focus_lost_count but adds no time.
+- screenshot_key_count, paste_blocked_count, fullscreen_exit_count = those events in the block (the browser sends
+  them on problem screens only, so in practice: the training and post-test problems).
 """
 
 from sqlmodel import Session, col, select
 
-from backend import llm
+from backend import config, llm
 from backend.models import Attempt, Event, Participant, StepResponse
 from backend.questionnaires import control_items
 
@@ -50,7 +59,10 @@ BLOCK_COLUMNS = [
     "unlock_by_attempt_count", "unlock_by_timer_count", "mean_time_between_hints_s",
     "predicted", "gap", "perceived_control", "manip_check",
     "llm_messages", "llm_mean_latency_ms", "llm_cost_usd",
-    "time_train_s", "time_post_s", "needs_review",
+    "time_train_s", "time_post_s",
+    "focus_lost_count_train", "time_away_s_train", "focus_lost_count_post", "time_away_s_post",
+    "screenshot_key_count", "paste_blocked_count", "fullscreen_exit_count",
+    "needs_review",
 ]
 
 
@@ -183,6 +195,85 @@ def chat_metrics(training_steps: list[int], events: list[Event]) -> dict:
     }
 
 
+# --- protection measures (SPEC §4.1) ------------------------------------------------------------------------
+
+INTEGRITY_EVENT_TYPES = ["focus_lost", "focus_back", "screenshot_key", "paste_blocked", "fullscreen_exit"]
+
+
+def away_ms(event: Event) -> float:
+    """The time away sent with a focus_back event; 0 when it is missing or not a positive number."""
+    value = event.payload.get("away_ms")
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else 0.0
+
+
+def time_away_s(events: list[Event], steps: list[int]) -> float:
+    """Total seconds away from the window on these steps."""
+    return round(sum(away_ms(e) for e in events if e.type == "focus_back" and e.step_index in steps) / 1000, 2)
+
+
+def integrity_metrics(training_steps: list[int], post_steps: list[int], events: list[Event]) -> dict:
+    """The 7 protection columns of one block (`events`: that block's events)."""
+
+    def count(event_type, steps=None):
+        return sum(1 for e in events if e.type == event_type and (steps is None or e.step_index in steps))
+
+    return {
+        "focus_lost_count_train": count("focus_lost", training_steps),
+        "time_away_s_train": time_away_s(events, training_steps),
+        "focus_lost_count_post": count("focus_lost", post_steps),
+        "time_away_s_post": time_away_s(events, post_steps),
+        "screenshot_key_count": count("screenshot_key"),
+        "paste_blocked_count": count("paste_blocked"),
+        "fullscreen_exit_count": count("fullscreen_exit"),
+    }
+
+
+def step_indexes(participant: Participant, block_index: int, step_type: str) -> list[int]:
+    return [s["index"] for s in participant.plan if s["block_index"] == block_index and s["type"] == step_type]
+
+
+def integrity_summary(participant: Participant, events: list[Event]) -> dict:
+    """Experimenter page (SPEC §12): the session's protection counters, which are the blocks.csv columns added up
+    over the 3 blocks, and a warning when the participant was away for longer than INTEGRITY_AWAY_LIMIT_S
+    (x the session's TIME_SCALE) during one post-test problem."""
+    rows = [
+        integrity_metrics(
+            step_indexes(participant, block_index, "training"),
+            step_indexes(participant, block_index, "post_test"),
+            [e for e in events if e.block_index == block_index],
+        )
+        for block_index in range(1, len(participant.blocks) + 1)
+    ]
+    post_steps = [s["index"] for s in participant.plan if s["type"] == "post_test"]
+    longest = max((time_away_s(events, [step]) for step in post_steps), default=0.0)
+    limit = round(config.INTEGRITY_AWAY_LIMIT_S * participant.time_scale, 2)
+
+    def total(*columns):
+        return sum(row[column] for row in rows for column in columns)
+
+    return {
+        "focus_lost_count": total("focus_lost_count_train", "focus_lost_count_post"),
+        "time_away_s": round(total("time_away_s_train", "time_away_s_post"), 2),
+        "screenshot_key_count": total("screenshot_key_count"),
+        "paste_blocked_count": total("paste_blocked_count"),
+        "fullscreen_exit_count": total("fullscreen_exit_count"),
+        "longest_post_away_s": longest,  # the longest time away during one post-test problem
+        "away_limit_s": limit,
+        "away_warning": longest > limit,
+    }
+
+
+def integrity_by_participant(db: Session, participants: list[Participant]) -> dict[int, dict]:
+    """integrity_summary() for several sessions, with a single query."""
+    events = db.exec(
+        select(Event).where(
+            col(Event.type).in_(INTEGRITY_EVENT_TYPES),
+            col(Event.participant_id).in_([p.id for p in participants]),
+        )
+    ).all()
+    return {p.id: integrity_summary(p, [e for e in events if e.participant_id == p.id]) for p in participants}
+
+
 # --- one row per block -----------------------------------------------------------------------------------
 
 
@@ -204,18 +295,17 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
             matching = [r for r in responses if r.block_index == block_index and r.step_type == step_type]
             return matching[-1].data if matching else None
 
-        def step_indexes(step_type):
-            return [s["index"] for s in participant.plan if s["block_index"] == block_index and s["type"] == step_type]
-
-        post_solved = solved_count(scores("post"), len(step_indexes("post_test")))
+        training_steps = step_indexes(participant, block_index, "training")
+        post_steps = step_indexes(participant, block_index, "post_test")
+        post_solved = solved_count(scores("post"), len(post_steps))
         prediction = answers_of("prediction")
         predicted = prediction["predicted"] if prediction else None
         questionnaire = answers_of("questionnaire")
         block_events = [e for e in events if e.block_index == block_index]
         if version == "answer_first":
-            help_measures = chat_metrics(step_indexes("training"), block_events)
+            help_measures = chat_metrics(training_steps, block_events)
         else:
-            help_measures = hint_metrics(step_indexes("training"), block_events)
+            help_measures = hint_metrics(training_steps, block_events)
 
         row = {
             "participant_code": participant.code,
@@ -235,6 +325,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
             "manip_check": questionnaire.get("manip_check") if questionnaire else None,
             "time_train_s": total_seconds("train"),
             "time_post_s": total_seconds("post"),
+            **integrity_metrics(training_steps, post_steps, block_events),
             "needs_review": any(a.needs_review and a.override_score is None for a in block_attempts),
         }
         rows.append({column: row[column] for column in BLOCK_COLUMNS})
@@ -243,7 +334,9 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
 
 # --- loading from the database ----------------------------------------------------------------------
 
-METRIC_EVENT_TYPES = ["help_requested", "hint_unlocked", "llm_message", "problem_shown", "step_started"]
+METRIC_EVENT_TYPES = [
+    "help_requested", "hint_unlocked", "llm_message", "problem_shown", "step_started", *INTEGRITY_EVENT_TYPES,
+]
 
 
 def participant_block_rows(db: Session, participant: Participant) -> list[dict]:

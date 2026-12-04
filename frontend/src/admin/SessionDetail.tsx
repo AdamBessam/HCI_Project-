@@ -1,5 +1,5 @@
-// One session: assignment, current step (with the "Skip current step" pilot tool), every attempt
-// with its answers and per-step results, the score override, and the computed block metrics.
+// One session: assignment, current step (with the "Skip current step" pilot tool), the protection counters, every
+// attempt with its answers and per-step results, the score override, and the computed block metrics.
 
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -11,7 +11,7 @@ import {
   type SessionDetail,
 } from "./adminApi";
 import { formatCost } from "./LlmStatusBox";
-import { BlocksTable, StatusPill, currentStepText, formatTime } from "./SessionList";
+import { AwayWarning, BlocksTable, StatusPill, currentStepText, formatTime, integrityText } from "./SessionList";
 
 const REFRESH_MS = 5000;
 const OVERRIDE_CHOICES = [0, 25, 50, 75, 100];
@@ -95,6 +95,10 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
           )}
         </p>
       )}
+      <p>
+        Protection (training and post-test problems): {integrityText(session.integrity) || "nothing logged"}.{" "}
+        <AwayWarning integrity={session.integrity} />
+      </p>
       <BlocksTable blocks={session.blocks} />
       <div className="admin-row">
         <span>

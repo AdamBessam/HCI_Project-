@@ -1,14 +1,16 @@
 // The code skeleton in a monospace block, with an inline text input for each {{n}} placeholder.
 // The inputs are in reading order, so Tab moves to the next blank.
+// Paste and drop do nothing in the blanks: participants type their answers (SPEC §4.1).
 
 interface Props {
   skeleton: string;
   answers: string[];
   disabled: boolean;
   onChange: (index: number, value: string) => void;
+  onPasteBlocked: (index: number, action: "paste" | "drop") => void;
 }
 
-export default function CodeWithBlanks({ skeleton, answers, disabled, onChange }: Props) {
+export default function CodeWithBlanks({ skeleton, answers, disabled, onChange, onPasteBlocked }: Props) {
   // "a {{0}} b {{1}}".split(...) gives ["a ", "0", " b ", "1", ""]: odd positions are blank numbers.
   const parts = skeleton.split(/\{\{(\d+)\}\}/);
 
@@ -33,6 +35,14 @@ export default function CodeWithBlanks({ skeleton, answers, disabled, onChange }
               spellCheck={false}
               style={{ width: `${Math.max(8, value.length + 2)}ch` }}
               onChange={(event) => onChange(index, event.target.value)}
+              onPaste={(event) => {
+                event.preventDefault();
+                onPasteBlocked(index, "paste");
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                onPasteBlocked(index, "drop");
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") event.preventDefault();
               }}

@@ -6,7 +6,7 @@ POST   /api/admin/logout
 GET    /api/admin/me                         {time_scale} (401 if not logged in)
 GET    /api/admin/next-session               next participant number + assignment (?order_letter=&rotation=)
 POST   /api/admin/sessions                   create the next session {order_letter?, rotation?}
-GET    /api/admin/sessions                   all sessions with status, current step and LLM use
+GET    /api/admin/sessions                   all sessions with status, current step, LLM use and protection counters
 GET    /api/admin/sessions/{code}            one session: attempts, answers, block metrics
 POST   /api/admin/sessions/{code}/skip       {step_index} skip the current step (pilot tool)
 DELETE /api/admin/sessions/{code}            delete a session that has not started
@@ -28,7 +28,7 @@ from backend import chat, config, llm, network, sessions
 from backend.counterbalance import assign, blocks_for
 from backend.db import get_session
 from backend.export import EXPORTS
-from backend.metrics import final_score, participant_block_rows
+from backend.metrics import final_score, integrity_by_participant, participant_block_rows
 from backend.models import Attempt, Participant, StepResponse
 
 COOKIE_NAME = "hci_admin"
@@ -93,7 +93,9 @@ def find_by_code(db: Session, code: str) -> Participant:
 NO_LLM_USE = {"llm_messages": 0, "llm_errors": 0, "llm_cost_usd": 0.0}
 
 
-def session_summary(participant: Participant, needs_review_count: int = 0, llm_use: dict | None = None) -> dict:
+def session_summary(
+    participant: Participant, needs_review_count: int = 0, llm_use: dict | None = None, integrity: dict | None = None
+) -> dict:
     step = participant.plan[participant.current_step]
     return {
         "code": participant.code,
@@ -113,6 +115,7 @@ def session_summary(participant: Participant, needs_review_count: int = 0, llm_u
         "completed_at_ms": participant.completed_at_ms,
         "needs_review_count": needs_review_count,
         **(llm_use or NO_LLM_USE),  # chat messages, failed LLM calls (the session is flagged), estimated cost
+        "integrity": integrity,  # protection counters and the post-test warning (SPEC §4.1); list and detail only
     }
 
 
@@ -200,8 +203,10 @@ def list_sessions(db: Session = Depends(get_session)):
     ).all()
     llm_use = chat.llm_usage(db)
     participants = db.exec(select(Participant).order_by(Participant.number)).all()
+    integrity = integrity_by_participant(db, participants)
     return [
-        session_summary(p, sum(1 for a in to_review if a.participant_id == p.id), llm_use.get(p.id)) for p in participants
+        session_summary(p, sum(1 for a in to_review if a.participant_id == p.id), llm_use.get(p.id), integrity[p.id])
+        for p in participants
     ]
 
 
@@ -214,7 +219,10 @@ def session_detail(code: str, request: Request, db: Session = Depends(get_sessio
     ).all()
     to_review = sum(1 for a in attempts if a.needs_review and a.override_score is None)
     return {
-        **session_summary(participant, to_review, chat.llm_usage(db).get(participant.id)),
+        **session_summary(
+            participant, to_review, chat.llm_usage(db).get(participant.id),
+            integrity_by_participant(db, [participant])[participant.id],
+        ),
         "participant_url": network.participant_url(request, participant.token),
         "attempts": [attempt_info(a) for a in attempts],
         "responses": [

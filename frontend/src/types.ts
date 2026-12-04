@@ -77,6 +77,7 @@ export type ChatEvent =
 
 export interface SessionState {
   status: "created" | "in_progress" | "completed";
+  participant_code: string; // e.g. "P07": the watermark on problem screens (SPEC §4.1)
   step: Step;
   total_steps: number;
   ask_manip_check: boolean; // questionnaire steps: show the manipulation check question (ASK_MANIP_CHECK)
@@ -116,6 +117,15 @@ export interface UiTexts {
   continue_button: string;
   answer_all: string;
   connection_problem: string;
+}
+
+/** Screenshot and copy protection on the problem screens (SPEC §4.1). */
+export interface ProtectionTexts {
+  paste_blocked: string;
+  window_inactive: string;
+  screenshot: string;
+  fullscreen_banner: string;
+  fullscreen_button: string;
 }
 
 export interface ConsentTexts {
@@ -194,6 +204,7 @@ export interface TutorTexts {
 
 export interface Texts {
   ui: UiTexts;
+  protection: ProtectionTexts;
   consent: ConsentTexts;
   background: BackgroundTexts;
   version_intro: Record<Version, string>;

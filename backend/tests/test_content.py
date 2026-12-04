@@ -100,6 +100,20 @@ def test_validator_checks_the_hint_lock_texts(tmp_path):
     assert "tutor.locked_help must contain {time}" in out
 
 
+def test_validator_checks_the_protection_texts(tmp_path):
+    texts = load_texts()
+    texts["protection"]["paste_blocked"] = " "
+    del texts["protection"]["fullscreen_button"]
+    path = tmp_path / "texts.json"
+    path.write_text(json.dumps(texts), encoding="utf-8")
+    out = run_validator("--texts", str(path)).stdout
+    assert "protection needs a non-empty text for: paste_blocked, fullscreen_button" in out
+
+    del texts["protection"]
+    path.write_text(json.dumps(texts), encoding="utf-8")
+    assert "missing sections: protection" in run_validator("--texts", str(path)).stdout
+
+
 def test_validator_checks_that_level_4_stays_reachable():
     assert "OK       settings (HINT_UNLOCK_SECONDS)" in run_validator().stdout
     result = run_validator(env={"HINT_UNLOCK_SECONDS": "60"})  # 3 x 60 s = the whole 180-second problem

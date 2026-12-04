@@ -21,7 +21,7 @@
 - [x] **E1. Try each hint first** (Change 1): lock rules on the server (`HINT_UNLOCK_SECONDS`,
       `HINT_UNLOCK_REQUIRES_RUN`), 409 + `help_request_blocked`, `hint_locked` / `hint_unlocked`, lock state restored
       after a refresh, locked button with countdown and progress ring, new `blocks.csv` columns, tests.
-- [ ] **E2. Protection** (Change 2): copy and paste blocking, focus-loss overlay and logs, PrintScreen, full-screen
+- [x] **E2. Protection** (Change 2): copy and paste blocking, focus-loss overlay and logs, PrintScreen, full-screen
       banner, watermark, admin counters, new columns, end-to-end test.
 - [ ] **E3. UI** (Change 3): design tokens, layout, components, accessibility, screenshots, `DESIGN.md`.
 - **v2 step D (tests) is still open.** v3 does not replace it; see decision 119.
@@ -86,8 +86,76 @@ Step E1:
 135. **`simulate.py`** fills the 3 new columns with invented values (system locks opened by attempt or timer, shorter
      gaps for learner). They are not analysed: v3 adds no statistical test.
 
+Step E2:
+
+136. **Where the protection applies:** on the problem screens (tutorial, training, post-test), the only screens that
+     show exercises, hints or solutions. The "timed step" of the full-screen rule means these screens: the break is
+     timed too, but it is a rest with nothing to protect, so it has no banner. Leaving the window is logged on every
+     step (`focus_lost` / `focus_back` replace v1's `visibility_changed`), but only training and post-test problems
+     count in `blocks.csv`.
+137. **Copy blocking covers the whole problem screen** (title, statement, example, code, Run output, hints, chat), not
+     only the statement, the hints and the chat replies: one rule is simpler, and nothing on that screen needs to be
+     copied. The participant's own inputs (the blanks, the chat box) stay selectable. `copy_attempt` payload:
+     `action` (`copy`, `cut`, `context_menu`, `drag`) and `area` (`problem`, `hints`, `chat`).
+138. **Paste and drop in a blank** do nothing; `paste_blocked` payload: the blank `index` and `action` (`paste` or
+     `drop`). The message stays 3 s.
+139. **Leaving the window:**
+     - **When:** the window is lost on `blur` or when the page is hidden, and back on `focus` (or when the page is
+       visible again with the focus).
+     - **Payloads:** `focus_lost {reason: blur | hidden}`, `focus_back {away_ms}` (browser clock).
+     - **Which step:** both events are logged on the step where the window was lost. A time away is never split, and
+       an absence that goes on after the problem ended (the timer submitted it) counts for that problem.
+     - **The cover:** it stays after the participant is back, until they click ("Click to continue"). It covers the
+       whole window, not only the two panels, so scrolling cannot show anything. It shows the timer, which keeps
+       running. A focused Continue button makes it usable with the keyboard.
+140. **Nothing is logged when a page opens without the focus:** only changes are tracked, so a page opened in the
+     background does not count as an absence.
+141. **PrintScreen:** on `keyup` (Windows does not always send `keydown`). Emptying the clipboard often fails: over
+     plain HTTP on the local network the page has no clipboard access at all. The failure is ignored. During the
+     2 seconds the screen says "Content hidden. Please do not take screenshots of the exercises." (`texts.json`).
+142. **Full screen:**
+     - **Requested by** the consent's "I agree" button (v3 says "Start"; "I agree" is the consent screen's only button).
+     - **The banner** shows whenever a problem screen is not in full screen, also when full screen was never entered
+       (refused, or after a refresh, which always leaves full screen).
+     - **`fullscreen_exit`** is logged only when a problem screen actually leaves full screen.
+     - **Without the Fullscreen API** (`document.fullscreenEnabled` false) there is no banner.
+     - **The browser's own full screen (F11)** is not the page's full screen: the banner shows, and its button
+       switches.
+143. **Watermark:** the state now includes `participant_code`. The code is an SVG text tiled as a CSS background
+     (rotated, 6% opacity, `pointer-events: none`) over the whole problem layout: the problem and the tutor.
+144. **Metrics:**
+     - **Counts:** `focus_lost_count_*` count `focus_lost` by the step's type. `time_away_s_*` add up the `away_ms`
+       of `focus_back`; a missing or invalid value adds nothing, and so does a window lost and never got back (page
+       closed).
+     - **Block events:** `screenshot_key_count`, `paste_blocked_count` and `fullscreen_exit_count` count the block's
+       events (in practice its training and post-test problems).
+     - **Order:** the 7 columns come after `time_post_s`, as in the SPEC §11 table, before `needs_review`.
+     - **Copy attempts** are only in `events.csv` (v3 lists no column for them).
+145. **Experimenter page:**
+     - **Counters:** the session's `blocks.csv` columns added up over the 3 blocks (the tutorial does not count).
+     - **Warning:** when the longest time away during **one** post-test problem is above `INTEGRITY_AWAY_LIMIT_S` ×
+       the session's time scale. Like every duration of a session, the limit follows `TIME_SCALE`: pilots at 0.1
+       are flagged after 2 s.
+     - **Where:** the sessions list has a "Protection" column (a few words and the red flag), and the session detail
+       a line with the same.
+146. **Consent:** the sentence is a new paragraph after the one that describes the problems. The consent is still a
+     draft (`_review`).
+147. **Texts:** a new `texts.json` section `protection` (5 texts). The validator requires it, with non-empty texts.
+148. **End-to-end test:**
+     - **Leaving the window:** simulated with window `blur` / `focus` events (a headless browser never loses the focus).
+     - **PrintScreen:** the keyboard key.
+     - **Paste:** the real clipboard and Ctrl+V.
+     - **Full screen:** it works in headless Edge, so the test leaves it, returns with the banner's button, and
+       leaves again (the rest of the session then shows the banner, which must not get in the way).
+149. **`simulate.py`** fills the 7 columns with rare invented values. They are not analysed.
+150. **The UI of the protection** (cover, message, banner) uses the current look; E3 restyles it.
+
 ### v3 questions
 None blocking. For the team:
+- On Windows 11 the PrintScreen key opens the Snipping Tool by default, and the browser may then not see the key.
+  The window still loses the focus, so it is logged as an absence, but the capture is taken before the screen is
+  hidden. Participants use their own laptops, so we cannot change this setting. The consent sentence and the
+  watermark are the real deterrents.
 - The `system` version intro does not mention that each hint must be tried first; the locked button explains it.
   You may want to add a sentence to `version_intro.system` in `texts.json` (for example "After each hint, try it in
   your code before asking for the next one.").
@@ -129,6 +197,47 @@ None blocking. For the team:
   block of the end-to-end test.
 - **Not checked:** the 30-second wait with a real participant, and the "Next hint available" announcement with a real
   screen reader. The disabled button's grey text is faint; the E3 redesign handles the visual design.
+
+### v3 step E2 report
+- **Browser (`frontend/src/protection.tsx`, new):**
+  - `useWindowActive` logs `focus_lost` / `focus_back` on every step.
+  - `copyBlockers` turns off copy, cut, drag and the right-click menu on the problem screen, except in the blanks and
+    the chat box. Text selection is off in CSS (`.protected`).
+  - `usePrintScreen` hides the screen for 2 s, tries to empty the clipboard and logs `screenshot_key`.
+  - `useFullscreen` watches full screen. `requestFullscreen` is called by the consent's "I agree".
+  - `Watermark` tiles the participant code.
+- **Problem screen (`ProblemStep.tsx`):**
+  - The cover while the window is not active (until the participant clicks Continue) and for 2 s after PrintScreen.
+  - The full-screen banner with its button, the "Pasting is disabled" message, and the watermark.
+  - `CodeWithBlanks.tsx` blocks paste and drop in the blanks.
+- **Server:**
+  - **Events:** the browser may send the 6 protection events (`visibility_changed` is gone), and the state includes
+    `participant_code`.
+  - **`blocks.csv`:** 7 new columns after `time_post_s`.
+  - **Experimenter page:** the counters, and the warning above `INTEGRITY_AWAY_LIMIT_S` (new setting, 20 s ×
+    `TIME_SCALE`) in the sessions list and the session detail.
+- **Texts:** the `protection` section, and the consent sentence. The validator checks the section.
+- **Tests:** **228 passed** (`pytest`, including the browser test), up from 220.
+  - **New `test_integrity.py` (5 tests):** the browser's protection events are stored and `visibility_changed` is
+    ignored; `participant_code` in the state; the counters and the warning on the experimenter page (list and
+    detail); the new columns in `blocks.csv`.
+  - **Updated:**
+    - `test_metrics`: protection events in block 2, the session summary and its warning (with `TIME_SCALE`), and
+      invalid away times ignored.
+    - `test_participant_api`, and `test_content` (the validator checks the `protection` texts).
+    - **The end-to-end test** now includes:
+      - in the tutorial: text selection off, a logged right-click, the watermark, leaving full screen and returning
+        with the banner's button, PrintScreen;
+      - in a post-test problem: leaving the window (cover, then Continue) and a blocked Ctrl+V paste;
+      - at the end: the new columns, the protection events in `events.csv`, and the counters on the experimenter page.
+    - The browser test passed 5 times in a row.
+- **Validator:** 0 errors, 18 warnings (the drafts, unchanged). **Frontend:** `tsc` 0 errors, build OK.
+- **Checked in screenshots:** the watermark on a training problem, the cover with the timer, and the banner.
+- **Not checked:**
+  - A real window switch (Alt+Tab), PrintScreen and the Snipping Tool on a real Windows laptop (the test simulates
+    them).
+  - Other browsers than Edge (Chrome, Firefox, Safari on participants' laptops).
+  - A real participant's reaction to the full-screen request.
 
 ## v2 – SPEC_CHANGES_v2.md
 

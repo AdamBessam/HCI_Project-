@@ -6,6 +6,7 @@ Participant P01, order A, rotation 0. Plan step indexes (see plan.build_plan; no
     block 3 learner      / prefix_sums:    training 19 and 20, prediction 21, post 22 and 23, questionnaire 24
 
 Block 1 (answer_first) is the chatbot: its help measures come from llm_message events (SPEC §11).
+Block 2 also has protection events (SPEC §4.1): focus losses, a PrintScreen, blocked pastes, a full-screen exit.
 """
 
 import itertools
@@ -13,7 +14,7 @@ import itertools
 import pytest
 
 from backend.counterbalance import blocks_for
-from backend.metrics import BLOCK_COLUMNS, block_rows, perceived_control, solved_count
+from backend.metrics import BLOCK_COLUMNS, block_rows, integrity_summary, perceived_control, solved_count
 from backend.models import Attempt, Event, Participant, StepResponse
 from backend.plan import build_plan
 from backend.questionnaires import control_items
@@ -112,6 +113,24 @@ EVENTS = [
     event("problem_shown", 20, 3, ts_server=0, ts_client=700_000),
     event("help_requested", 20, 3, ts_server=0, ts_client=704_000, mode="learner", level_shown=3),
     event("help_requested", 20, 3, ts_server=0, ts_client=710_000, mode="learner", level_shown=4),
+    # protection (SPEC §4.1). Block 1: the window lost during the prediction is not a training or post-test problem.
+    event("focus_lost", 6, 1, ts_server=0, reason="blur"),
+    event("focus_back", 6, 1, ts_server=0, away_ms=10_000),
+    # block 2: twice away during training (4.2 s + 0.8 s), 25 s away during post 1, and post 2's window was lost
+    # and never got back (page closed: no time); one PrintScreen, two blocked pastes, one full-screen exit.
+    # Copy attempts are only in events.csv.
+    event("focus_lost", 11, 2, ts_server=0, reason="blur"),
+    event("focus_back", 11, 2, ts_server=0, away_ms=4200),
+    event("copy_attempt", 11, 2, ts_server=0, action="copy", area="hints"),
+    event("focus_lost", 12, 2, ts_server=0, reason="hidden"),
+    event("focus_back", 12, 2, ts_server=0, away_ms=800),
+    event("screenshot_key", 12, 2, ts_server=0),
+    event("focus_lost", 14, 2, ts_server=0, reason="blur"),
+    event("focus_back", 14, 2, ts_server=0, away_ms=25_000),
+    event("paste_blocked", 14, 2, ts_server=0, index=0, action="paste"),
+    event("paste_blocked", 14, 2, ts_server=0, index=2, action="drop"),
+    event("focus_lost", 15, 2, ts_server=0, reason="blur"),
+    event("fullscreen_exit", 15, 2, ts_server=0),
 ]
 
 RESPONSES = [
@@ -126,6 +145,10 @@ RESPONSES = [
 ASSIGNMENT = {"participant_code": "P01", "number": 1, "order_letter": "A", "rotation": 0}
 NO_LLM = {"llm_messages": None, "llm_mean_latency_ms": None, "llm_cost_usd": None}
 NO_HINT_LOCK = {"unlock_by_attempt_count": None, "unlock_by_timer_count": None, "mean_time_between_hints_s": None}
+NO_PROTECTION_EVENT = {
+    "focus_lost_count_train": 0, "time_away_s_train": 0.0, "focus_lost_count_post": 0, "time_away_s_post": 0.0,
+    "screenshot_key_count": 0, "paste_blocked_count": 0, "fullscreen_exit_count": 0,
+}
 
 
 @pytest.fixture
@@ -155,6 +178,7 @@ def test_block_1_answer_first_uses_the_chat(rows):
         "llm_mean_latency_ms": 2000,  # complete replies only: (1500 + 2500 + 2000) / 3
         "llm_cost_usd": 0.00054,  # (600 x 0.15 + 750 x 0.60) / 1 000 000
         "time_train_s": 150.0, "time_post_s": 230.0,
+        **NO_PROTECTION_EVENT,  # the window lost during the prediction does not count
         "needs_review": False,  # the flagged attempt has an override
     }
 
@@ -170,6 +194,9 @@ def test_block_2_system(rows):
         "predicted": 1, "gap": -1,
         "perceived_control": 3.0, "manip_check": None,  # (3 + 2 + 4) / 3; no manipulation check asked
         "time_train_s": 350.0, "time_post_s": 190.0,
+        "focus_lost_count_train": 2, "time_away_s_train": 5.0,  # 4.2 + 0.8 s
+        "focus_lost_count_post": 2, "time_away_s_post": 25.0,  # post 2's window never came back: no time
+        "screenshot_key_count": 1, "paste_blocked_count": 2, "fullscreen_exit_count": 1,
         "needs_review": True,
     }
 
@@ -185,6 +212,7 @@ def test_block_3_learner_with_skipped_steps(rows):
         "mean_time_between_hints_s": 6.0,  # problem 2: levels 3 then 4, 6 s apart
         "predicted": 0, "gap": None, "perceived_control": None, "manip_check": None,
         "time_train_s": 330.0, "time_post_s": 120.0,
+        **NO_PROTECTION_EVENT,
         "needs_review": False,
     }
 
@@ -207,6 +235,29 @@ def test_session_without_data_gives_empty_cells():
         for column in ["train_score", "post_score", "post_solved", "predicted", "gap", "perceived_control", "manip_check"]:
             assert row[column] is None
         assert row["needs_review"] is False
+
+
+def test_integrity_summary_adds_up_the_blocks_and_flags_a_long_absence_in_a_post_test():
+    participant = make_participant()
+    assert integrity_summary(participant, EVENTS) == {
+        "focus_lost_count": 4, "time_away_s": 30.0,  # block 2 only: the prediction (block 1) does not count
+        "screenshot_key_count": 1, "paste_blocked_count": 2, "fullscreen_exit_count": 1,
+        "longest_post_away_s": 25.0, "away_limit_s": 20.0,
+        "away_warning": True,  # 25 s away during post 1 > INTEGRITY_AWAY_LIMIT_S (20 s)
+    }
+    participant.time_scale = 2.0  # the limit follows TIME_SCALE: 40 s
+    summary = integrity_summary(participant, EVENTS)
+    assert (summary["away_limit_s"], summary["away_warning"]) == (40.0, False)
+    # 20 s exactly is not above the limit; away times on different post-test problems are not added up
+    short_absences = [event("focus_back", 14, 2, ts_server=0, away_ms=20_000), event("focus_back", 22, 3, ts_server=0, away_ms=15_000)]
+    participant.time_scale = 1.0
+    assert integrity_summary(participant, short_absences)["away_warning"] is False
+
+
+def test_invalid_away_times_are_ignored():
+    events = [event("focus_back", 11, 2, ts_server=0, away_ms=value) for value in ["5000", -3, True, None, 1500]]
+    _, hints, _ = block_rows(make_participant(), [], [], events)
+    assert hints["time_away_s_train"] == 1.5
 
 
 def test_solved_means_a_final_score_of_100():

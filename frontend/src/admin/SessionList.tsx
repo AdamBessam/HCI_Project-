@@ -1,6 +1,7 @@
-// The list of sessions with their status, current step and chatbot use (refreshed every 5 s by AdminApp).
+// The list of sessions with their status, current step, chatbot use and protection counters (refreshed every 5 s
+// by AdminApp).
 
-import type { Block, SessionSummary } from "./adminApi";
+import type { Block, Integrity, SessionSummary } from "./adminApi";
 import { formatCost } from "./LlmStatusBox";
 
 export function formatTime(ms: number | null): string {
@@ -14,6 +15,29 @@ export function currentStepText(session: SessionSummary): string {
 
 export function StatusPill({ status }: { status: string }) {
   return <span className={`pill ${status}`}>{status.replace("_", " ")}</span>;
+}
+
+/** The protection counters (SPEC §4.1) in a few words; empty when nothing was logged. */
+export function integrityText(integrity: Integrity | null): string {
+  if (!integrity) return "";
+  const parts = [];
+  if (integrity.focus_lost_count > 0) {
+    parts.push(`left the window ${integrity.focus_lost_count}× (${integrity.time_away_s} s)`);
+  }
+  if (integrity.screenshot_key_count > 0) parts.push(`PrintScreen ${integrity.screenshot_key_count}×`);
+  if (integrity.paste_blocked_count > 0) parts.push(`paste blocked ${integrity.paste_blocked_count}×`);
+  if (integrity.fullscreen_exit_count > 0) parts.push(`left full screen ${integrity.fullscreen_exit_count}×`);
+  return parts.join(", ");
+}
+
+/** Flag: away from the window for longer than INTEGRITY_AWAY_LIMIT_S during one post-test problem. */
+export function AwayWarning({ integrity }: { integrity: Integrity | null }) {
+  if (!integrity?.away_warning) return null;
+  return (
+    <span className="pill review" title={`Limit: ${integrity.away_limit_s} s (INTEGRITY_AWAY_LIMIT_S × TIME_SCALE)`}>
+      away {integrity.longest_post_away_s} s in a post-test
+    </span>
+  );
 }
 
 export function BlocksTable({ blocks }: { blocks: Block[] }) {
@@ -62,6 +86,7 @@ export default function SessionList({ sessions, selected, onSelect }: Props) {
               <th>Started</th>
               <th>To review</th>
               <th>Chat (cost)</th>
+              <th>Protection</th>
             </tr>
           </thead>
           <tbody>
@@ -87,6 +112,9 @@ export default function SessionList({ sessions, selected, onSelect }: Props) {
                 <td>
                   {session.llm_messages > 0 && `${session.llm_messages} (${formatCost(session.llm_cost_usd)})`}
                   {session.llm_errors > 0 && <span className="pill review">LLM error × {session.llm_errors}</span>}
+                </td>
+                <td>
+                  <span className="muted">{integrityText(session.integrity)}</span> <AwayWarning integrity={session.integrity} />
                 </td>
               </tr>
             ))}

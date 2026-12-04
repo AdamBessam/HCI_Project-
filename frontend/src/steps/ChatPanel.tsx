@@ -87,7 +87,7 @@ export default function ChatPanel({ token, stepIndex, chat, texts, getAnswers, d
   }
 
   return (
-    <aside className="card tutor chat" aria-label={texts.title}>
+    <aside className="card tutor chat" aria-label={texts.title} data-area="chat">
       <h2>{texts.title}</h2>
       <div className="chat-messages" ref={listRef} aria-live="polite">
         {messages

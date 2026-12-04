@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { HttpError, getState, getTexts, submitStep, withRetry, type SubmitBody } from "./api";
 import type { EventLogger } from "./events";
+import { useWindowActive } from "./protection";
 import BackgroundStep from "./steps/BackgroundStep";
 import BreakStep from "./steps/BreakStep";
 import ConsentStep from "./steps/ConsentStep";
@@ -70,13 +71,9 @@ export default function ParticipantApp({ token, logger }: Props) {
     [state, token, reloadState],
   );
 
-  // Log when the participant leaves the page or comes back (e.g. switches to another window).
-  const stepIndex = state?.step.index ?? null;
-  useEffect(() => {
-    const onVisibilityChange = () => logger.log("visibility_changed", stepIndex, { hidden: document.hidden });
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [logger, stepIndex]);
+  // Logs when the participant leaves the window and comes back, on every step (SPEC §4.1). Problem screens hide
+  // their content while the window is not active.
+  const windowActive = useWindowActive(logger, state?.step.index ?? null);
 
   if (fatalError) return <Message text={fatalError} />;
   if (!state || !texts) {
@@ -107,6 +104,8 @@ export default function ParticipantApp({ token, logger }: Props) {
             state={currentState}
             texts={ui}
             tutorTexts={currentTexts.tutor}
+            protectionTexts={currentTexts.protection}
+            windowActive={windowActive}
             logger={logger}
             onSubmit={submit}
           />

@@ -87,6 +87,20 @@ def help_columns(version, effect, rng) -> dict:
     }
 
 
+def protection_columns(rng) -> dict:
+    """The protection counters of one block (SPEC §4.1): rare, the same in every version (nothing is analysed)."""
+    lost_train, lost_post = int(rng.poisson(0.4)), int(rng.poisson(0.15))
+    return {
+        "focus_lost_count_train": lost_train,
+        "time_away_s_train": round(sum(float(rng.uniform(1, 15)) for _ in range(lost_train)), 2),
+        "focus_lost_count_post": lost_post,
+        "time_away_s_post": round(sum(float(rng.uniform(1, 25)) for _ in range(lost_post)), 2),
+        "screenshot_key_count": int(rng.binomial(1, 0.03)),
+        "paste_blocked_count": int(rng.poisson(0.1)),
+        "fullscreen_exit_count": int(rng.poisson(0.1)),
+    }
+
+
 def simulate(n: int, seed: int = 1) -> tuple[list[dict], list[dict]]:
     rng = np.random.default_rng(seed)
     participants, blocks = [], []
@@ -124,6 +138,7 @@ def simulate(n: int, seed: int = 1) -> tuple[list[dict], list[dict]]:
                 "manip_check": int(min(7, max(1, round(control + rng.normal(0, 0.7))))),
                 "time_train_s": round(float(rng.uniform(150, 360)), 2),
                 "time_post_s": round(float(rng.uniform(120, 240)), 2),
+                **protection_columns(rng),
                 "needs_review": False,
             })
         participants.append(participant)

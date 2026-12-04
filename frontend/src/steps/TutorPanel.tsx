@@ -99,7 +99,7 @@ export default function TutorPanel(props: Props) {
   }
 
   return (
-    <aside className="card tutor" aria-label={texts.title}>
+    <aside className="card tutor" aria-label={texts.title} data-area="hints">
       <h2>{texts.title}</h2>
       {buttons}
       {failed && <p className="tutor-error">{errorText}</p>}

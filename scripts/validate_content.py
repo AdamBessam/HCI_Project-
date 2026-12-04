@@ -41,12 +41,14 @@ from backend.questionnaires import AI_USE_VALUES, FAMILIARITY_VALUES, TECHNIQUES
 from backend.scoring import find_failures, score_answers, values_match  # noqa: E402
 
 REQUIRED_TEXT_SECTIONS = [
-    "ui", "consent", "background", "version_intro", "tutor", "prediction", "questionnaire", "break", "debrief", "done",
+    "ui", "protection", "consent", "background", "version_intro", "tutor", "prediction", "questionnaire", "break",
+    "debrief", "done",
 ]
 ITEM_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")  # e.g. pc_1: the key under which the answer is stored
 CHAT_TEXT_KEYS = ["placeholder", "send_button", "you", "typing", "unavailable", "limit_reached"]  # tutor.chat
 LOCK_TEXT_KEYS = ["locked_button", "locked_help", "locked_help_no_run", "unlocked"]  # tutor: system tutor's lock
 COUNTDOWN_TEXT_KEYS = ["locked_help", "locked_help_no_run"]  # must contain {time} (the live countdown)
+PROTECTION_TEXT_KEYS = ["paste_blocked", "window_inactive", "screenshot", "fullscreen_banner", "fullscreen_button"]
 
 
 def check_example_display(problem: Problem) -> list[str]:
@@ -177,6 +179,10 @@ def check_texts(texts: dict) -> tuple[list[str], list[str]]:
     for key in COUNTDOWN_TEXT_KEYS:
         if key not in missing_lock and "{time}" not in tutor[key]:
             errors.append(f"tutor.{key} must contain {{time}} (where the countdown goes)")
+    protection = texts["protection"]
+    missing_protection = [key for key in PROTECTION_TEXT_KEYS if not str(protection.get(key, "")).strip()]
+    if missing_protection:
+        errors.append(f"protection needs a non-empty text for: {', '.join(missing_protection)}")
 
     warnings = [
         f"texts.json {name}: {section['_review']}"

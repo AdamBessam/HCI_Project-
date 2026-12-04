@@ -2,6 +2,8 @@
 
 It starts the real server (built frontend, TIME_SCALE = 0.05), creates the session on the experimenter
 page, clicks through all 27 steps as the participant, then downloads the exports.
+On the way it tries the protection (SPEC §4.1): a right-click, PrintScreen and full screen in the tutorial, and
+leaving the window and pasting in a post-test problem.
 
 Needs (the test is SKIPPED otherwise):
   - Playwright for Python (in requirements.txt);
@@ -110,6 +112,7 @@ def test_full_session_in_a_real_browser(server, browser):
     texts = load_texts()
     ui = texts["ui"]
     tutor = texts["tutor"]
+    protection = texts["protection"]
     problems = load_problems()
     screenshot_dir = os.environ.get("E2E_SCREENSHOT_DIR")
 
@@ -131,8 +134,9 @@ def test_full_session_in_a_real_browser(server, browser):
     # The admin page shows the URL with this laptop's LAN address; this test server only listens on 127.0.0.1.
     participant_url = participant_link.get_attribute("href")
     assert participant_url.startswith("http://") and "/s/" in participant_url
-    page = browser.new_context().new_page()
+    page = browser.new_context(permissions=["clipboard-read", "clipboard-write"]).new_page()
     page.goto(server + "/s/" + participant_url.split("/s/")[1])
+    fullscreen_entered = False
     chat_texts = tutor["chat"]
 
     def button(name):
@@ -161,7 +165,9 @@ def test_full_session_in_a_real_browser(server, browser):
         if kind == "consent":
             wait_for(heading(texts["consent"]["title"]))
             snap(step)
-            button(texts["consent"]["button"]).click()
+            button(texts["consent"]["button"]).click()  # also asks for full screen (the browser may refuse)
+            wait_for(heading(texts["background"]["title"]))
+            fullscreen_entered = page.evaluate("document.fullscreenElement !== null")
 
         elif kind == "background":
             background = texts["background"]
@@ -181,6 +187,23 @@ def test_full_session_in_a_real_browser(server, browser):
             button(ui["run_button"]).click()
             expect(page.locator(".run-output pre")).to_have_text("Returned: 9")
             snap(step)
+            # Protection (SPEC §4.1): the statement cannot be selected, and a right-click does nothing (logged).
+            statement = page.get_by_text(problem.statement)
+            assert statement.evaluate("element => getComputedStyle(element).userSelect") == "none"
+            statement.click(button="right")
+            assert "P01" in page.locator(".watermark").get_attribute("style")  # the participant code, tiled
+            fullscreen_banner = page.get_by_text(protection["fullscreen_banner"])
+            if fullscreen_entered:  # leaving full screen shows the banner (and logs fullscreen_exit); its button returns
+                expect(fullscreen_banner).to_have_count(0)
+                page.evaluate("document.exitFullscreen()")
+                expect(fullscreen_banner).to_be_visible()
+                button(protection["fullscreen_button"]).click()
+                expect(fullscreen_banner).to_have_count(0)
+                page.evaluate("document.exitFullscreen()")  # the rest of the session shows the banner: never a blocker
+            expect(fullscreen_banner).to_be_visible()
+            # PrintScreen hides the screen for 2 seconds (last: the cover would catch the clicks above).
+            page.keyboard.press("PrintScreen")
+            expect(page.locator(".cover", has_text=protection["screenshot"])).to_be_visible()
             # No Submit: the 6-second timer submits automatically (reason "timeout").
 
         elif kind == "version_intro":
@@ -224,6 +247,24 @@ def test_full_session_in_a_real_browser(server, browser):
             answers = list(problem.reference_blanks)
             if problem.id.endswith("post2") and step["block_index"] == 3:
                 answers[3] = ""  # one blank left empty: 75 points, so not solved
+            if problem.id.endswith("post1") and step["block_index"] == 1:  # protection (SPEC §4.1)
+                # Leaving the window hides the screen until the participant is back AND clicks.
+                cover = page.locator(".cover", has_text=protection["window_inactive"])
+                page.evaluate("window.dispatchEvent(new Event('blur'))")
+                expect(cover).to_be_visible()
+                if screenshot_dir:
+                    page.screenshot(path=os.path.join(screenshot_dir, f"{step['index']:02d}_post_test_window_left.png"))
+                page.wait_for_timeout(300)
+                page.evaluate("window.dispatchEvent(new Event('focus'))")
+                expect(cover).to_be_visible()
+                button(ui["continue_button"]).click()
+                expect(cover).to_have_count(0)
+                # Pasting in a blank does nothing: participants type their answers.
+                page.evaluate("navigator.clipboard.writeText('copied text')")
+                page.get_by_label("Blank 1").focus()
+                page.keyboard.press("Control+V")
+                expect(page.get_by_text(protection["paste_blocked"])).to_be_visible()
+                expect(page.get_by_label("Blank 1")).to_have_value("")
             fill_blanks(answers)
             snap(step)
             button(ui["submit_button"]).click()
@@ -265,7 +306,10 @@ def test_full_session_in_a_real_browser(server, browser):
 
     # --- 3. Experimenter: the sessions list shows the chat use, and the exports contain the session ---
     admin.reload()
-    expect(admin.locator(".admin-table.clickable").get_by_text("2 ($")).to_be_visible()  # 2 chat messages (cost)
+    sessions_table = admin.locator(".admin-table.clickable")
+    expect(sessions_table.get_by_text("2 ($")).to_be_visible()  # 2 chat messages (cost)
+    expect(sessions_table.get_by_text("left the window 1× (")).to_be_visible()  # protection counters
+    expect(sessions_table.get_by_text("paste blocked 1×")).to_be_visible()
     if screenshot_dir:
         admin.screenshot(path=os.path.join(screenshot_dir, "admin_end.png"), full_page=True)
 
@@ -293,12 +337,23 @@ def test_full_session_in_a_real_browser(server, browser):
     assert (blocks[2]["unlock_by_attempt_count"], blocks[2]["mean_time_between_hints_s"]) == ("0", "")  # learner
     assert all(blocks[0][column] == "" for column in ["unlock_by_attempt_count", "mean_time_between_hints_s"])
     assert all(row["perceived_control"] == "4.0" and row["manip_check"] == "4" for row in blocks)
+    # Protection (SPEC §4.1): block 1's post-test had one absence and one blocked paste; the tutorial's PrintScreen
+    # and full-screen exit are not in a block (they are in events.csv).
+    assert (blocks[0]["focus_lost_count_post"], blocks[0]["paste_blocked_count"]) == ("1", "1")
+    assert 0.2 <= float(blocks[0]["time_away_s_post"]) < 5
+    assert all(row["focus_lost_count_train"] == "0" and row["time_away_s_train"] == "0.0" for row in blocks)
+    assert all(row["screenshot_key_count"] == "0" and row["fullscreen_exit_count"] == "0" for row in blocks)
+    assert [(row["focus_lost_count_post"], row["paste_blocked_count"]) for row in blocks[1:]] == [("0", "0"), ("0", "0")]
 
     _, events = read_csv(admin_context, f"{server}/api/admin/export/events.csv")
     chat_log = [json.loads(e["payload"]) for e in events if e["type"] == "llm_message"]
     assert [m["participant_text"] for m in chat_log] == ["How should I start?", "Give me the full solution code"]
     assert [m["contains_solution"] for m in chat_log] == [False, True]  # the second reply has the full code
     assert all(m["error"] is None and m["cancelled"] is False and m["prompt_version"] for m in chat_log)
+    protection_log = [(e["type"], json.loads(e["payload"])) for e in events if e["step_index"] == "2"]  # the tutorial
+    assert ("copy_attempt", {"action": "context_menu", "area": "problem"}) in protection_log
+    assert ("screenshot_key", {}) in protection_log
+    assert protection_log.count(("fullscreen_exit", {})) == (2 if fullscreen_entered else 0)
 
     _, attempts = read_csv(admin_context, f"{server}/api/admin/export/attempts.csv")
     assert len(attempts) == 13  # tutorial + 3 x (2 train + 2 post)

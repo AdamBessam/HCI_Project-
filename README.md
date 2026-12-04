@@ -13,7 +13,8 @@ Local web app for our HCI lab study. See `SPEC.md` (the specification) and `PLAN
 **v3 is in progress** (`SPEC_CHANGES_v3.md`, on the `v3` branch):
 - **Step E1 (done):** the system-controlled tutor makes the participant try each hint (change a blank and click Run,
   or wait 30 s) before the next one.
-- **Still to come:** E2, screenshot and copy protection; E3, the UI redesign.
+- **Step E2 (done):** screenshot and copy protection on the problem screens (see "Screenshot and copy protection").
+- **Still to come:** E3, the UI redesign.
 
 **Before the study:** the team must review the problems, hints, consent and debrief texts (all drafts), then run a pilot.
 
@@ -82,7 +83,8 @@ Options: `--port 8080`, or `--host 127.0.0.1` to refuse other computers (a singl
    - If a participant uses the server laptop itself, **press "Log out"** first (or use another browser window for the
      admin page): the admin cookie lasts until the browser is closed.
 5. While sessions run, the sessions list shows each participant's current step (refreshed every 5 s) and their chat
-   use: messages, estimated cost, and a red **LLM error** flag if a chatbot call failed. Click a session to see its
+   use: messages, estimated cost, and a red **LLM error** flag if a chatbot call failed. The **Protection** column
+   counts window losses, PrintScreen presses, blocked pastes and full-screen exits (see below). Click a session to see its
    attempts, answers and computed block metrics.
 6. After the session, check the attempts marked **needs review** (the participant's own program passes all tests but
    the blank-by-blank score is below 100: maybe a different valid approach). Set an **override** score if needed.
@@ -91,6 +93,28 @@ Options: `--port 8080`, or `--host 127.0.0.1` to refuse other computers (a singl
    the participant's page afterwards. A red banner shows when `TIME_SCALE` is not 1.
 
 Refreshing the page resumes the same step, with the timer still running. The participant cannot go back.
+
+### Screenshot and copy protection (all three versions)
+
+A web page **cannot block screenshots** (PrintScreen, Snipping Tool, a phone camera). The app discourages them,
+detects them and logs them, and above all keeps the hints and solutions from being copied into the post-test. On the
+problem screens:
+- **No copying:** the problem, the hints and the chat replies cannot be selected, copied, dragged or right-clicked
+  (`copy_attempt`).
+- **No pasting:** nothing can be pasted into the blanks; a short message says "Pasting is disabled in this study"
+  (`paste_blocked`). Pasting still works in the chat box.
+- **Leaving the window:** while the participant is in another window or tab, the screen is hidden. They click
+  Continue to see it again. The timer keeps running (`focus_lost`, then `focus_back` with the time away).
+- **PrintScreen:** the screen is hidden for 2 s and the clipboard is emptied when the browser allows it
+  (`screenshot_key`). On Windows 11 the key may open the Snipping Tool instead; the window then loses focus, which
+  is logged.
+- **Full screen:** "I agree" on the consent screen turns on full screen. Without full screen (Esc, or after a
+  refresh) a banner asks the participant to return, with a button. It never blocks (`fullscreen_exit`).
+- **Watermark:** the participant code is written very faintly over the problem and the tutor, so a leaked screenshot
+  can be traced.
+
+The experimenter page shows these counters for each session, and a red **away … s in a post-test** flag when the
+participant left the window for longer than `INTEGRITY_AWAY_LIMIT_S` (20 s × `TIME_SCALE`) during one post-test problem.
 For quick pilots, set `TIME_SCALE=0.1` in `.env` before creating the session (all timers become 10x shorter).
 
 ### Local network setup
@@ -134,9 +158,9 @@ The **Export** buttons on the experimenter page download:
 | File | One row per | Content |
 |---|---|---|
 | `participants.csv` | participant | assignment, `time_scale` (filter out pilots), status, timestamps, background answers, debrief comment |
-| `blocks.csv` | participant × block | the analysis table of SPEC §11: post-test score, solved post-test problems (0–2), help use, prediction gap (predicted − solved), perceived control, chat use and cost (version 1), times. For version 1, the help columns come from the chat (messages, replies with a full solution). For the system tutor, how its locks were opened (`unlock_by_attempt_count`, `unlock_by_timer_count`), and for both hint tutors the mean time between two hints. Only sessions that have started. |
+| `blocks.csv` | participant × block | the analysis table of SPEC §11: post-test score, solved post-test problems (0–2), help use, prediction gap (predicted − solved), perceived control, chat use and cost (version 1), times. For version 1, the help columns come from the chat (messages, replies with a full solution). For the system tutor, how its locks were opened (`unlock_by_attempt_count`, `unlock_by_timer_count`), and for both hint tutors the mean time between two hints. The protection counters: window losses and time away during training and during the post-test, PrintScreen presses, blocked pastes, full-screen exits. Only sessions that have started. |
 | `attempts.csv` | submitted problem | answers, per-blank results, score, override, final score, needs review, submit reason, duration |
-| `events.csv` | logged event | every action, with the payload as JSON text. Each chatbot exchange is an `llm_message` event: participant text, full reply, model, prompt version, latency, tokens, error, `cancelled`, `contains_solution`. There are also `llm_error` and `llm_limit_reached` events. The system tutor's lock logs `hint_locked`, `hint_unlocked` (reason `attempt` or `timer`, seconds since the hint) and `help_request_blocked`; `help_requested` includes the blanks at that moment. |
+| `events.csv` | logged event | every action, with the payload as JSON text. Each chatbot exchange is an `llm_message` event: participant text, full reply, model, prompt version, latency, tokens, error, `cancelled`, `contains_solution`. There are also `llm_error` and `llm_limit_reached` events. The system tutor's lock logs `hint_locked`, `hint_unlocked` (reason `attempt` or `timer`, seconds since the hint) and `help_request_blocked`; `help_requested` includes the blanks at that moment. The protection logs `copy_attempt`, `paste_blocked`, `focus_lost` / `focus_back` (`away_ms`), `screenshot_key` and `fullscreen_exit`. |
 | `dump.json` | — | every table as JSON, plus the block metrics |
 
 CSV format: UTF-8, comma-separated, header row. An empty cell means missing (e.g. a skipped step). Booleans are
@@ -189,8 +213,10 @@ The validator fails if one of the 16 problems is missing, and the app refuses to
 `backend/tests/test_e2e.py` starts the real app (with `TIME_SCALE=0.05` and a fresh database), creates a session on
 the experimenter page, and clicks through the whole participant session in **Microsoft Edge** (Chrome on Linux/macOS).
 In the version 1 block it sends two chat messages with the fake LLM provider. In the system block it opens the hint
-lock once by trying the hint (blanks + Run) and once by waiting (`HINT_UNLOCK_SECONDS=50`, so 2.5 s). Then it checks `blocks.csv`,
-`events.csv` (the chat log), `attempts.csv` and `participants.csv`. It takes about 25 s.
+lock once by trying the hint (blanks + Run) and once by waiting (`HINT_UNLOCK_SECONDS=50`, so 2.5 s). It also tries
+the protection: a right-click, full screen and PrintScreen in the tutorial, then leaving the window and pasting in a
+post-test problem. Then it checks `blocks.csv`, `events.csv` (the chat log, the protection events), `attempts.csv`,
+`participants.csv` and the counters on the experimenter page. It takes about 25 s.
 
 - It uses the **built** frontend: run `make e2e` (rebuild + test), or `cd frontend; npm run build` before `pytest`.
 - It is skipped when Playwright, the browser or `frontend/dist` is missing. Run `pytest -m "not e2e"` to leave it out.
@@ -207,6 +233,7 @@ lock once by trying the hint (blanks + Run) and once by waiting (`HINT_UNLOCK_SE
 | `ALLOW_REMOTE_ADMIN` | `false` | `true` lets other computers open `/admin`. By default only the server laptop can. |
 | `HINT_UNLOCK_SECONDS` | `30` | System tutor: after hint levels 1–3 the button is locked this long (× `TIME_SCALE`) unless the participant tries the hint first. Must stay below 60 (3 locks < 180 s), the validator checks it. |
 | `HINT_UNLOCK_REQUIRES_RUN` | `true` | System tutor: trying the hint = changing a blank **and** clicking Run. `false`: changing a blank is enough. |
+| `INTEGRITY_AWAY_LIMIT_S` | `20` | The experimenter page flags a session when the participant left the window for longer than this (× `TIME_SCALE`) during one post-test problem. |
 | `LLM_PROVIDER` | `openai_compatible` | `fake` = canned replies with no network (development, demos, tests). |
 | `LLM_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint. |
 | `LLM_MODEL` | `gpt-4o-mini` | |
@@ -240,6 +267,8 @@ It is never stored in a file.
   - `tutor.chat`: the chat panel's texts (placeholder, Send, "Tutor is typing…", the error and limit messages).
   - `tutor.locked_button`, `tutor.locked_help`, `tutor.locked_help_no_run`, `tutor.unlocked`: the system tutor's
     locked button. Keep `{time}` in the two help texts: it is replaced by the countdown (e.g. `0:24`).
+  - `protection`: the protection messages ("Pasting is disabled in this study", the hidden-screen texts, the
+    full-screen banner and its button).
 - `content/llm_prompts.json`: the version 1 chatbot's system prompt.
   - **Placeholders:** the server fills in `{statement}`, `{skeleton}` and `{blanks}` (the problem and the
     participant's current answers).
@@ -310,6 +339,7 @@ flags the session. The app never falls back to the stored hints, because that wo
 | `backend/main.py` | FastAPI app; also serves the built frontend |
 | `frontend/src/ParticipantApp.tsx` | Asks the server for the current step and renders it by type |
 | `frontend/src/steps/ProblemStep.tsx` | Problem screen: blanks, Run, Submit, countdown with auto-submit |
+| `frontend/src/protection.tsx` | Screenshot and copy protection: window focus, copy blocking, PrintScreen, full screen, watermark |
 | `frontend/src/steps/TutorPanel.tsx` | "AI Tutor" hint panel (system and learner training): buttons, hint display |
 | `frontend/src/steps/ChatPanel.tsx` | "AI Tutor" chat (version 1 training): streamed replies, question limit |
 | `frontend/src/steps/*Step.tsx` | One file per screen: consent, background, prediction, questionnaire, break, debrief |

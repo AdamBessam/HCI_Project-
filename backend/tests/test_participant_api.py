@@ -220,10 +220,10 @@ def test_events_get_block_and_problem_from_their_step(client, engine, token):
 
 def test_clients_cannot_log_server_events(client, engine, token):
     state(client, token)
-    events = [{"type": "problem_submitted", "payload": {}}, {"type": "visibility_changed", "step_index": 999, "payload": {"hidden": True}}]
+    events = [{"type": "problem_submitted", "payload": {}}, {"type": "focus_lost", "step_index": 999, "payload": {"reason": "blur"}}]
     assert client.post(url(token, "events"), json={"events": events}).json() == {"stored": 1}
     assert query(engine, Event, type="problem_submitted") == []
-    assert query(engine, Event, type="visibility_changed")[0].step_index is None  # invalid index dropped
+    assert query(engine, Event, type="focus_lost")[0].step_index is None  # invalid index dropped
 
 
 # --- Run button ------------------------------------------------------------------------------

@@ -700,3 +700,72 @@ a.button:hover {
 .tutor .chat-form button.primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
+
+/* --- Screenshot and copy protection (SPEC §4.1) --- */
+
+/* No text selection on the problem screen, except in the participant's own inputs (blanks, chat box). */
+.protected {
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.protected input,
+.protected textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* The participant code, tiled over the problem and the tutor; clicks go through it. */
+.watermark {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.06;
+  background-repeat: repeat;
+}
+
+/* Hides the whole screen while the window is not active, and for 2 s after PrintScreen. */
+.cover {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  font-size: 1.15rem;
+  background: rgba(244, 244, 241, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  cursor: pointer;
+}
+
+.cover p {
+  max-width: 520px;
+  margin: 0;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 11;
+  background: var(--text);
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.fullscreen-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

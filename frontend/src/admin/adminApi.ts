@@ -4,6 +4,18 @@ import { HttpError, request } from "../api";
 
 export type Block = [string, string]; // [version, subtopic]
 
+/** Screenshot and copy protection counters (SPEC §4.1): the blocks.csv columns added up over the 3 blocks. */
+export interface Integrity {
+  focus_lost_count: number;
+  time_away_s: number;
+  screenshot_key_count: number;
+  paste_blocked_count: number;
+  fullscreen_exit_count: number;
+  longest_post_away_s: number; // the longest time away during one post-test problem
+  away_limit_s: number; // INTEGRITY_AWAY_LIMIT_S x the session's TIME_SCALE
+  away_warning: boolean; // longest_post_away_s > away_limit_s
+}
+
 export interface SessionSummary {
   code: string;
   number: number;
@@ -24,6 +36,7 @@ export interface SessionSummary {
   llm_messages: number; // version 1 chat messages
   llm_errors: number; // failed LLM calls: the session is flagged
   llm_cost_usd: number; // estimated
+  integrity: Integrity | null; // null right after creating a session
   participant_url?: string; // with this laptop's LAN address (create and detail only)
 }
 

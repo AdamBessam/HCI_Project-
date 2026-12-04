@@ -58,6 +58,11 @@ ALLOW_REMOTE_ADMIN = _flag("ALLOW_REMOTE_ADMIN", "false")
 HINT_UNLOCK_SECONDS = float(os.environ.get("HINT_UNLOCK_SECONDS", "30"))
 HINT_UNLOCK_REQUIRES_RUN = _flag("HINT_UNLOCK_REQUIRES_RUN", "true")
 
+# --- Screenshot and copy protection (SPEC §4.1) ---
+# The experimenter page flags a session when the participant was away from the window for longer than this during
+# one post-test problem (seconds, x TIME_SCALE like the post-test itself).
+INTEGRITY_AWAY_LIMIT_S = float(os.environ.get("INTEGRITY_AWAY_LIMIT_S", "20"))
+
 # --- Version 1 chatbot (SPEC §6.2) ---
 LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai_compatible")  # or "fake": canned replies, no network
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1")

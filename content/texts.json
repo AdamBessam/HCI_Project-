@@ -22,12 +22,22 @@
     "connection_problem": "Connection problem. Retrying..."
   },
 
+  "protection": {
+    "_note": "Screenshot and copy protection on the problem screens (SPEC 4.1), the same in all three versions.",
+    "paste_blocked": "Pasting is disabled in this study",
+    "window_inactive": "Content hidden while this window is not active. Click to continue.",
+    "screenshot": "Content hidden. Please do not take screenshots of the exercises.",
+    "fullscreen_banner": "Please return to full screen",
+    "fullscreen_button": "Return to full screen"
+  },
+
   "consent": {
     "_review": "DRAFT: replace with the consent text approved for the study.",
     "title": "Information and consent",
     "paragraphs": [
       "You are invited to take part in a study about how students learn programming techniques with an AI tutor. The session takes about 45 minutes.",
       "You will solve short Python problems by filling in blanks in code, sometimes with help from a tutor, and answer a few short questions. Some problems are timed.",
+      "Please do not take screenshots, photos or copies of the exercises or the tutor's help, and stay in this window until the end of the session.",
       "In one part of the study, the AI tutor uses OpenAI's GPT-4o mini. The messages you type in its chat are sent to OpenAI and recorded for the study. Please do not write any personal information (such as your name or e-mail address) in the chat.",
       "Taking part is voluntary. You can stop at any time, without giving a reason, by telling the experimenter.",
       "We do not record your name or any information that identifies you. Your answers and your actions in this application are stored under a participant code (for example P07) and are used only for research.",

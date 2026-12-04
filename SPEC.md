@@ -179,7 +179,8 @@ Version intro texts (neutral wording, never say "learner-controlled" to particip
 ### 4.1 Screenshot and copy protection (deter, detect, protect the post-test)
 A web page **cannot** block screenshots (PrintScreen, Snipping Tool, phone camera). The goal is to deter, detect and
 log, and above all to stop hint or solution content from reaching the post-test. The same rules apply in all three
-versions, so they are not a difference between conditions.
+versions, so they are not a difference between conditions. They apply on the problem screens (tutorial, training,
+post-test: the "timed steps" below); leaving the window is logged on every step (PLAN decisions 136–150).
 
 - **Copy:** text selection, copy, cut, drag and the right-click menu are disabled on the problem statement, the hints
   and the chat replies. Log `copy_attempt`.
