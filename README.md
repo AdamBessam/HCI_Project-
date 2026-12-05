@@ -44,6 +44,18 @@ cd frontend; npm install; cd ..
 copy .env.example .env
 ```
 
+On **Linux (Ubuntu/Debian)**, Ubuntu's own `nodejs` package is often older than 18. Install Node.js 22 LTS from
+NodeSource, then the same steps (`make install` works too):
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs    # check with: node --version
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+cd frontend && npm install && cd ..
+cp .env.example .env
+```
+
 ## Starting the app (study laptop)
 
 Build the frontend once (and again after every frontend change): `make build`, or `cd frontend; npm run build; cd ..`.
@@ -52,6 +64,9 @@ Then start the app with `run.py`:
 ```powershell
 .venv\Scripts\python.exe run.py          # or: make serve
 ```
+
+On Linux/macOS: `.venv/bin/python run.py` (or `make serve`). To pass the key without typing it there, use
+`export LLM_API_KEY="sk-..."` instead of the PowerShell `$env:` line below.
 
 1. It asks: `OpenAI API key (hidden):`. Paste the key and press Enter (nothing is shown while you type).
    - **Where the key lives:** only in the memory of this process. It is never written to a file, logged, sent to the
@@ -132,6 +147,12 @@ Participants' laptops must reach the server laptop on port 8000.
    ```
    - The network must be set as **Private** in Windows: Settings → Network & internet → Wi-Fi → (the network) →
      Private network.
+   - **On Linux:** find the address with `ip -4 -br addr` (e.g. `wlp108s0 UP 192.168.1.44/24`). If the `ufw`
+     firewall is active (`sudo ufw status`), allow port 8000 from local networks only:
+     ```bash
+     sudo ufw allow from 192.168.0.0/16 to any port 8000 proto tcp
+     ```
+     A phone hotspot may use another range (e.g. `172.20.10.x` on iPhone): add a rule for it, e.g. `from 172.16.0.0/12`.
 4. **Test before the participants arrive.** Open the participant URL on another laptop or a phone. If it doesn't
    load, check steps 1–3.
 5. **University Wi-Fi often blocks connections between devices** ("client isolation"), so the URL will never load
