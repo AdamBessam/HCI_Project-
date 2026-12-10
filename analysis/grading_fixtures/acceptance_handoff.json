@@ -1,0 +1,983 @@
+{
+  "pinned_commit": "062c7570a7609befa19b0b767e16df751f123b64",
+  "scorer_version": "semantic-context-v1",
+  "cases": [
+    {
+      "problem_id": "sw_pre",
+      "case": "one-based outgoing index, complete",
+      "answers": [
+        "sum(steps[:k])",
+        "range(1, len(steps) - k + 1)",
+        "total - steps[i-1] + steps[i+k-1]",
+        "max(best, total)"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "score": 75,
+      "program_passed": true,
+      "flagged": true,
+      "reasons": [
+        "unmodelled solution context"
+      ],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The loop represents the outgoing index as i minus one. The increment and outgoing access compensate, so every remaining window is visited."
+    },
+    {
+      "problem_id": "sw_pre",
+      "case": "one-based outgoing index, missing finish",
+      "answers": [
+        "sum(steps[:k])",
+        "range(1, len(steps) - k + 1)",
+        "total - steps[i-1] + steps[i+k-1]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The first three steps implement all window updates in one-based outgoing coordinates. Only the final operation is missing."
+    },
+    {
+      "problem_id": "sw_pre",
+      "case": "unpaired incoming term, missing finish",
+      "answers": [
+        "sum(steps[:k])",
+        "range(k, len(steps))",
+        "total + steps[i]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "observed_steps": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 0,
+      "extra_tests": [],
+      "rationale": "The seed and iteration are correct. The recurrence never subtracts the outgoing value, and the final operation is missing."
+    },
+    {
+      "problem_id": "sw_train1",
+      "case": "one-based outgoing index, complete",
+      "answers": [
+        "sum(visits[:k])",
+        "range(1, len(visits) - k + 1)",
+        "window - visits[i-1] + visits[i+k-1]",
+        "max(best, window)"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "score": 75,
+      "program_passed": true,
+      "flagged": true,
+      "reasons": [
+        "unmodelled solution context"
+      ],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The loop represents the outgoing index as i minus one. The increment and outgoing access compensate, so every remaining window is visited."
+    },
+    {
+      "problem_id": "sw_train1",
+      "case": "one-based outgoing index, missing finish",
+      "answers": [
+        "sum(visits[:k])",
+        "range(1, len(visits) - k + 1)",
+        "window - visits[i-1] + visits[i+k-1]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The first three steps implement all window updates in one-based outgoing coordinates. Only the final operation is missing."
+    },
+    {
+      "problem_id": "sw_train1",
+      "case": "unpaired incoming term, missing finish",
+      "answers": [
+        "sum(visits[:k])",
+        "range(k, len(visits))",
+        "window + visits[i]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "observed_steps": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 0,
+      "extra_tests": [],
+      "rationale": "The seed and iteration are correct. The recurrence never subtracts the outgoing value, and the final operation is missing."
+    },
+    {
+      "problem_id": "sw_train2",
+      "case": "one-based outgoing index, complete",
+      "answers": [
+        "sum(visits[:k])",
+        "range(1, len(visits) - k + 1)",
+        "window - visits[i-1] + visits[i+k-1]",
+        "sum(1 for total in totals if total >= minimum)"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "score": 75,
+      "program_passed": true,
+      "flagged": true,
+      "reasons": [
+        "unmodelled solution context"
+      ],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The loop represents the outgoing index as i minus one. The increment and outgoing access compensate, so every remaining window is visited."
+    },
+    {
+      "problem_id": "sw_train2",
+      "case": "one-based outgoing index, missing finish",
+      "answers": [
+        "sum(visits[:k])",
+        "range(1, len(visits) - k + 1)",
+        "window - visits[i-1] + visits[i+k-1]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The first three steps implement all window updates in one-based outgoing coordinates. Only the final operation is missing."
+    },
+    {
+      "problem_id": "sw_train2",
+      "case": "unpaired incoming term, missing finish",
+      "answers": [
+        "sum(visits[:k])",
+        "range(k, len(visits))",
+        "window + visits[i]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "observed_steps": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 0,
+      "extra_tests": [],
+      "rationale": "The seed and iteration are correct. The recurrence never subtracts the outgoing value, and the final operation is missing."
+    },
+    {
+      "problem_id": "sw_post1",
+      "case": "one-based outgoing index, complete",
+      "answers": [
+        "sum(rain[:k])",
+        "range(1, len(rain) - k + 1)",
+        "total - rain[i-1] + rain[i+k-1]",
+        "max(best, total)"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "score": 75,
+      "program_passed": true,
+      "flagged": true,
+      "reasons": [
+        "unmodelled solution context"
+      ],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The loop represents the outgoing index as i minus one. The increment and outgoing access compensate, so every remaining window is visited."
+    },
+    {
+      "problem_id": "sw_post1",
+      "case": "one-based outgoing index, missing finish",
+      "answers": [
+        "sum(rain[:k])",
+        "range(1, len(rain) - k + 1)",
+        "total - rain[i-1] + rain[i+k-1]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The first three steps implement all window updates in one-based outgoing coordinates. Only the final operation is missing."
+    },
+    {
+      "problem_id": "sw_post1",
+      "case": "unpaired incoming term, missing finish",
+      "answers": [
+        "sum(rain[:k])",
+        "range(k, len(rain))",
+        "total + rain[i]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "observed_steps": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 0,
+      "extra_tests": [],
+      "rationale": "The seed and iteration are correct. The recurrence never subtracts the outgoing value, and the final operation is missing."
+    },
+    {
+      "problem_id": "sw_post2",
+      "case": "one-based outgoing index, complete",
+      "answers": [
+        "sum(usage[:k])",
+        "range(1, len(usage) - k + 1)",
+        "total - usage[i-1] + usage[i+k-1]",
+        "min(lowest, total)"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "score": 75,
+      "program_passed": true,
+      "flagged": true,
+      "reasons": [
+        "unmodelled solution context"
+      ],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The loop represents the outgoing index as i minus one. The increment and outgoing access compensate, so every remaining window is visited."
+    },
+    {
+      "problem_id": "sw_post2",
+      "case": "one-based outgoing index, missing finish",
+      "answers": [
+        "sum(usage[:k])",
+        "range(1, len(usage) - k + 1)",
+        "total - usage[i-1] + usage[i+k-1]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The first three steps implement all window updates in one-based outgoing coordinates. Only the final operation is missing."
+    },
+    {
+      "problem_id": "sw_post2",
+      "case": "unpaired incoming term, missing finish",
+      "answers": [
+        "sum(usage[:k])",
+        "range(k, len(usage))",
+        "total + usage[i]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "observed_steps": [
+        true,
+        true,
+        false,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 0,
+      "extra_tests": [],
+      "rationale": "The seed and iteration are correct. The recurrence never subtracts the outgoing value, and the final operation is missing."
+    },
+    {
+      "problem_id": "ps_pre",
+      "case": "prefill first prefix, complete",
+      "answers": [
+        "[0] + sales[:1] + [0] * max(0, len(sales)-1)",
+        "range(1, len(sales))",
+        "prefix[day] + sales[day]",
+        "prefix[j + 1] - prefix[i]"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "score": 75,
+      "program_passed": true,
+      "flagged": true,
+      "reasons": [
+        "some steps required reference context",
+        "unmodelled solution context"
+      ],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The initializer sets prefix zero and safely precomputes the first value, also handling empty input. The loop starts after the prefilled entry and visits every remaining position."
+    },
+    {
+      "problem_id": "ps_pre",
+      "case": "prefill first prefix, missing query",
+      "answers": [
+        "[0] + sales[:1] + [0] * max(0, len(sales)-1)",
+        "range(1, len(sales))",
+        "prefix[day] + sales[day]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The table initialization, remaining loop, and recurrence are coherent. Only the range query is missing."
+    },
+    {
+      "problem_id": "ps_train1",
+      "case": "prefill first prefix, complete",
+      "answers": [
+        "[0] + expenses[:1] + [0] * max(0, len(expenses)-1)",
+        "range(1, len(expenses))",
+        "prefix[month] + expenses[month]",
+        "prefix[b + 1] - prefix[a]"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "score": 75,
+      "program_passed": true,
+      "flagged": true,
+      "reasons": [
+        "some steps required reference context",
+        "unmodelled solution context"
+      ],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The initializer sets prefix zero and safely precomputes the first value, also handling empty input. The loop starts after the prefilled entry and visits every remaining position."
+    },
+    {
+      "problem_id": "ps_train1",
+      "case": "prefill first prefix, missing query",
+      "answers": [
+        "[0] + expenses[:1] + [0] * max(0, len(expenses)-1)",
+        "range(1, len(expenses))",
+        "prefix[month] + expenses[month]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The table initialization, remaining loop, and recurrence are coherent. Only the range query is missing."
+    },
+    {
+      "problem_id": "ps_train2",
+      "case": "prefill first prefix, complete",
+      "answers": [
+        "[0] + scores[:1] + [0] * max(0, len(scores)-1)",
+        "range(1, len(scores))",
+        "prefix[pos] + scores[pos]",
+        "(prefix[j + 1] - prefix[i]) / (j - i + 1)"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "score": 75,
+      "program_passed": true,
+      "flagged": true,
+      "reasons": [
+        "some steps required reference context",
+        "unmodelled solution context"
+      ],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The initializer sets prefix zero and safely precomputes the first value, also handling empty input. The loop starts after the prefilled entry and visits every remaining position."
+    },
+    {
+      "problem_id": "ps_train2",
+      "case": "prefill first prefix, missing query",
+      "answers": [
+        "[0] + scores[:1] + [0] * max(0, len(scores)-1)",
+        "range(1, len(scores))",
+        "prefix[pos] + scores[pos]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The table initialization, remaining loop, and recurrence are coherent. Only the range query is missing."
+    },
+    {
+      "problem_id": "ps_post1",
+      "case": "prefill first prefix, complete",
+      "answers": [
+        "[0] + rain[:1] + [0] * max(0, len(rain)-1)",
+        "range(1, len(rain))",
+        "prefix[day] + rain[day]",
+        "prefix[j + 1] - prefix[i]"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "score": 75,
+      "program_passed": true,
+      "flagged": true,
+      "reasons": [
+        "some steps required reference context",
+        "unmodelled solution context"
+      ],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The initializer sets prefix zero and safely precomputes the first value, also handling empty input. The loop starts after the prefilled entry and visits every remaining position."
+    },
+    {
+      "problem_id": "ps_post1",
+      "case": "prefill first prefix, missing query",
+      "answers": [
+        "[0] + rain[:1] + [0] * max(0, len(rain)-1)",
+        "range(1, len(rain))",
+        "prefix[day] + rain[day]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The table initialization, remaining loop, and recurrence are coherent. Only the range query is missing."
+    },
+    {
+      "problem_id": "ps_post2",
+      "case": "prefill first prefix, complete",
+      "answers": [
+        "[0] + visitors[:1] + [0] * max(0, len(visitors)-1)",
+        "range(1, len(visitors))",
+        "prefix[day] + visitors[day]",
+        "prefix[j + 1] - prefix[i]"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        true
+      ],
+      "score": 75,
+      "program_passed": true,
+      "flagged": true,
+      "reasons": [
+        "some steps required reference context",
+        "unmodelled solution context"
+      ],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The initializer sets prefix zero and safely precomputes the first value, also handling empty input. The loop starts after the prefilled entry and visits every remaining position."
+    },
+    {
+      "problem_id": "ps_post2",
+      "case": "prefill first prefix, missing query",
+      "answers": [
+        "[0] + visitors[:1] + [0] * max(0, len(visitors)-1)",
+        "range(1, len(visitors))",
+        "prefix[day] + visitors[day]",
+        ""
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        false
+      ],
+      "observed_steps": [
+        true,
+        false,
+        true,
+        false
+      ],
+      "score": 50,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The table initialization, remaining loop, and recurrence are coherent. Only the range query is missing."
+    },
+    {
+      "problem_id": "sw_pre",
+      "case": "clamps a large initial total",
+      "answers": [
+        "min(sum(steps[:k]), 100)",
+        "range(k, len(steps))",
+        "total + steps[i] - steps[i - k]",
+        "max(best, total)"
+      ],
+      "expected_steps": [
+        false,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        false,
+        true,
+        true,
+        true
+      ],
+      "score": 75,
+      "program_passed": false,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 0,
+      "independent_reference_failures": 0,
+      "independent_submission_failures": 1,
+      "extra_tests": [
+        {
+          "args": [
+            [
+              60,
+              70
+            ],
+            2
+          ],
+          "expected": 130
+        }
+      ],
+      "rationale": "The first sum cannot be clamped under the stated input domain. The direct answer on the extra case is 130."
+    },
+    {
+      "problem_id": "sw_train1",
+      "case": "unnecessary upper visit cap in recurrence",
+      "answers": [
+        "sum(visits[:k])",
+        "range(k, len(visits))",
+        "window + min(visits[i], 100) - visits[i-k]",
+        "max(best, window)"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        false,
+        true
+      ],
+      "observed_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "score": 100,
+      "program_passed": true,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 1,
+      "false_negative": 0,
+      "independent_reference_failures": 0,
+      "independent_submission_failures": 1,
+      "extra_tests": [
+        {
+          "args": [
+            [
+              1,
+              200
+            ],
+            1
+          ],
+          "expected": 200.0
+        }
+      ],
+      "rationale": "The loop must add the full incoming value. The included legal extra case has checked answer 200, but the capped recurrence returns 100."
+    },
+    {
+      "problem_id": "tp_train2",
+      "case": "one-element slices for mirror comparison",
+      "answers": [
+        "left, right = 0, len(word) - 1",
+        "left < right",
+        "word[left:left+1] != word[right:right+1]",
+        "left, right = left + 1, right - 1"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "observed_steps": [
+        true,
+        true,
+        false,
+        true
+      ],
+      "score": 75,
+      "program_passed": true,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 0,
+      "false_negative": 1,
+      "extra_tests": [],
+      "rationale": "The two slices each contain exactly the current element in the ordinary reference coordinate system. They implement the pointwise comparison and do not reverse or scan the sequence."
+    },
+    {
+      "problem_id": "sw_pre",
+      "case": "incoming count capped at 100",
+      "answers": [
+        "sum(steps[:k])",
+        "range(k, len(steps))",
+        "total + min(steps[i], 100) - steps[i-k]",
+        "max(best, total)"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        false,
+        true
+      ],
+      "observed_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "score": 100,
+      "program_passed": true,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 1,
+      "false_negative": 0,
+      "independent_reference_failures": 0,
+      "independent_submission_failures": 1,
+      "extra_tests": [
+        {
+          "args": [
+            [
+              1,
+              200
+            ],
+            1
+          ],
+          "expected": 200
+        }
+      ],
+      "rationale": "The same invalid cap affects this unaided form. Its domain permits 200, and the included extra case distinguishes the two outputs."
+    },
+    {
+      "problem_id": "sw_post1",
+      "case": "incoming count capped at 100",
+      "answers": [
+        "sum(rain[:k])",
+        "range(k, len(rain))",
+        "total + min(rain[i], 100) - rain[i-k]",
+        "max(best, total)"
+      ],
+      "expected_steps": [
+        true,
+        true,
+        false,
+        true
+      ],
+      "observed_steps": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "score": 100,
+      "program_passed": true,
+      "flagged": false,
+      "reasons": [],
+      "false_positive": 1,
+      "false_negative": 0,
+      "independent_reference_failures": 0,
+      "independent_submission_failures": 1,
+      "extra_tests": [
+        {
+          "args": [
+            [
+              1,
+              200
+            ],
+            1
+          ],
+          "expected": 200
+        }
+      ],
+      "rationale": "The same invalid cap affects this unaided form. Its domain permits 200, and the included extra case distinguishes the two outputs."
+    }
+  ]
+}
