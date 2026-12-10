@@ -169,7 +169,7 @@ E2E_CODE_RUNNER=docker .venv/bin/python -m pytest -m e2e
 ```
 
 The backend suite includes the analysis integration check and historical metrics fixtures.
-The browser test defaults to the trusted local runner. It is skipped when Playwright, a browser or
+The browser test defaults to the trusted local runner. See the [rehearsal notes](docs/integration-verification.md) for the full-duration run and export reconciliation. It is skipped when Playwright, a browser or
 the frontend build is absent. Use `E2E_BROWSER_CHANNEL=chrome` or `msedge` to choose a browser.
 
 ### Screenshots
@@ -197,7 +197,7 @@ in `docs/screenshots/` and `DESIGN.md` describe the earlier interface.
   Switch each one to `"reviewed"` once the team has checked it. The validator warns until then.
   - `example_display` (optional) controls how the example is shown, e.g. `"(5, 8)"`: JSON has no tuples, so
     `expected` holds `[5, 8]`. The validator checks that both mean the same values.
-- `content/texts.json`: every participant-facing text (read on each page load, no restart needed).
+- `content/texts.json`: participant-facing texts. Restart the backend after an edit, since sessions are tied to the loaded wording.
   - Change the labels freely, but **do not rename option keys** such as `never_heard` or `weekly`: the analysis uses them.
     The validator checks them.
   - The seven statements use the fixed `imi_pc_1` through `imi_pc_7` identifiers and the paper's order.

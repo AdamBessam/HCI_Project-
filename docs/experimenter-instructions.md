@@ -8,7 +8,7 @@ and grading materials need team approval before recruitment.
 Build from a clean checkout, record the commit, and run with the approved pinned Docker image. Set an unused
 `DB_PATH` for a rehearsal and keep the server on loopback. Use `TIME_SCALE=1` and leave **Pilot session** checked
 for full-duration rehearsals. Session creation records the build, content and runtime. Rebuild the frontend after
-changing the checkout. Check the participant record in `dump.json` before relying on the provenance.
+changing the checkout. Keep the built files and server settings fixed for the duration of a run. Check the participant record in `dump.json` before relying on the provenance.
 
 Explain participation and the withdrawal procedure before consent. Give the participant their link and tell them
 where to find the study code and session identifier. Treat the link as a credential. Use the code and identifier
@@ -23,6 +23,11 @@ Submit button are. When a timer expires, the server uses the saved draft from be
 Avoid explaining a problem or suggesting a hint level. If a browser or runner fails, record the incident through
 the approved channel. Refreshing resumes an active step or recovers a submission. Step skipping is available for
 pilot sessions and is logged. Preserve incomplete study records for review.
+
+Download the six research files from the local admin page once the sessions in the export are finished and
+uploads have settled. Keep the files together, since separate downloads taken while someone is working can
+reflect different points in time. Keep server logs restricted too. The default HTTP access log can contain
+participant URLs.
 
 ## Data handling and withdrawal
 
@@ -39,7 +44,8 @@ details. Store exports and the study-code roster in the approved location. Keep 
    The database keeps only a numbering watermark to prevent display-code reuse. Historical records without a
    stable identifier require the separate archival procedure approved by the institution.
 4. Check whether extracts, report inputs or backups already contain the session. Follow the approved erasure,
-   backup and audit procedure for those copies. The app only removes records from its own database.
+   backup and audit procedure for those copies. The app deletes database rows. Retention and disposal of the
+   SQLite file, its journal and storage backups are part of the approved procedure.
 
 **Pending institutional approval:** named contact and responsible institution, authorised roles and storage,
 retention and deletion periods, withdrawal cutoff and limits after aggregation, backup handling and required

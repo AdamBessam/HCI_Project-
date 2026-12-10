@@ -1,12 +1,10 @@
 """Block measures on generated submissions and events."""
 
-from types import SimpleNamespace
-
 import pytest
 
 from backend.counterbalance import blocks_for
 from backend.metrics import BLOCK_COLUMNS, IMI_ITEMS, PAPER_PROTOCOL, block_rows, integrity_summary, perceived_control
-from backend.models import Attempt, Event, StepResponse
+from backend.models import Attempt, Event, Participant, StepResponse
 from backend.plan import PROBLEM_PREFIX, build_plan
 
 
@@ -25,11 +23,12 @@ def session(corrected=True):
     elif not corrected:
         plan = [{**step, "index": index} for index, step in
                 enumerate(step for step in plan if step["type"] != "pre_test")]
-    participant = SimpleNamespace(code="T01", token="fixture-only-token", number=1, order_letter="A", rotation=0,
-                                  blocks=blocks, plan=plan, status="completed", time_scale=1,
-                                  protocol_version=PAPER_PROTOCOL if corrected else None,
-                                  is_pilot=corrected)
-    return participant
+    return Participant(
+        id=1, code="T01", token="fixture-only-token", number=1, order_letter="A", rotation=0,
+        blocks=blocks, plan=plan, status="completed", time_scale=1, created_at_ms=0,
+        protocol_version=PAPER_PROTOCOL if corrected else None,
+        is_pilot=corrected, session_key="5980f2ca-5077-49b0-bc85-2a7b217c360a" if corrected else None,
+    )
 
 
 def event(step, kind, event_id=1, server=0, client=None, **payload):
