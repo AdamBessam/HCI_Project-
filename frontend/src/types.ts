@@ -65,6 +65,7 @@ export type ChatEvent =
 
 export interface SessionState {
   status: "created" | "in_progress" | "completed";
+  session_key: string;
   participant_code: string; // e.g. "P07": the watermark on problem screens (SPEC §4.1)
   step: Step;
   total_steps: number;

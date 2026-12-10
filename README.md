@@ -4,7 +4,7 @@ Local web app for our HCI lab study. [SPEC.md](SPEC.md) describes the corrected 
 Each block starts with an unaided pre-test, then gives optional help during practice, asks for a prediction
 from 0 to 100%, and ends with an unaided post-test and questionnaire.
 
-The app records the corrected protocol. The analysis integration is pending. [Content and pilot review](docs/content-review.md)
+The app and analysis implement the corrected protocol on the integration branch. [Content and pilot review](docs/content-review.md)
 lists the approvals still needed before recruitment.
 
 ## Setup (once)
@@ -47,7 +47,7 @@ cp .env.example .env
 ## Running a local pilot
 
 Build the frontend with `make build` or `npm --prefix frontend run build`. The default code runner requires a
-local Docker daemon and a local image. Pull it once with `docker pull python:3.12-slim`. Use a new database for
+local Docker daemon and a local image. Install the digest pinned in `.env.example` on the local daemon before the rehearsal. Use a new database for
 the pilot. The corrected default is `data/paper-aligned-v1.db`.
 
 ```bash
@@ -63,7 +63,7 @@ On Windows PowerShell, set `$env:DB_PATH` to an unused path and run
 3. Review the suggested order and rotation, create the session and open the participant link. With a loopback
    server, use `localhost:8000` with the same `/s/<token>` path.
 4. In the session detail, check raw attempts, per-blank scores, full-program results and flags for review.
-   A step skipped with the admin control leaves an event instead of an attempt.
+   A pilot step skipped with the admin control leaves an event instead of an attempt. See the [experimenter instructions](docs/experimenter-instructions.md) for withdrawal and data handling.
 
 The countdown runs from the original start across page refreshes. At expiry the app submits the answers saved
 to the server before the cutoff. The same browser tab can recover more recent local edits if the step is still
@@ -135,10 +135,11 @@ review flag and submission reason. The event log keeps raw prediction and questi
 records the level shown on every successful help reveal. Session metadata is available in the admin API,
 `session_created` events and the dump's participant records.
 
-`participants.csv`, `blocks.csv` and `analysis/analyze.py` still use historical derived definitions on this branch.
-Use the raw records to check local pilots. The analysis change will add pre-test scores, learning gain,
-percentage calibration, protocol filtering and the new questionnaire score. Earlier records keep their
-original protocol and item identifiers. See [SPEC.md, section 11](SPEC.md#11-derived-metrics-and-export-integration).
+The session UUID is the join key in every export. `participants.csv` and `dump.json` include the captured
+session provenance. `dump.json` also contains the saved plan. `responses.csv`, `attempts.csv` and `events.csv`
+carry the raw records. `blocks.csv` contains the derived measures. Exports require an experimenter login on
+the server laptop. Historical provenance is marked `legacy-unversioned`. Archival join keys only link files
+within the same archive.
 
 ## Everyday commands
 
@@ -167,8 +168,7 @@ CODE_RUNNER=local .venv/bin/python scripts/validate_content.py
 E2E_CODE_RUNNER=docker .venv/bin/python -m pytest -m e2e
 ```
 
-The backend suite includes the analysis integration check and historical metrics fixtures. These need
-the separate metrics change to pass on the corrected plan.
+The backend suite includes the analysis integration check and historical metrics fixtures.
 The browser test defaults to the trusted local runner. It is skipped when Playwright, a browser or
 the frontend build is absent. Use `E2E_BROWSER_CHANNEL=chrome` or `msedge` to choose a browser.
 
@@ -186,7 +186,7 @@ in `docs/screenshots/` and `DESIGN.md` describe the earlier interface.
 | `TIME_SCALE` | `1.0` | Multiplier applied when creating a session. A different value marks the session as a pilot. |
 | `DB_PATH` | `data/paper-aligned-v1.db` | SQLite file. Start with a new path for the corrected protocol. Earlier schemas are refused. |
 | `CODE_RUNNER` | `docker` | Restricted container. Use `local` for trusted inputs in development. |
-| `CODE_RUNNER_IMAGE` | `python:3.12-slim` | Locally installed image. Approve an exact image before running the study. |
+| `CODE_RUNNER_IMAGE` | Pinned Python image digest in `.env.example` | Install the exact image locally. The runner requires a digest. |
 | `ALLOW_REMOTE_ADMIN` | `false` | Allow the experimenter page from other machines. |
 | `INTEGRITY_AWAY_LIMIT_S` | `20` | Time away from one post-test above which the experimenter page flags the session, scaled with `TIME_SCALE`. |
 
@@ -236,7 +236,7 @@ the override is still there, delete `frontend/node_modules`, and run `npm instal
 on a Private network, and no client isolation (use a phone hotspot or a small router).
 
 **Code runner unavailable.** Check that the local Docker daemon is running and that the configured image
-is installed. The app returns HTTP 503 for a runner startup failure.
+is installed. The app returns HTTP 503 for a runner startup failure and preserves the submitted snapshot for recovery.
 
 ## Code map
 

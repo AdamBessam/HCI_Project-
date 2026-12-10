@@ -7,6 +7,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from backend.export import attempt_rows, full_dump, participant_rows, response_rows
 from backend.models import Attempt, Event, Participant, StepResponse
 from backend.plan import build_plan
+from backend.provenance import session_provenance
 
 
 def test_export_join_keys_raw_records_and_token_redaction():
@@ -16,7 +17,9 @@ def test_export_join_keys_raw_records_and_token_redaction():
         blocks = [("answer_first", "two_pointers"), ("system", "sliding_window"), ("learner", "prefix_sums")]
         token = "fixture-private-bearer-76"
         participant = Participant(code="T01", token=token, number=1, order_letter="A", rotation=0,
-                                  blocks=blocks, plan=build_plan(blocks), created_at_ms=0, status="in_progress")
+                                  blocks=blocks, plan=build_plan(blocks), created_at_ms=0, status="in_progress",
+                                  session_key="73e093cf-882e-455e-96a5-685933710a38", protocol_version="paper-aligned-v1",
+                                  is_pilot=True, provenance=session_provenance(build_plan(blocks), 1.0, True))
         db.add(participant)
         db.flush()
         step = next(s for s in participant.plan if s["type"] == "questionnaire")
@@ -40,4 +43,23 @@ def test_export_join_keys_raw_records_and_token_redaction():
         assert "content/problems.json" in data["sha256"] and data["export_schema_version"] == "research-export-v1"
         participant.token = "another-generated-bearer"
         db.commit()
-        assert participant_rows(db)[0]["session_key"] != session_key
+        assert participant_rows(db)[0]["session_key"] == session_key
+        assert data["participants"][0]["provenance"] == participant.provenance
+        assert json.loads(participant_rows(db)[0]["session_provenance"]) == participant.provenance
+
+
+def test_unknown_historical_provenance_is_explicit():
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as db:
+        participant = Participant(
+            code="P01", token="legacy-token", number=1, order_letter="A", rotation=0, blocks=[],
+            plan=[], created_at_ms=42,
+        )
+        db.add(participant)
+        db.commit()
+        [row] = participant_rows(db)
+        assert row["protocol_version"] == row["provenance_status"] == "legacy-unversioned"
+        assert row["session_provenance"] is None and row["is_pilot"] is None
+        archived = json.loads(full_dump(db))["participants"][0]
+        assert archived["provenance"] is None and archived["session_key"] == row["session_key"]

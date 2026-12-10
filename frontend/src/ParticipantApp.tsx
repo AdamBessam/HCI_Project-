@@ -111,7 +111,8 @@ export default function ParticipantApp({ token, logger }: Props) {
     const key = step.index;
     switch (step.type) {
       case "consent":
-        return <ConsentStep key={key} texts={currentTexts.consent} onSubmit={submitAnswers} />;
+        return <ConsentStep key={key} texts={currentTexts.consent} onSubmit={submitAnswers}
+          participantCode={currentState.participant_code} sessionKey={currentState.session_key} />;
       case "background":
         return <BackgroundStep key={key} texts={currentTexts.background} ui={ui} onSubmit={submitAnswers} />;
       case "tutorial":
@@ -160,7 +161,8 @@ export default function ParticipantApp({ token, logger }: Props) {
           <BreakStep key={key} remainingMs={remainingMs ?? 0} texts={currentTexts.break} ui={ui} onSubmit={submitAnswers} />
         );
       case "debrief":
-        return <DebriefStep key={key} texts={currentTexts.debrief} onSubmit={submitAnswers} />;
+        return <DebriefStep key={key} texts={currentTexts.debrief} onSubmit={submitAnswers}
+          participantCode={currentState.participant_code} sessionKey={currentState.session_key} />;
       case "done":
         return <InfoStep key={key} text={currentTexts.done} />;
     }

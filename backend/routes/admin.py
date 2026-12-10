@@ -9,11 +9,9 @@ POST   /api/admin/sessions                   create the next session {order_lett
 GET    /api/admin/sessions                   all sessions with status, current step, LLM use and protection counters
 GET    /api/admin/sessions/{code}            one session: attempts, answers, block metrics
 POST   /api/admin/sessions/{code}/skip       {step_index} skip the current step (pilot tool)
-DELETE /api/admin/sessions                   delete every session and all stored data
-DELETE /api/admin/sessions/{code}            delete one session (any status) and all of its data
-GET    /api/admin/llm                        LLM status: provider, model, key set?, last test (never the key)
-POST   /api/admin/llm/test                   send a test prompt: reachable? latency?
-GET    /api/admin/export/{file}              participants.csv, blocks.csv, attempts.csv, events.csv, dump.json
+DELETE /api/admin/sessions/{code}            delete one pilot session and its data
+POST   /api/admin/sessions/{code}/withdraw   withdraw one identified session after confirming the PIN
+GET    /api/admin/export/{file}              participants.csv, blocks.csv, attempts.csv, events.csv, responses.csv, dump.json
 """
 
 import hashlib
@@ -77,6 +75,11 @@ class SkipRequest(BaseModel):
     step_index: int
 
 
+class WithdrawalRequest(BaseModel):
+    session_key: str
+    pin: str
+
+
 # --- helpers -----------------------------------------------------------------------------------------
 
 
@@ -97,6 +100,7 @@ def session_summary(
     return {
         "code": participant.code,
         "number": participant.number,
+        "session_key": participant.session_key,
         "url": f"/s/{participant.token}",
         "order_letter": participant.order_letter,
         "rotation": participant.rotation,
@@ -226,6 +230,7 @@ def session_detail(code: str, request: Request, db: Session = Depends(get_sessio
             for r in responses
         ],
         "block_metrics": participant_block_rows(db, participant),
+        "provenance": participant.provenance,
     }
 
 
@@ -233,7 +238,10 @@ def session_detail(code: str, request: Request, db: Session = Depends(get_sessio
 def skip_step(code: str, body: SkipRequest, db: Session = Depends(get_session)):
     participant = find_by_code(db, code)
     with sessions.session_lock(participant.token):
-        db.refresh(participant)  # the participant may have moved on while we waited for the lock
+        db.expire_all()
+        participant = find_by_code(db, code)
+        if participant.is_pilot is not True:
+            raise HTTPException(status_code=403, detail="Only pilot sessions can skip steps.")
         try:
             sessions.skip_current_step(db, participant, body.step_index)
         except sessions.StepConflict as exc:
@@ -243,33 +251,47 @@ def skip_step(code: str, body: SkipRequest, db: Session = Depends(get_session)):
         return session_summary(participant)
 
 
-@router.delete("/sessions")
-def delete_all_sessions(db: Session = Depends(get_session)):
-    with sessions.creation_lock:
-        deleted = sessions.delete_all_participants(db)
-        db.commit()
-        return {"deleted": deleted}
-
-
 @router.delete("/sessions/{code}")
 def delete_session(code: str, db: Session = Depends(get_session)):
-    participant = find_by_code(db, code)
-    with sessions.session_lock(participant.token):
-        current = db.get(Participant, participant.id)
-        if current is None:
-            raise HTTPException(status_code=404, detail=f"No session {code}.")
-        sessions.delete_participant(db, current)
-        db.commit()
-        return {"deleted": code}
+    with sessions.creation_lock:
+        participant = find_by_code(db, code)
+        with sessions.session_lock(participant.token):
+            db.expire_all()
+            participant = find_by_code(db, code)
+            if participant.is_pilot is not True:
+                raise HTTPException(status_code=403, detail="Use the withdrawal process for a study session.")
+            sessions.delete_participant(db, participant)
+            db.commit()
+    return {"deleted": code}
+
+
+@router.post("/sessions/{code}/withdraw")
+def withdraw_session(code: str, body: WithdrawalRequest, request: Request, db: Session = Depends(get_session)):
+    if not network.is_local(request):
+        raise HTTPException(status_code=403, detail="Withdrawal is only available on the server laptop.")
+    if not secrets.compare_digest(body.pin.encode(), config.ADMIN_PIN.encode()):
+        raise HTTPException(status_code=403, detail="The confirmation PIN is incorrect.")
+    with sessions.creation_lock:
+        participant = find_by_code(db, code)
+        with sessions.session_lock(participant.token):
+            db.expire_all()
+            participant = find_by_code(db, code)
+            if participant.session_key is None or body.session_key != participant.session_key:
+                raise HTTPException(status_code=409, detail="The session identifier does not match.")
+            sessions.delete_participant(db, participant)
+            db.commit()
+    return {"deleted": code}
 
 
 # --- exports -------------------------------------------------------------------------------------------
 
 
 @router.get("/export/{file_name}")
-def export_file(file_name: str, db: Session = Depends(get_session)):
+def export_file(file_name: str, request: Request, db: Session = Depends(get_session)):
+    if not network.is_local(request):
+        raise HTTPException(status_code=403, detail="Research exports are only available on the server laptop.")
     if file_name not in EXPORTS:
         raise HTTPException(status_code=404, detail=f"Unknown export. Choose one of: {', '.join(EXPORTS)}.")
     build, media_type = EXPORTS[file_name]
-    headers = {"Content-Disposition": f'attachment; filename="{file_name}"'}
+    headers = {"Content-Disposition": f'attachment; filename="{file_name}"', "Cache-Control": "no-store"}
     return Response(content=build(db), media_type=media_type, headers=headers)

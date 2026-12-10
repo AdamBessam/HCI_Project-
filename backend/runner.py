@@ -14,9 +14,24 @@ from backend import config
 from backend.content import Problem, clean_answer, fill_skeleton
 
 HARNESS_PATH = Path(__file__).with_name("harness.py")
+HARNESS_SOURCE = HARNESS_PATH.read_text(encoding="utf-8")
 RESULT_MARKER = "@@RESULT@@"  # keep in sync with harness.py
 TIMEOUT_S = 2
 DOCKER_TIMEOUT_S = 10
+DOCKER_LIMITS = {
+    "network": "none",
+    "read-only": True,
+    "cap-drop": "ALL",
+    "security-opt": "no-new-privileges",
+    "user": "65534:65534",
+    "pids-limit": 16,
+    "memory": "128m",
+    "memory-swap": "128m",
+    "cpus": 1,
+    "tmpfs": "/tmp:rw,noexec,nosuid,nodev,size=1m,mode=1777",
+    "log-driver": "none",
+}
+DOCKER_ULIMITS = ("cpu=3:3", "fsize=131072:131072")
 MAX_DISPLAY_CHARS = 500  # what the Run button shows
 
 
@@ -50,7 +65,7 @@ def child_environment() -> dict:
 
 
 def run_local(request: str) -> subprocess.CompletedProcess:
-    command = [sys.executable, "-I", "-X", "utf8", str(HARNESS_PATH), "--local-limits"]
+    command = [sys.executable, "-I", "-X", "utf8", "-c", HARNESS_SOURCE, "--local-limits"]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
         return subprocess.run(command, input=request, capture_output=True, encoding="utf-8", errors="replace",
                               cwd=temp_dir, env=child_environment(), timeout=TIMEOUT_S)
@@ -60,13 +75,11 @@ def run_container(request: str) -> subprocess.CompletedProcess:
     name = f"hci-run-{uuid4().hex}"
     command = [
         "docker", "run", "--rm", "--pull=never", "-i", "--name", name,
-        "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-        "--user=65534:65534", "--pids-limit=16", "--memory=128m", "--memory-swap=128m", "--cpus=1",
-        "--ulimit=cpu=3:3", "--ulimit=fsize=131072:131072", "--log-driver=none",
-        "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=1m,mode=1777", "--workdir=/tmp",
+        *(f"--{key}" if value is True else f"--{key}={value}" for key, value in DOCKER_LIMITS.items()),
+        *(f"--ulimit={limit}" for limit in DOCKER_ULIMITS), "--workdir=/tmp",
         config.CODE_RUNNER_IMAGE, "sh", "-c",
-        'timeout 2s python -I -X utf8 -c "$1" > /tmp/result 2>&1; code=$?; cat /tmp/result; exit "$code"',
-        "hci-runner", HARNESS_PATH.read_text(encoding="utf-8"),
+        f'timeout {TIMEOUT_S}s python -I -X utf8 -c "$1" > /tmp/result 2>&1; code=$?; cat /tmp/result; exit "$code"',
+        "hci-runner", HARNESS_SOURCE,
     ]
     try:
         process = subprocess.run(command, input=request, capture_output=True, encoding="utf-8", errors="replace",

@@ -1,6 +1,5 @@
 """Derive block measures from a session's plan, submissions and event log."""
 
-from hashlib import sha256
 from math import isfinite
 
 from sqlmodel import Session, col, select
@@ -40,8 +39,8 @@ BLOCK_COLUMNS = [
 
 
 def session_fields(participant: Participant) -> dict:
-    # Display codes and SQLite IDs can be reused after deletion. Use a one-way ID for research joins.
-    session_key = sha256(f"hci-research-session:{participant.token}".encode()).hexdigest()
+    # Legacy joins are scoped to their archive. Only new sessions receive a persistent UUID.
+    session_key = participant.session_key or f"legacy-row:{participant.created_at_ms}:{participant.id}"
     pilot = getattr(participant, "is_pilot", None)
     return {
         "session_key": session_key,
@@ -250,6 +249,11 @@ def step_indexes(participant: Participant, block_index: int, step_type: str) -> 
     return [s["index"] for s in participant.plan if s["block_index"] == block_index and s["type"] == step_type]
 
 
+def away_limit(participant: Participant) -> float:
+    settings = (participant.provenance or {}).get("runtime", {})
+    return settings.get("integrity_away_limit_s", config.INTEGRITY_AWAY_LIMIT_S) * participant.time_scale
+
+
 def integrity_summary(participant: Participant, events: list[Event]) -> dict:
     """Experimenter page (SPEC §12): the session's protection counters, which are the blocks.csv columns added up
     over the 3 blocks, and a warning when the participant was away for longer than INTEGRITY_AWAY_LIMIT_S
@@ -265,7 +269,7 @@ def integrity_summary(participant: Participant, events: list[Event]) -> dict:
     ]
     post_steps = [s["index"] for s in participant.plan if s["type"] == "post_test"]
     longest = max((time_away_s(events, [step]) for step in post_steps), default=0.0)
-    limit = round(config.INTEGRITY_AWAY_LIMIT_S * participant.time_scale, 2)
+    limit = round(away_limit(participant), 2)
 
     def total(*columns):
         return sum(row[column] for row in rows for column in columns)
@@ -386,7 +390,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
             help_measures["mean_time_between_hints_s"] = None
 
         protections = integrity_metrics(training_steps, post_steps, block_events, pre_steps)
-        away_warning = any(time_away_s(block_events, [step]) > config.INTEGRITY_AWAY_LIMIT_S * participant.time_scale
+        away_warning = any(time_away_s(block_events, [step]) > away_limit(participant)
                            for step in pre_steps + post_steps)
         reasons = [name for name, present in (
             ("admin_skip", block_skips), ("invalid_step_sequence", sequence_valid is False),

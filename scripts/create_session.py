@@ -22,7 +22,7 @@ from backend.sessions import create_participant  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Create a participant session")
-    parser.add_argument("--number", type=int, help="participant number (default: next free number)")
+    parser.add_argument("--number", type=int, help="participant number (default: next unused number)")
     parser.add_argument("--order", choices=sorted(ORDERS), help="override the version order (A-F)")
     parser.add_argument("--rotation", type=int, choices=[0, 1, 2], help="override the subtopic rotation")
     parser.add_argument("--pilot", action="store_true", help="mark the session as a pilot, including at full duration")
@@ -30,7 +30,12 @@ def main() -> int:
 
     create_tables()
     with Session(engine) as db:
-        participant = create_participant(db, number=args.number, order_letter=args.order, rotation=args.rotation, is_pilot=args.pilot)
+        try:
+            participant = create_participant(
+                db, number=args.number, order_letter=args.order, rotation=args.rotation, is_pilot=args.pilot
+            )
+        except ValueError as error:
+            parser.error(str(error))
         db.commit()
         db.refresh(participant)
 

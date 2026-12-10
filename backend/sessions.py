@@ -9,6 +9,7 @@ The routes commit state transitions. A submission whose scoring failed saves its
 
 import secrets
 import threading
+from uuid import uuid4
 
 from sqlmodel import Session, func, select
 
@@ -16,8 +17,9 @@ from backend import config
 from backend.content import NUM_BLANKS, Problem
 from backend.counterbalance import assign, blocks_for
 from backend.db import now_ms
-from backend.models import Attempt, Event, Participant, StepResponse
+from backend.models import Attempt, Event, Participant, ParticipantNumber, StepResponse
 from backend.plan import build_plan
+from backend.provenance import session_provenance
 from backend.questionnaires import check_answers
 from backend.runner import RunnerUnavailable
 from backend.scoring import score_answers
@@ -110,21 +112,37 @@ def find_by_token(db: Session, token: str) -> Participant | None:
 
 
 def next_number(db: Session) -> int:
-    """The next free participant number (1 for the first participant)."""
-    return (db.exec(select(func.max(Participant.number))).one() or 0) + 1
+    """Preview the next number, including numbers retired through withdrawal or deletion."""
+    sequence = db.get(ParticipantNumber, 1)
+    last_assigned = db.exec(select(func.max(Participant.number))).one() or 0
+    return max(sequence.last_number if sequence else 0, last_assigned) + 1
+
+
+def remember_number(db: Session, number: int) -> None:
+    sequence = db.get(ParticipantNumber, 1)
+    if sequence is None:
+        db.add(ParticipantNumber(last_number=number))
+    elif sequence.last_number < number:
+        sequence.last_number = number
 
 
 def create_participant(
     db: Session, number=None, order_letter=None, rotation=None, time_scale=None, *, is_pilot=False
 ) -> Participant:
-    """Create the next participant (or participant `number`), with an optional order/rotation override."""
+    """Create the next session. An explicit number can advance the numbering."""
+    next_available = next_number(db)
     if number is None:
-        number = next_number(db)
+        number = next_available
+    elif number < next_available:
+        raise ValueError(f"Participant numbers cannot be reused. Next available number is {next_available}.")
+    remember_number(db, number)
     default_order, default_rotation, _ = assign(number)
     order_letter = default_order if order_letter is None else order_letter
     rotation = default_rotation if rotation is None else rotation
     time_scale = config.TIME_SCALE if time_scale is None else time_scale
     blocks = blocks_for(order_letter, rotation)
+    plan = build_plan(blocks, time_scale)
+    is_pilot = is_pilot or time_scale != 1.0
 
     participant = Participant(
         number=number,
@@ -133,10 +151,12 @@ def create_participant(
         order_letter=order_letter,
         rotation=rotation,
         blocks=blocks,
-        plan=build_plan(blocks, time_scale),
+        plan=plan,
+        session_key=str(uuid4()),
+        provenance=session_provenance(plan, time_scale, is_pilot),
         time_scale=time_scale,
         protocol_version=config.PROTOCOL_VERSION,
-        is_pilot=is_pilot or time_scale != 1.0,
+        is_pilot=is_pilot,
         created_at_ms=now_ms(),
     )
     db.add(participant)
@@ -326,18 +346,11 @@ def skip_current_step(db: Session, participant: Participant, step_index: int) ->
 
 def delete_participant(db: Session, participant: Participant) -> None:
     """Delete a session and all of its stored data (attempts, questionnaire answers, events)."""
+    remember_number(db, participant.number)
     for table in (Attempt, StepResponse, Event):
         for row in db.exec(select(table).where(table.participant_id == participant.id)).all():
             db.delete(row)
     db.delete(participant)
-
-
-def delete_all_participants(db: Session) -> int:
-    """Delete every session and all stored data. Returns the number of deleted sessions."""
-    participants = db.exec(select(Participant)).all()
-    for participant in participants:
-        delete_participant(db, participant)
-    return len(participants)
 
 
 # --- tutor (training steps only) --------------------------------------------------------------
@@ -489,6 +502,7 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
     deadline = deadline_ms(participant)
     state = {
         "status": participant.status,
+        "session_key": participant.session_key,
         "participant_code": participant.code,  # for the watermark on problem screens (SPEC §4.1)
         "step": {
             "index": step["index"],

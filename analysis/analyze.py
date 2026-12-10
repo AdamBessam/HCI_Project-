@@ -159,6 +159,8 @@ def load_data(data_dir, origin="real", completeness="complete"):
         checked = []
         if protocol != PAPER_PROTOCOL:
             reason = "legacy_or_unknown_protocol"
+        elif p.get("provenance_status") == "legacy-unversioned":
+            reason = "unknown_session_provenance"
         elif session_origin == "unknown" or pilot is None:
             reason = "unknown_origin_or_pilot_status"
         else:

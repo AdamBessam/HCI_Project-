@@ -1,14 +1,14 @@
 // One session: assignment, current step (with the "Skip current step" pilot tool), the protection counters, every
 // attempt with its answers and per-step results, and the computed block metrics.
 
-import { useCallback, useEffect, useState } from "react";
-import { deleteSession, getSession, skipStep, type SessionDetail } from "./adminApi";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { deleteSession, getSession, skipStep, withdrawSession, type SessionDetail } from "./adminApi";
 import { formatCost } from "./LlmStatusBox";
 import { AwayWarning, BlocksTable, StatusPill, currentStepText, formatTime, integrityText } from "./SessionList";
 
 const REFRESH_MS = 5000;
 const METRIC_COLUMNS = [
-  "block_index", "version", "subtopic", "train_score", "post_score", "post_solved", "full_solution_share",
+  "block_index", "version", "subtopic", "pre_score", "train_score", "post_score", "learning_gain", "post_solved", "full_solution_share",
   "help_requests", "highest_level_max", "predicted", "gap", "perceived_control", "manip_check", "llm_messages",
   "llm_cost_usd", "needs_review",
 ];
@@ -21,6 +21,11 @@ interface Props {
 
 export default function SessionDetailView({ code, onChanged, onDeleted }: Props) {
   const [detail, setDetail] = useState<SessionDetail | null>(null);
+  const [withdrawalOpen, setWithdrawalOpen] = useState(false);
+  const [confirmationKey, setConfirmationKey] = useState("");
+  const [pin, setPin] = useState("");
+  const [withdrawalError, setWithdrawalError] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
 
   const load = useCallback(() => {
     getSession(code)
@@ -55,15 +60,32 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
     onDeleted();
   }
 
+  async function withdraw(event: FormEvent) {
+    event.preventDefault();
+    setWithdrawing(true);
+    setWithdrawalError(false);
+    try {
+      await withdrawSession(code, confirmationKey.trim(), pin);
+      onDeleted();
+    } catch {
+      setWithdrawalError(true);
+    } finally {
+      setWithdrawing(false);
+      setPin("");
+    }
+  }
+
   return (
     <section className="card">
       <header className="admin-header">
         <h2>
           Session {code} <StatusPill status={session.status} />
         </h2>
-        <button type="button" className="danger" onClick={remove}>
-          Delete session
-        </button>
+        {session.is_pilot === true
+          ? <button type="button" className="danger" onClick={remove}>Delete pilot</button>
+          : session.session_key && (
+            <button type="button" onClick={() => setWithdrawalOpen((open) => !open)}>Withdrawal</button>
+          )}
       </header>
       <p>
         {session.protocol_version ?? "Unknown protocol"} · {session.is_pilot === null ? "unknown pilot status" : session.is_pilot ? "Pilot" : "Study"}.
@@ -75,6 +97,22 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
           {session.participant_url}
         </a>
       </p>
+      <p>Session identifier <code>{session.session_key ?? "unversioned"}</code></p>
+      {withdrawalOpen && (
+        <form className="card" onSubmit={withdraw}>
+          <h3>Confirm withdrawal</h3>
+          <p>Confirm the participant's request and check their session identifier. This permanently deletes their session
+            from the app. Follow the withdrawal procedure for copies already exported.</p>
+          <label className="question-label" htmlFor="withdrawal-key">Session identifier</label>
+          <input id="withdrawal-key" value={confirmationKey} onChange={(event) => setConfirmationKey(event.target.value)} required />
+          <label className="question-label" htmlFor="withdrawal-pin">Experimenter PIN</label>
+          <input id="withdrawal-pin" type="password" value={pin} onChange={(event) => setPin(event.target.value)} required />
+          {withdrawalError && <p role="alert">Withdrawal failed. Check the identifier and PIN.</p>}
+          <button type="submit" className="danger" disabled={withdrawing || confirmationKey.trim() !== session.session_key}>
+            Withdraw this session
+          </button>
+        </form>
+      )}
       {(session.llm_messages > 0 || session.llm_errors > 0) && (
         <p>
           Chat with the version 1 chatbot: {session.llm_messages} message(s), estimated cost{" "}
@@ -93,9 +131,9 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
         <span>
           Current step: <strong>{currentStepText(session)}</strong>
         </span>
-        <button type="button" onClick={skip} disabled={session.status === "completed"}>
-          Skip current step
-        </button>
+        {session.is_pilot === true && (
+          <button type="button" onClick={skip} disabled={session.status === "completed"}>Skip current step</button>
+        )}
       </div>
 
       <h3>Attempts</h3>
@@ -148,9 +186,6 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
       )}
 
       <h3>Block metrics (as in blocks.csv)</h3>
-      {session.protocol_version === "paper-aligned-v1" && !session.block_metrics.some((row) => "learning_gain" in row) && (
-        <p>These provisional exports still use the earlier metrics. Use the raw attempts until the analysis update is integrated.</p>
-      )}
       <div className="table-scroll">
         <table className="admin-table compact">
           <thead>
@@ -171,6 +206,11 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
           </tbody>
         </table>
       </div>
+
+      <details>
+        <summary>Session provenance</summary>
+        <pre>{session.provenance ? JSON.stringify(session.provenance, null, 2) : "Unversioned"}</pre>
+      </details>
 
       <details>
         <summary>Questionnaire answers</summary>

@@ -6,6 +6,7 @@ The OpenAI API key is NOT a setting: it is never read from `.env` (see backend/l
 
 import math
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -50,7 +51,14 @@ PROTOCOL_VERSION = "paper-aligned-v1"
 CODE_RUNNER = os.environ.get("CODE_RUNNER", "docker")
 if CODE_RUNNER not in {"docker", "local"}:
     raise ValueError("CODE_RUNNER must be 'docker' or 'local'.")
-CODE_RUNNER_IMAGE = os.environ.get("CODE_RUNNER_IMAGE", "python:3.12-slim")
+CODE_RUNNER_IMAGE = os.environ.get(
+    "CODE_RUNNER_IMAGE", "python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+)
+if CODE_RUNNER == "docker" and not re.fullmatch(r"[^\s@]+@sha256:[0-9a-f]{64}", CODE_RUNNER_IMAGE):
+    raise ValueError("CODE_RUNNER_IMAGE must be pinned by its sha256 digest.")
+APP_BUILD_COMMIT = os.environ.get("APP_BUILD_COMMIT")
+if APP_BUILD_COMMIT is not None and not re.fullmatch(r"[0-9a-f]{40}", APP_BUILD_COMMIT):
+    raise ValueError("APP_BUILD_COMMIT must be a full Git commit SHA.")
 
 # SQLite file. A relative path is relative to the repo root.
 DB_PATH = Path(os.environ.get("DB_PATH", "data/paper-aligned-v1.db"))

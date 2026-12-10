@@ -93,45 +93,48 @@ def test_invalid_override_is_rejected(admin, body):
     assert admin.post("/api/admin/sessions", json=body).status_code == 422
 
 
-def test_sessions_can_be_deleted_at_any_status(admin, engine):
-    # Unstarted session
-    create(admin)
+def test_pilots_can_be_deleted_at_any_status_without_reusing_codes(admin, engine):
+    create(admin, is_pilot=True)
     assert admin.delete("/api/admin/sessions/P01").status_code == 200
     assert admin.get("/api/admin/sessions").json() == []
-    assert admin.get("/api/admin/next-session").json()["number"] == 1  # the number is free again
+    assert admin.get("/api/admin/next-session").json()["number"] == 2
 
-    # In-progress session with responses, attempts and events, plus a second completed session
-    p1 = create(admin)
-    p2 = create(admin)
-    go_to_step(admin, token_of(p1), "version_intro")  # consent + background + tutorial attempt
-    go_to_step(admin, token_of(p2), "done")  # completed session
+    active = create(admin, is_pilot=True)
+    completed = create(admin, is_pilot=True)
+    assert (active["code"], completed["code"]) == ("P02", "P03")
+    go_to_step(admin, token_of(active), "version_intro")
+    go_to_step(admin, token_of(completed), "done")
 
-    assert admin.delete("/api/admin/sessions/P01").json() == {"deleted": "P01"}
-    assert [row["code"] for row in admin.get("/api/admin/sessions").json()] == ["P02"]
-    [remaining] = query(engine, Participant)
-    assert remaining.code == "P02"
-    assert query(engine, Attempt) and all(a.participant_id == remaining.id for a in query(engine, Attempt))
-    assert query(engine, StepResponse) and all(r.participant_id == remaining.id for r in query(engine, StepResponse))
-    assert query(engine, Event) and all(e.participant_id == remaining.id for e in query(engine, Event))
-
-    # Completed session can be deleted too
     assert admin.delete("/api/admin/sessions/P02").json() == {"deleted": "P02"}
-    assert admin.get("/api/admin/sessions").json() == []
+    [remaining] = query(engine, Participant)
+    assert remaining.code == "P03"
+    for table in (Attempt, StepResponse, Event):
+        rows = query(engine, table)
+        assert rows and all(row.participant_id == remaining.id for row in rows)
+    assert admin.delete("/api/admin/sessions/P03").json() == {"deleted": "P03"}
+    assert create(admin, is_pilot=True)["code"] == "P04"
     assert admin.delete("/api/admin/sessions/P99").status_code == 404
 
 
-def test_delete_all_sessions(admin, engine):
-    p1 = create(admin)
-    create(admin)
-    go_to_step(admin, token_of(p1), "version_intro")
-
-    assert admin.delete("/api/admin/sessions").json() == {"deleted": 2}
-    assert admin.get("/api/admin/sessions").json() == []
-    assert admin.get("/api/admin/next-session").json()["number"] == 1
-    assert query(engine, Participant) == []
+def test_study_data_requires_confirmed_individual_withdrawal(admin, engine):
+    first = create(admin)
+    pilot = create(admin, is_pilot=True)
+    go_to_step(admin, token_of(first), "version_intro")
+    assert admin.delete("/api/admin/sessions").status_code == 405
+    assert admin.delete("/api/admin/sessions/P01").status_code == 403
+    assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 4}).status_code == 403
+    endpoint = "/api/admin/sessions/P01/withdraw"
+    assert admin.post(endpoint, json={"pin": PIN, "session_key": pilot["session_key"]}).status_code == 409
+    assert admin.post(endpoint, json={"pin": "wrong", "session_key": first["session_key"]}).status_code == 403
+    assert len(query(engine, Participant)) == 2
+    assert admin.post(endpoint, json={"pin": PIN, "session_key": first["session_key"]}).json() == {"deleted": "P01"}
+    assert admin.get(f"/api/session/{token_of(first)}/state").status_code == 404
+    [remaining] = query(engine, Participant)
+    assert remaining.code == "P02"
     assert query(engine, Attempt) == []
     assert query(engine, StepResponse) == []
-    assert query(engine, Event) == []
+    assert all(event.participant_id == remaining.id for event in query(engine, Event))
+    assert create(admin)["code"] == "P03"
 
 
 # --- following a session -----------------------------------------------------------------------------
@@ -169,7 +172,7 @@ def test_session_detail(admin):
 
 
 def test_skip_current_step(admin, engine):
-    token = token_of(create(admin))
+    token = token_of(create(admin, is_pilot=True))
     state(admin, token)
     response = admin.post("/api/admin/sessions/P01/skip", json={"step_index": 0})
     assert response.json()["step_type"] == "background"

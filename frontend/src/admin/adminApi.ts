@@ -24,6 +24,7 @@ export interface SessionSummary {
   rotation: number;
   blocks: Block[];
   time_scale: number;
+  session_key: string | null;
   protocol_version: string | null;
   is_pilot: boolean | null;
   status: "created" | "in_progress" | "completed";
@@ -76,6 +77,7 @@ export interface AttemptInfo {
 export interface SessionDetail extends SessionSummary {
   attempts: AttemptInfo[];
   responses: { step_index: number; step_type: string; block_index: number | null; data: Record<string, unknown> }[];
+  provenance: Record<string, unknown> | null;
   block_metrics: Record<string, string | number | boolean | null>[];
 }
 
@@ -118,10 +120,11 @@ export const getSession = (code: string) => adminRequest<SessionDetail>(`/sessio
 export const skipStep = (code: string, stepIndex: number) =>
   adminRequest<SessionSummary>(`/sessions/${code}/skip`, { step_index: stepIndex });
 export const deleteSession = (code: string) => adminRequest<{ deleted: string }>(`/sessions/${code}`, undefined, "DELETE");
-export const deleteAllSessions = () => adminRequest<{ deleted: number }>("/sessions", undefined, "DELETE");
+export const withdrawSession = (code: string, sessionKey: string, pin: string) =>
+  adminRequest<{ deleted: string }>(`/sessions/${code}/withdraw`, { session_key: sessionKey, pin });
 
 export const getLlmStatus = () => adminRequest<LlmStatus>("/llm");
 export const testLlm = () => adminRequest<LlmTest>("/llm/test", {});
 
-export const EXPORT_FILES = ["participants.csv", "blocks.csv", "attempts.csv", "events.csv", "dump.json"];
+export const EXPORT_FILES = ["participants.csv", "blocks.csv", "attempts.csv", "events.csv", "responses.csv", "dump.json"];
 export const exportUrl = (fileName: string) => `/api/admin/export/${fileName}`;

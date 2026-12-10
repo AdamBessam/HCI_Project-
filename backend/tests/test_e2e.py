@@ -1,6 +1,6 @@
 """End-to-end test (SPEC §14, Milestone 6): one complete participant session in a real browser.
 
-It starts the real server (built frontend, TIME_SCALE = 0.1), creates the session on the experimenter
+It starts the real server with a built frontend, creates the session on the experimenter
 page, clicks through all 30 steps as the participant, then downloads the exports.
 On the way it tries the protection (SPEC §4.1): a right-click, PrintScreen and full screen in the tutorial, and
 leaving the window and pasting in a post-test problem.
@@ -13,7 +13,9 @@ Needs (the test is SKIPPED otherwise):
     after `python -m playwright install chromium`.
 
 Only this test: pytest -m e2e        Everything else: pytest -m "not e2e"
-Set E2E_SCREENSHOT_DIR=<folder> to save a screenshot of every step.
+Set E2E_SCREENSHOT_DIR=<folder> to save screenshots.
+Set E2E_FULL_DURATION=1 for a full-duration technical rehearsal, including four natural timeouts.
+Set E2E_EXPORT_DIR=<folder> to save the six authenticated exports from the disposable session.
 """
 
 import csv
@@ -39,9 +41,10 @@ expect = playwright_api.expect
 
 pytestmark = pytest.mark.e2e
 
-TIME_SCALE = 0.1
+FULL_DURATION = os.environ.get("E2E_FULL_DURATION") == "1"
+TIME_SCALE = 1.0 if FULL_DURATION else 0.1
 PIN = "e2e-pin"
-WAIT_MS = 20_000  # longest wait for a screen (the tutorial waits for its 12-second timer)
+WAIT_MS = 200_000 if FULL_DURATION else 20_000
 INDEX_HTML = ROOT / "frontend" / "dist" / "index.html"
 
 
@@ -110,6 +113,7 @@ def test_full_session_in_a_real_browser(server, browser):
     protection = texts["protection"]
     problems = load_problems()
     screenshot_dir = os.environ.get("E2E_SCREENSHOT_DIR")
+    rehearsal_start = time.monotonic()
 
     # --- 1. Experimenter: log in and create P01 (default assignment: order A, rotation 0) ---
     admin_context = browser.new_context()
@@ -117,7 +121,11 @@ def test_full_session_in_a_real_browser(server, browser):
     admin.goto(f"{server}/admin")
     admin.get_by_label("PIN").fill(PIN)
     admin.get_by_role("button", name="Log in").click()
-    expect(admin.get_by_text("Pilot mode: TIME_SCALE = 0.1")).to_be_visible()
+    if FULL_DURATION:
+        expect(admin.get_by_role("checkbox", name="Pilot session")).to_be_checked()
+        expect(admin.get_by_text("Pilot mode: TIME_SCALE", exact=False)).to_have_count(0)
+    else:
+        expect(admin.get_by_text("Pilot mode: TIME_SCALE = 0.1")).to_be_visible()
     admin.get_by_role("button", name="Create session P01").click()
     participant_link = admin.locator(".created-session a")
     expect(participant_link).to_be_visible()
@@ -158,6 +166,7 @@ def test_full_session_in_a_real_browser(server, browser):
 
         if kind == "consent":
             wait_for(heading(texts["consent"]["title"]))
+            expect(page.get_by_text("Withdrawal reference", exact=False)).to_be_visible()
             snap(step)
             button(texts["consent"]["button"]).click()  # also asks for full screen (the browser may refuse)
             wait_for(heading(texts["background"]["title"]))
@@ -207,12 +216,18 @@ def test_full_session_in_a_real_browser(server, browser):
             expect(page.get_by_role("timer")).to_be_visible()
             expect(page.locator(".tutor")).to_have_count(0)
             snap(step)
-            fill_blanks(problem.reference_blanks)
+            pre_answers = problem.reference_blanks
+            if FULL_DURATION and step["block_index"] == 1:
+                pre_answers = pre_answers[:1] + ["", "", ""]
+            fill_blanks(pre_answers)
             if step["block_index"] == 1:
                 page.reload()
                 wait_for(heading(problem.title))
                 expect(page.get_by_label("Blank 1")).to_have_value(problem.reference_blanks[0])
-            button(ui["submit_button"]).click()
+            if FULL_DURATION and step["block_index"] == 1:
+                wait_for(page.get_by_text(ui["timeout_submitted"]))
+            else:
+                button(ui["submit_button"]).click()
 
         elif kind == "version_intro":
             wait_for(page.get_by_text(texts["version_intro"][step["version"]]))
@@ -242,7 +257,10 @@ def test_full_session_in_a_real_browser(server, browser):
                 expect(hints).to_have_count(1)
             fill_blanks(problem.reference_blanks)
             snap(step)
-            button(ui["submit_button"]).click()
+            if FULL_DURATION and problem.id == "sw_train2":
+                wait_for(page.get_by_text(ui["timeout_submitted"]))
+            else:
+                button(ui["submit_button"]).click()
 
         elif kind == "post_test":
             answers = list(problem.reference_blanks)
@@ -268,7 +286,10 @@ def test_full_session_in_a_real_browser(server, browser):
                 expect(page.get_by_label("Blank 1")).to_have_value("")
             fill_blanks(answers)
             snap(step)
-            button(ui["submit_button"]).click()
+            if FULL_DURATION and problem.id == "ps_post1":
+                wait_for(page.get_by_text(ui["timeout_submitted"]))
+            else:
+                button(ui["submit_button"]).click()
             if "" in answers:  # an empty blank: Submit asks first (error prevention), in the page, not a pop-up
                 wait_for(page.get_by_role("alertdialog", name=ui["confirm_one"]))
                 if screenshot_dir:
@@ -296,8 +317,9 @@ def test_full_session_in_a_real_browser(server, browser):
             button(ui["continue_button"]).click()  # nothing answered yet: warning
             wait_for(page.get_by_text(ui["answer_all"]))
             statements = [item["text"] for item in questionnaire["items"]] + [questionnaire["manip_check"]["question"]]
-            for statement in statements:
-                page.get_by_role("radio", name=f"{statement}: 4", exact=True).check()
+            values = [6, 7, 5, 4, 3, 7, 2, 4] if FULL_DURATION else [4] * 8
+            for statement, value in zip(statements, values):
+                page.get_by_role("radio", name=f"{statement}: {value}", exact=True).check()
             snap(step)
             button(ui["continue_button"]).click()
 
@@ -352,7 +374,8 @@ def test_full_session_in_a_real_browser(server, browser):
         ("answer_first", 4), *[("system", i) for i in range(1, 5)], ("learner", 3)
     ]
     questionnaires = [json.loads(e["payload"]) for e in events if e["type"] == "questionnaire_submitted"]
-    assert questionnaires == [{**{f"imi_pc_{i}": 4 for i in range(1, 8)}, "manip_check": 4}] * 3
+    raw_imi = [6, 7, 5, 4, 3, 7, 2] if FULL_DURATION else [4] * 7
+    assert questionnaires == [{**{f"imi_pc_{i}": v for i, v in enumerate(raw_imi, 1)}, "manip_check": 4}] * 3
     protection_log = [(e["type"], json.loads(e["payload"])) for e in events if e["step_index"] == "2"]  # the tutorial
     assert ("copy_attempt", {"action": "context_menu", "area": "problem"}) in protection_log
     assert ("screenshot_key", {}) in protection_log
@@ -361,10 +384,33 @@ def test_full_session_in_a_real_browser(server, browser):
     _, attempts = read_csv(admin_context, f"{server}/api/admin/export/attempts.csv")
     assert len(attempts) == 16  # tutorial + 3 x (1 pre + 2 train + 2 post)
     assert [(a["problem_id"], a["score"], a["submit_reason"]) for a in attempts if a["role"] == "pre"] == [
-        ("tp_pre", "100", "submit"), ("sw_pre", "100", "submit"), ("ps_pre", "100", "submit"),
+        ("tp_pre", "25", "timeout") if FULL_DURATION else ("tp_pre", "100", "submit"),
+        ("sw_pre", "100", "submit"), ("ps_pre", "100", "submit"),
     ]
     assert (attempts[0]["problem_id"], attempts[0]["submit_reason"], attempts[0]["score"]) == ("tutorial", "timeout", "100")
 
     _, participants = read_csv(admin_context, f"{server}/api/admin/export/participants.csv")
     assert (participants[0]["status"], participants[0]["years_programming"]) == ("completed", "2.5")
     assert participants[0]["debrief_comment"] == "Automatic end-to-end test."
+
+
+    assert participants[0]["is_pilot"] == "True"
+    assert float(participants[0]["time_scale"]) == TIME_SCALE
+    export_names = ["participants.csv", "blocks.csv", "attempts.csv", "events.csv", "responses.csv", "dump.json"]
+    export_dir = os.environ.get("E2E_EXPORT_DIR")
+    for filename in export_names:
+        link = admin.get_by_role("link", name=filename, exact=True)
+        expect(link).to_be_visible()
+        endpoint = link.get_attribute("href")
+        assert endpoint == f"/api/admin/export/{filename}"
+        response = admin_context.request.get(f"{server}{endpoint}")
+        assert response.ok and response.headers["cache-control"] == "no-store"
+        assert participant_url.split("/s/")[1] not in response.text()
+        if export_dir:
+            from pathlib import Path
+
+            (Path(export_dir) / filename).write_bytes(response.body())
+    if FULL_DURATION:
+        durations = {row["problem_id"]: float(row["duration_s"]) for row in attempts if row["submit_reason"] == "timeout"}
+        assert durations == {"tutorial": 120, "tp_pre": 120, "sw_train2": 180, "ps_post1": 120}
+        assert time.monotonic() - rehearsal_start >= sum(durations.values())

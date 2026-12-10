@@ -25,7 +25,7 @@ PARTICIPANT_COLUMNS = (
     + [f"block{b}_{field}" for b in (1, 2, 3) for field in ("version", "subtopic")]
     + ["time_scale", "status", "created_at_ms", "started_at_ms", "completed_at_ms"]
     + BACKGROUND_FIELDS
-    + ["debrief_comment"]
+    + ["debrief_comment", "provenance_status", "session_provenance"]
 )
 
 ATTEMPT_COLUMNS = (
@@ -58,6 +58,10 @@ def participants_by_id(db: Session) -> dict[int, Participant]:
     return {p.id: p for p in db.exec(select(Participant).order_by(Participant.number)).all()}
 
 
+def provenance_status(participant: Participant) -> str:
+    return participant.provenance["schema_version"] if participant.provenance else "legacy-unversioned"
+
+
 def participant_rows(db: Session) -> list[dict]:
     responses = db.exec(select(StepResponse).order_by(StepResponse.id)).all()
     rows = []
@@ -74,6 +78,8 @@ def participant_rows(db: Session) -> list[dict]:
             "started_at_ms": participant.started_at_ms,
             "completed_at_ms": participant.completed_at_ms,
             "debrief_comment": answers.get("debrief", {}).get("comment"),
+            "provenance_status": provenance_status(participant),
+            "session_provenance": json.dumps(participant.provenance, ensure_ascii=False) if participant.provenance else None,
         }
         for block_index, (version, subtopic) in enumerate(participant.blocks, start=1):
             row[f"block{block_index}_version"] = version
@@ -157,7 +163,7 @@ def export_manifest() -> dict:
         "exported_at_ms": now_ms(),
         "export_schema_version": EXPORT_SCHEMA_VERSION,
         "measurement_version": MEASUREMENT_VERSION,
-        "snapshot_scope": "Files and settings read at export time. Session plans and time scales are stored separately.",
+        "snapshot_scope": "These file hashes and settings describe the exporter. Use each participant's stored provenance for the study build.",
         "sha256": {str(path.relative_to(config.ROOT)): sha256(path.read_bytes()).hexdigest()
                    for path in files if path.exists()},
         "export_settings": {name: getattr(config, name) for name in (
@@ -177,7 +183,10 @@ def full_dump(db: Session) -> str:
 
     dump = {
         **export_manifest(),
-        "participants": [{**p.model_dump(exclude={"token", "id"}), **session_fields(p)} for p in participants.values()],
+        "participants": [
+            {**p.model_dump(exclude={"token", "id"}), **session_fields(p), "provenance_status": provenance_status(p)}
+            for p in participants.values()
+        ],
         "attempts": raw_rows(Attempt),
         "step_responses": raw_rows(StepResponse),
         "events": raw_rows(Event),

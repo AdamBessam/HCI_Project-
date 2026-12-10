@@ -258,9 +258,8 @@ retain raw values. See `backend/sessions.py` for the event list.
 
 ## 11. Derived metrics and export integration
 
-The corrected app writes the raw records. Derived measures, export columns and statistical analysis
-are handled in the separate analysis change. The existing derived exports reflect the historical
-protocol until that work is integrated.
+The integration branch combines the corrected application and the versioned analysis. The analysis
+keeps pilot, synthetic, legacy and study cohorts distinct.
 
 - Group by session and block. Use `pre` and `post` attempt roles to compute the respective scores on
   the same 0–100 scale. Use the actual number of scheduled problems when deciding completeness.
@@ -276,7 +275,18 @@ New records store `protocol_version=paper-aligned-v1` and an explicit `is_pilot`
 session** or use `scripts/create_session.py --pilot` to mark a full-duration pilot. Scaled timers also
 mark the session as a pilot. Metadata is returned by admin and participant APIs and logged in
 `session_created`. The app uses a fresh SQLite file by default and rejects a database with
-the old schema without modifying it. Earlier records keep their historical status.
+an older schema without modifying it. Earlier records keep their historical status.
+
+Every new session has its own UUID. At creation, the app records the backend commit and frontend
+build metadata, canonical SHA-256 hashes of the problems, hints, hidden tests and questionnaires, the
+scoring implementation and source digest, and the runner configuration and time limits. It uses
+the same loaded content for scoring and participant display, and refuses to resume a session with
+a different snapshot. The saved plan has its own digest. A dirty checkout is explicitly marked.
+
+The local, authenticated exports include this snapshot in `participants.csv` and `dump.json`. The latter
+also carries the plan and the export-time manifest. Historical provenance remains unversioned. Pilot
+skips are logged. There is no bulk deletion. Individual withdrawal requires the session UUID and PIN,
+and retired display numbers are not reused. See [the experimenter instructions](docs/experimenter-instructions.md).
 
 The admin page displays assignment, progress, raw answers, automatic scores, whole-program
 correctness and review flags. Assignment overrides and manual step skips stay in the event log.

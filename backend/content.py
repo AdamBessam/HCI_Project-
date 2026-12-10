@@ -103,6 +103,12 @@ def load_texts(path=TEXTS_PATH) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+@lru_cache(maxsize=1)
+def study_texts() -> dict:
+    """The same text snapshot is shown, validated and recorded for every session in this process."""
+    return load_texts()
+
+
 def load_prompts(path=PROMPTS_PATH) -> dict:
     """{"version": "v1", "system_prompt": "... {statement} ... {skeleton} ... {blanks}"} (read on every chat message)."""
     return json.loads(Path(path).read_text(encoding="utf-8"))

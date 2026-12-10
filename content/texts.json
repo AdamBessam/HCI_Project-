@@ -76,11 +76,11 @@
     "title": "Information and consent",
     "paragraphs": [
       "You are invited to take part in a study about how students learn programming techniques with a tutor. We expect the session to take about 50 minutes.",
-      "In each of the three parts, you will complete a timed pre-test without help, practise Python exercises with optional tutor help, predict your post-test score, and take a timed post-test without help. You will also answer questions about the tutor.",
-      "Please do not take screenshots, photos or copies of the exercises or the tutor's help, and stay in this window until the end of the session.",
-      "Taking part is voluntary. You can stop at any time, without giving a reason, by telling the experimenter.",
-      "The app saves your answers, tutor use and actions such as leaving the study window under a participant code (for example P07) for research. Please leave names and contact details out of your answers and comments.",
-      "If you have any question, please ask the experimenter. If you do not wish to take part, please tell the experimenter now."
+      "In each of the three parts, you will complete a timed pre-test without the tutor, practise with optional tutor help, predict your post-test score and take a timed post-test without the tutor. You will answer questions about your programming background and the tutor.",
+      "The app saves your answers and comments, scores, timing, tutor requests and logs of actions such as leaving the study window, attempting to paste or pressing PrintScreen. These records are linked to a study code and session identifier. The app does not ask for your name. Please leave names and contact details out of your answers and comments.",
+      "Taking part is voluntary. You can stop at any time without giving a reason. Tell the experimenter if you want to stop or request withdrawal of your data. Keep the study code and session identifier if you want the team to locate your records later.",
+      "[Pending approval: who can access the records, where records and exports are stored, how long they are kept, who to contact for withdrawal and the deadline for withdrawing identifiable records.]",
+      "Please stay in this window while you work and do not take or share screenshots, photos or copies of the exercises. Ask the experimenter if you have any questions before you decide whether to take part."
     ],
     "button": "I agree"
   },
@@ -182,9 +182,10 @@
     "_review": "DRAFT: check the wording of the debriefing with the team.",
     "title": "Thank you!",
     "paragraphs": [
-      "In one part, your first request showed the full solution. In another, each request showed the next hint in a fixed order. In the third, you could choose any of the four hint levels. The tutor used the same prepared help for each problem across the study.",
-      "We compare the pre-test and post-test to see what students learn with each way of receiving help. We also compare predicted scores with actual post-test scores.",
-      "Please do not share the details of the study with other students until it is finished, so that their results are not influenced."
+      "The study compares three ways of offering help. In one part, the first request revealed the full solution. In another, each request showed the next hint. In the third, you could choose any of the four levels. The tutor showed prepared material for each problem.",
+      "We compare pre-test and post-test scores to see what students learn with each way of receiving help. We also compare predicted and actual scores and examine how students used the tutor.",
+      "If you want to request withdrawal of your records, keep your study code and session identifier and contact the study team. [Pending approval: contact details, withdrawal deadlines, access to the records and retention period.]",
+      "Please wait until the study is finished before sharing the exercises or details of the tutor with other students."
     ],
     "comment_label": "Do you have any comments about the study? (optional)",
     "button": "Finish"

@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Message } from "../steps/SimpleSteps";
 import {
   EXPORT_FILES,
-  deleteAllSessions,
   deleteSession,
   exportUrl,
   getMe,
@@ -108,15 +107,6 @@ function Dashboard({ timeScale }: { timeScale: number }) {
     refresh();
   }
 
-  async function handleDeleteAll() {
-    const message = `Delete all ${sessions.length} session(s)? All participant data, attempts, questionnaire answers, and events will be permanently deleted.`;
-    if (!window.confirm(message)) return;
-    await deleteAllSessions();
-    setSelected(null);
-    setSessionsVersion((v) => v + 1);
-    refresh();
-  }
-
   return (
     <div className="app admin">
       {timeScale !== 1 && (
@@ -145,7 +135,6 @@ function Dashboard({ timeScale }: { timeScale: number }) {
         selected={selected}
         onSelect={setSelected}
         onDelete={handleDeleteSession}
-        onDeleteAll={handleDeleteAll}
       />
       {selected && (
         <SessionDetailView
@@ -162,7 +151,7 @@ function Dashboard({ timeScale }: { timeScale: number }) {
 
       <section className="card">
         <h2>Export</h2>
-        <p className="muted">Downloads the data of every session (see README, "Exports").</p>
+        <p className="muted">Restricted research files. Store them in the approved study location.</p>
         <div className="export-links">
           {EXPORT_FILES.map((fileName) => (
             <a key={fileName} className="button" href={exportUrl(fileName)} download>

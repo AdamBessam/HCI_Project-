@@ -15,9 +15,10 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from backend import config, sessions
-from backend.content import Problem, get_problems, load_texts
+from backend.content import Problem, get_problems, study_texts
 from backend.db import get_session
 from backend.models import Participant
+from backend.provenance import session_provenance
 from backend.runner import run_example
 
 router = APIRouter(prefix="/api")
@@ -62,12 +63,17 @@ def find_participant(db: Session, token: str) -> Participant:
         raise HTTPException(status_code=404, detail="Unknown session.")
     if participant.protocol_version != config.PROTOCOL_VERSION:
         raise HTTPException(status_code=409, detail="This session belongs to an earlier protocol.")
+    if participant.provenance is None:
+        raise HTTPException(status_code=409, detail="This session has no recorded study build.")
+    current = session_provenance(participant.plan, participant.time_scale, participant.is_pilot)
+    if current != participant.provenance:
+        raise HTTPException(status_code=409, detail="This session belongs to a different study build or configuration.")
     return participant
 
 
 @router.get("/texts")
 def get_texts():
-    return load_texts()
+    return study_texts()
 
 
 @router.get("/session/{token}/state")
@@ -128,7 +134,7 @@ def run_code(
             raise HTTPException(status_code=409, detail=str(exc))
     result = run_example(problems[step["problem_id"]], body.answers)
     with sessions.session_lock(token):
-        db.refresh(participant)
+        participant = find_participant(db, token)
         sessions.log_event(db, participant, "code_run", {"answers": body.answers, **result}, step["index"])
         db.commit()
     return result

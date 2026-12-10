@@ -32,7 +32,7 @@ def create_tables(target_engine=None) -> None:
     schema = inspect(database)
     if schema.has_table("participant"):
         columns = {column["name"] for column in schema.get_columns("participant")}
-        if not {"protocol_version", "is_pilot"} <= columns:
+        if not {"protocol_version", "is_pilot", "session_key", "provenance"} <= columns:
             raise RuntimeError("This database has the historical schema. Set DB_PATH to a new database for paper-aligned-v1.")
     SQLModel.metadata.create_all(database)
 

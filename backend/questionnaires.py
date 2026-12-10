@@ -17,7 +17,7 @@ What each screen sends as `data` (all fields required unless noted):
     version_intro, break: nothing
 """
 
-from backend.content import load_texts
+from backend.content import study_texts
 
 TECHNIQUES = ["two_pointers", "sliding_window", "prefix_sums"]
 FAMILIARITY_VALUES = ["never_heard", "heard", "used"]
@@ -70,7 +70,7 @@ def check_prediction(data: dict) -> dict:
 
 def control_items() -> list[dict]:
     """The perceived-control statements, in order: [{"id": "imi_pc_1", "text": "...", "reversed": False}, ...]."""
-    return load_texts()["questionnaire"]["items"]
+    return study_texts()["questionnaire"]["items"]
 
 
 def check_questionnaire(data: dict) -> dict:
