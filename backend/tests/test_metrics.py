@@ -30,10 +30,10 @@ def make_participant():
     )
 
 
-def attempt(step, block, role, score, seconds, override=None, needs_review=False):
+def attempt(step, block, role, score, seconds, needs_review=False):
     return Attempt(
         participant_id=1, step_index=step, block_index=block, problem_id=f"problem_{step}", role=role,
-        answers=["a", "b", "c", "d"], step_results=[False] * 4, score=score, override_score=override,
+        answers=["a", "b", "c", "d"], step_results=[False] * 4, score=score,
         full_program_passed=False, needs_review=needs_review, submit_reason="submit",
         started_at_ms=1_000_000, submitted_at_ms=1_000_000 + seconds * 1000,
     )
@@ -54,12 +54,12 @@ def response(step_type, block, **data):
 
 
 ATTEMPTS = [
-    # block 1: post 2 was flagged for review and the experimenter overrode 75 -> 100 (so it counts as solved)
+    # block 1: one post-test problem solved (100), one partially solved (50)
     attempt(4, 1, "train", 100, 60),
     attempt(5, 1, "train", 75, 90),
     attempt(7, 1, "post", 50, 120),
-    attempt(8, 1, "post", 75, 110, override=100, needs_review=True),
-    # block 2: both post-test problems solved; post 2 still needs review (no override)
+    attempt(8, 1, "post", 100, 110),
+    # block 2: both post-test problems solved; post 2 is flagged as needing review
     attempt(11, 2, "train", 50, 180),
     attempt(12, 2, "train", 25, 170),
     attempt(14, 2, "post", 100, 100),
@@ -164,7 +164,7 @@ def test_one_row_per_block_with_the_spec_columns(rows):
 def test_block_1_answer_first_uses_the_chat(rows):
     assert rows[0] == {
         **ASSIGNMENT, "block_index": 1, "version": "answer_first", "subtopic": "two_pointers",
-        "train_score": 87.5, "post_score": 75.0, "post_solved": 1,  # post uses the override: (50 + 100) / 2
+        "train_score": 87.5, "post_score": 75.0, "post_solved": 1,  # (50 + 100) / 2
         "full_solution_share": 1.0,  # a reply with the solution on both problems
         "jumped_to_solution_count": 1,  # problem 2: the first reply (the failed message does not count) had it
         "highest_level_max": None,  # no hint levels in the chat
@@ -179,7 +179,7 @@ def test_block_1_answer_first_uses_the_chat(rows):
         "llm_cost_usd": 0.00054,  # (600 x 0.15 + 750 x 0.60) / 1 000 000
         "time_train_s": 150.0, "time_post_s": 230.0,
         **NO_PROTECTION_EVENT,  # the window lost during the prediction does not count
-        "needs_review": False,  # the flagged attempt has an override
+        "needs_review": False,
     }
 
 
@@ -260,7 +260,7 @@ def test_invalid_away_times_are_ignored():
     assert hints["time_away_s_train"] == 1.5
 
 
-def test_solved_means_a_final_score_of_100():
+def test_solved_means_a_score_of_100():
     assert solved_count([100, 75], 2) == 1
     assert solved_count([100, 100], 2) == 2
     assert solved_count([0, 99], 2) == 0

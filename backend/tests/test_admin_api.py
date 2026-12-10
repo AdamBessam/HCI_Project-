@@ -8,7 +8,7 @@ import pytest
 
 from backend.counterbalance import blocks_for
 from backend.metrics import BLOCK_COLUMNS
-from backend.models import Event, StepResponse
+from backend.models import Attempt, Event, Participant, StepResponse
 from backend.tests.api_helpers import go_to_step, query, state, submit
 
 PIN = "test-pin"  # set in conftest.py
@@ -93,15 +93,45 @@ def test_invalid_override_is_rejected(admin, body):
     assert admin.post("/api/admin/sessions", json=body).status_code == 422
 
 
-def test_only_unstarted_sessions_can_be_deleted(admin):
-    session = create(admin)
+def test_sessions_can_be_deleted_at_any_status(admin, engine):
+    # Unstarted session
+    create(admin)
     assert admin.delete("/api/admin/sessions/P01").status_code == 200
     assert admin.get("/api/admin/sessions").json() == []
     assert admin.get("/api/admin/next-session").json()["number"] == 1  # the number is free again
 
-    session = create(admin)
-    state(admin, token_of(session))  # the participant opens the link
-    assert admin.delete("/api/admin/sessions/P01").status_code == 409
+    # In-progress session with responses, attempts and events, plus a second completed session
+    p1 = create(admin)
+    p2 = create(admin)
+    go_to_step(admin, token_of(p1), "version_intro")  # consent + background + tutorial attempt
+    go_to_step(admin, token_of(p2), "done")  # completed session
+
+    assert admin.delete("/api/admin/sessions/P01").json() == {"deleted": "P01"}
+    assert [row["code"] for row in admin.get("/api/admin/sessions").json()] == ["P02"]
+    [remaining] = query(engine, Participant)
+    assert remaining.code == "P02"
+    assert query(engine, Attempt) and all(a.participant_id == remaining.id for a in query(engine, Attempt))
+    assert query(engine, StepResponse) and all(r.participant_id == remaining.id for r in query(engine, StepResponse))
+    assert query(engine, Event) and all(e.participant_id == remaining.id for e in query(engine, Event))
+
+    # Completed session can be deleted too
+    assert admin.delete("/api/admin/sessions/P02").json() == {"deleted": "P02"}
+    assert admin.get("/api/admin/sessions").json() == []
+    assert admin.delete("/api/admin/sessions/P99").status_code == 404
+
+
+def test_delete_all_sessions(admin, engine):
+    p1 = create(admin)
+    create(admin)
+    go_to_step(admin, token_of(p1), "version_intro")
+
+    assert admin.delete("/api/admin/sessions").json() == {"deleted": 2}
+    assert admin.get("/api/admin/sessions").json() == []
+    assert admin.get("/api/admin/next-session").json()["number"] == 1
+    assert query(engine, Participant) == []
+    assert query(engine, Attempt) == []
+    assert query(engine, StepResponse) == []
+    assert query(engine, Event) == []
 
 
 # --- following a session -----------------------------------------------------------------------------
@@ -115,27 +145,16 @@ def test_sessions_list_shows_progress(admin):
     assert (row["status"], row["current_step"], row["step_type"], row["total_steps"]) == ("in_progress", 1, "background", 27)
 
 
-def test_score_override(admin, engine):
+def test_needs_review_is_flagged_and_override_endpoint_is_removed(admin):
     token = token_of(create(admin))
     current = go_to_step(admin, token, "tutorial")
     submit(admin, token, current["step"]["index"], answers=DIFFERENT_APPROACH)
 
     [attempt] = admin.get("/api/admin/sessions/P01").json()["attempts"]
-    assert (attempt["score"], attempt["needs_review"], attempt["final_score"]) == (25, True, 25)
+    assert (attempt["score"], attempt["needs_review"]) == (25, True)
+    assert "override_score" not in attempt and "final_score" not in attempt
     assert admin.get("/api/admin/sessions").json()[0]["needs_review_count"] == 1
-
-    response = admin.put(f"/api/admin/attempts/{attempt['id']}/override", json={"override_score": 100})
-    assert (response.json()["override_score"], response.json()["final_score"]) == (100, 100)
-    assert admin.get("/api/admin/sessions").json()[0]["needs_review_count"] == 0
-    payload = query(engine, Event, type="admin_override")[0].payload
-    assert payload == {
-        "action": "set_score", "attempt_id": attempt["id"], "automatic_score": 25, "previous_override": None, "override_score": 100,
-    }
-
-    cleared = admin.put(f"/api/admin/attempts/{attempt['id']}/override", json={"override_score": None}).json()
-    assert cleared["final_score"] == 25
-    assert admin.put(f"/api/admin/attempts/{attempt['id']}/override", json={"override_score": 30}).status_code == 422
-    assert admin.put("/api/admin/attempts/999/override", json={"override_score": 0}).status_code == 404
+    assert admin.put(f"/api/admin/attempts/{attempt['id']}/override", json={"override_score": 100}).status_code == 405
 
 
 def test_session_detail(admin):

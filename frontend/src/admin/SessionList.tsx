@@ -67,12 +67,21 @@ interface Props {
   sessions: SessionSummary[];
   selected: string | null;
   onSelect: (code: string) => void;
+  onDelete: (session: SessionSummary) => void;
+  onDeleteAll: () => void;
 }
 
-export default function SessionList({ sessions, selected, onSelect }: Props) {
+export default function SessionList({ sessions, selected, onSelect, onDelete, onDeleteAll }: Props) {
   return (
     <section className="card">
-      <h2>Sessions</h2>
+      <header className="admin-header">
+        <h2>Sessions</h2>
+        {sessions.length > 0 && (
+          <button type="button" className="danger" onClick={onDeleteAll}>
+            Delete all sessions
+          </button>
+        )}
+      </header>
       {sessions.length === 0 ? (
         <p className="muted">No session yet.</p>
       ) : (
@@ -87,6 +96,7 @@ export default function SessionList({ sessions, selected, onSelect }: Props) {
               <th>To review</th>
               <th>Chat (cost)</th>
               <th>Protection</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -115,6 +125,19 @@ export default function SessionList({ sessions, selected, onSelect }: Props) {
                 </td>
                 <td>
                   <span className="muted">{integrityText(session.integrity)}</span> <AwayWarning integrity={session.integrity} />
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="danger small"
+                    aria-label={`Delete session ${session.code}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDelete(session);
+                    }}
+                  >
+                    Delete
+                  </button>
                 </td>
               </tr>
             ))}

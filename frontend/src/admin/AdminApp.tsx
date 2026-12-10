@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Message } from "../steps/SimpleSteps";
 import {
   EXPORT_FILES,
+  deleteAllSessions,
+  deleteSession,
   exportUrl,
   getLlmStatus,
   getMe,
@@ -75,6 +77,7 @@ function LoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
 
 function Dashboard({ timeScale }: { timeScale: number }) {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [sessionsVersion, setSessionsVersion] = useState(0);
   // The selected session is kept in the URL (/admin?session=P07), so a page refresh keeps it open.
   const [selected, setSelectedState] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get("session"),
@@ -113,6 +116,27 @@ function Dashboard({ timeScale }: { timeScale: number }) {
   const llmDown = llmStatus?.last_test ? !llmStatus.last_test.reachable : false;
   const totalCostUsd = sessions.reduce((total, session) => total + session.llm_cost_usd, 0);
 
+  async function handleDeleteSession(session: SessionSummary) {
+    const message =
+      session.status === "created"
+        ? `Delete session ${session.code}? It has not started, so no data is lost.`
+        : `Delete session ${session.code} (${session.status.replace("_", " ")})? All attempts, questionnaire answers, and events for this session will be permanently deleted.`;
+    if (!window.confirm(message)) return;
+    await deleteSession(session.code);
+    if (selected === session.code) setSelected(null);
+    setSessionsVersion((v) => v + 1);
+    refresh();
+  }
+
+  async function handleDeleteAll() {
+    const message = `Delete all ${sessions.length} session(s)? All participant data, attempts, questionnaire answers, and events will be permanently deleted.`;
+    if (!window.confirm(message)) return;
+    await deleteAllSessions();
+    setSelected(null);
+    setSessionsVersion((v) => v + 1);
+    refresh();
+  }
+
   return (
     <div className="app admin">
       {timeScale !== 1 && (
@@ -131,12 +155,19 @@ function Dashboard({ timeScale }: { timeScale: number }) {
       <LlmStatusBox status={llmStatus} testing={testingLlm} totalCostUsd={totalCostUsd} onTest={runLlmTest} />
       <NewSession
         llmDown={llmDown}
+        refreshKey={sessionsVersion}
         onCreated={(code) => {
           refresh();
           setSelected(code);
         }}
       />
-      <SessionList sessions={sessions} selected={selected} onSelect={setSelected} />
+      <SessionList
+        sessions={sessions}
+        selected={selected}
+        onSelect={setSelected}
+        onDelete={handleDeleteSession}
+        onDeleteAll={handleDeleteAll}
+      />
       {selected && (
         <SessionDetailView
           key={selected}
@@ -144,6 +175,7 @@ function Dashboard({ timeScale }: { timeScale: number }) {
           onChanged={refresh}
           onDeleted={() => {
             setSelected(null);
+            setSessionsVersion((v) => v + 1);
             refresh();
           }}
         />

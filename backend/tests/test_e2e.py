@@ -366,7 +366,7 @@ def test_full_session_in_a_real_browser(server, browser):
 
     _, attempts = read_csv(admin_context, f"{server}/api/admin/export/attempts.csv")
     assert len(attempts) == 13  # tutorial + 3 x (2 train + 2 post)
-    assert (attempts[0]["problem_id"], attempts[0]["submit_reason"], attempts[0]["final_score"]) == ("tutorial", "timeout", "100")
+    assert (attempts[0]["problem_id"], attempts[0]["submit_reason"], attempts[0]["score"]) == ("tutorial", "timeout", "100")
 
     _, participants = read_csv(admin_context, f"{server}/api/admin/export/participants.csv")
     assert (participants[0]["status"], participants[0]["years_programming"]) == ("completed", "2.5")

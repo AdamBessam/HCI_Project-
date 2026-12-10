@@ -481,7 +481,6 @@ def write_report(path, data_dir, alpha, blocks, participants, notes, descriptive
         '# Analysis report: "Who Controls the Help?"',
         "",
         f"Generated {datetime.datetime.now():%Y-%m-%d %H:%M} from `{data_dir}`. α = {alpha}. "
-        "Scores use the experimenter's override when there is one. "
         "Versions: free chatbot (GPT-4o mini, `answer_first`), system-controlled hints, learner-controlled hints.",
         "",
         "## Data",
@@ -491,8 +490,7 @@ def write_report(path, data_dir, alpha, blocks, participants, notes, descriptive
     lines += [f"- {note}" for note in notes] or ["- No session excluded."]
     to_review = sum(b["needs_review"] for b in blocks)
     if to_review:
-        lines.append(f"- **Warning:** {to_review} block(s) still contain attempts that need review. "
-                     "Their scores may change after the experimenter's overrides.")
+        lines.append(f"- **Warning:** {to_review} block(s) contain attempts flagged as needing review.")
     orders = sorted(Counter(p["order_letter"] for p in participants).items())
     rotations = sorted(Counter(p["rotation"] for p in participants).items())
     lines.append("- Counterbalancing: orders " + ", ".join(f"{k}: {v}" for k, v in orders)

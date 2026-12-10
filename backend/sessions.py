@@ -301,13 +301,20 @@ def skip_current_step(db: Session, participant: Participant, step_index: int) ->
     advance(db, participant)
 
 
-def delete_unstarted(db: Session, participant: Participant) -> None:
-    """Delete a session created by mistake. Only allowed before the participant opened the link (no data yet)."""
-    if participant.status != "created":
-        raise StepConflict("Only sessions that have not started yet can be deleted.")
-    for event in db.exec(select(Event).where(Event.participant_id == participant.id)).all():
-        db.delete(event)
+def delete_participant(db: Session, participant: Participant) -> None:
+    """Delete a session and all of its stored data (attempts, questionnaire answers, events)."""
+    for table in (Attempt, StepResponse, Event):
+        for row in db.exec(select(table).where(table.participant_id == participant.id)).all():
+            db.delete(row)
     db.delete(participant)
+
+
+def delete_all_participants(db: Session) -> int:
+    """Delete every session and all stored data. Returns the number of deleted sessions."""
+    participants = db.exec(select(Participant)).all()
+    for participant in participants:
+        delete_participant(db, participant)
+    return len(participants)
 
 
 # --- tutor (training steps only) --------------------------------------------------------------

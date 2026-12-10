@@ -9,8 +9,8 @@ POST   /api/admin/sessions                   create the next session {order_lett
 GET    /api/admin/sessions                   all sessions with status, current step, LLM use and protection counters
 GET    /api/admin/sessions/{code}            one session: attempts, answers, block metrics
 POST   /api/admin/sessions/{code}/skip       {step_index} skip the current step (pilot tool)
-DELETE /api/admin/sessions/{code}            delete a session that has not started
-PUT    /api/admin/attempts/{id}/override     {override_score: 0|25|50|75|100|null}
+DELETE /api/admin/sessions                   delete every session and all stored data
+DELETE /api/admin/sessions/{code}            delete one session (any status) and all of its data
 GET    /api/admin/llm                        LLM status: provider, model, key set?, last test (never the key)
 POST   /api/admin/llm/test                   send a test prompt: reachable? latency?
 GET    /api/admin/export/{file}              participants.csv, blocks.csv, attempts.csv, events.csv, dump.json
@@ -28,7 +28,7 @@ from backend import chat, config, llm, network, sessions
 from backend.counterbalance import assign, blocks_for
 from backend.db import get_session
 from backend.export import EXPORTS
-from backend.metrics import final_score, integrity_by_participant, participant_block_rows
+from backend.metrics import integrity_by_participant, participant_block_rows
 from backend.models import Attempt, Participant, StepResponse
 
 COOKIE_NAME = "hci_admin"
@@ -76,10 +76,6 @@ class SkipRequest(BaseModel):
     step_index: int
 
 
-class OverrideRequest(BaseModel):
-    override_score: Literal[0, 25, 50, 75, 100] | None  # None removes the override
-
-
 # --- helpers -----------------------------------------------------------------------------------------
 
 
@@ -122,7 +118,6 @@ def session_summary(
 def attempt_info(attempt: Attempt) -> dict:
     return {
         **attempt.model_dump(),
-        "final_score": final_score(attempt),
         "duration_s": (attempt.submitted_at_ms - attempt.started_at_ms) / 1000,
     }
 
@@ -198,9 +193,7 @@ def create_session(body: NewSessionRequest, request: Request, db: Session = Depe
 
 @router.get("/sessions")
 def list_sessions(db: Session = Depends(get_session)):
-    to_review = db.exec(
-        select(Attempt).where(col(Attempt.needs_review).is_(True), col(Attempt.override_score).is_(None))
-    ).all()
+    to_review = db.exec(select(Attempt).where(col(Attempt.needs_review).is_(True))).all()
     llm_use = chat.llm_usage(db)
     participants = db.exec(select(Participant).order_by(Participant.number)).all()
     integrity = integrity_by_participant(db, participants)
@@ -217,7 +210,7 @@ def session_detail(code: str, request: Request, db: Session = Depends(get_sessio
     responses = db.exec(
         select(StepResponse).where(StepResponse.participant_id == participant.id).order_by(StepResponse.step_index)
     ).all()
-    to_review = sum(1 for a in attempts if a.needs_review and a.override_score is None)
+    to_review = sum(1 for a in attempts if a.needs_review)
     return {
         **session_summary(
             participant, to_review, chat.llm_usage(db).get(participant.id),
@@ -247,37 +240,24 @@ def skip_step(code: str, body: SkipRequest, db: Session = Depends(get_session)):
         return session_summary(participant)
 
 
+@router.delete("/sessions")
+def delete_all_sessions(db: Session = Depends(get_session)):
+    with sessions.creation_lock:
+        deleted = sessions.delete_all_participants(db)
+        db.commit()
+        return {"deleted": deleted}
+
+
 @router.delete("/sessions/{code}")
 def delete_session(code: str, db: Session = Depends(get_session)):
     participant = find_by_code(db, code)
     with sessions.session_lock(participant.token):
-        db.refresh(participant)
-        try:
-            sessions.delete_unstarted(db, participant)
-        except sessions.StepConflict as exc:
-            raise HTTPException(status_code=409, detail=str(exc))
+        current = db.get(Participant, participant.id)
+        if current is None:
+            raise HTTPException(status_code=404, detail=f"No session {code}.")
+        sessions.delete_participant(db, current)
         db.commit()
         return {"deleted": code}
-
-
-@router.put("/attempts/{attempt_id}/override")
-def set_override(attempt_id: int, body: OverrideRequest, db: Session = Depends(get_session)):
-    attempt = db.get(Attempt, attempt_id)
-    if attempt is None:
-        raise HTTPException(status_code=404, detail="No such attempt.")
-    participant = db.get(Participant, attempt.participant_id)
-    payload = {
-        "action": "set_score",
-        "attempt_id": attempt.id,
-        "automatic_score": attempt.score,
-        "previous_override": attempt.override_score,
-        "override_score": body.override_score,
-    }
-    attempt.override_score = body.override_score
-    sessions.log_event(db, participant, "admin_override", payload, attempt.step_index)
-    db.commit()
-    db.refresh(attempt)
-    return attempt_info(attempt)
 
 
 # --- LLM (version 1 chatbot) -----------------------------------------------------------------------------
