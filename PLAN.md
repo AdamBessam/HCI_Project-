@@ -1,5 +1,7 @@
 # PLAN – "Who Controls the Help?" experiment app
 
+> **Historical.** This file records the earlier implementation. See [SPEC.md](SPEC.md) for the current protocol.
+
 ## v3 – SPEC_CHANGES_v3.md (current work)
 
 `SPEC_CHANGES_v3.md` applies on top of `SPEC_CHANGES_v2.md`; where they conflict, v3 wins. `SPEC.md` now includes it

@@ -1,5 +1,7 @@
 # SPEC changes v3 – "try the hint first", screenshot/copy protection, UI quality
 
+> **Historical.** Change 1 is superseded. The agreed paper varies which hint level can be revealed and gives no attempt-or-wait rule. The common layout and browser integrity controls are carried forward. See [SPEC.md](SPEC.md) for the current protocol.
+
 Apply this file **after** `SPEC_CHANGES_v2.md`. Where it conflicts with `SPEC.md` or `SPEC_CHANGES_v2.md`,
 **this file wins**. Everything not mentioned here stays as it is.
 
