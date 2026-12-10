@@ -35,7 +35,7 @@ On the 23-attempt holdout, pinned and semantic agreement were 77/91 and 90/91 st
 | Inclusive prefix representation | 25 | 100 | Pass |
 | Sliding-window initializer silently fails for `k > 3` | 100 | 75 | Fail |
 
-Latency is wall time per attempt on the local macOS ARM64 Python 3.13 subprocess, including launches and program/probe execution. The slow tail includes terminating nonconvergent input. Deployment latency depends on the container runtime, image and host. The integrated Docker runner completed all 62 candidate benchmark invocations without trace transport failures, and all 16 references scored 100 there. Docker startup latency should be checked on the actual study laptop in the full-duration pilot.
+Latency is wall time per attempt on the local macOS ARM64 Python 3.13 subprocess, including launches and program/probe execution. The slow tail includes terminating nonconvergent input. Deployment latency depends on the container runtime, image and host. The integrated Docker runner completed all 62 candidate benchmark invocations without trace transport failures, and all 16 references scored 100 there. For a six-attempt Docker spot check covering two references and all four regression cases, median latency dropped from 1.36 s (range 1.28–1.48 s) to 0.53 s (range 0.49–0.56 s). Check timing on the actual study laptop in the full-duration pilot.
 
 ## Reproduction
 
@@ -47,7 +47,7 @@ python -m pytest -q backend/tests/test_scoring.py backend/tests/test_grading_ora
 python analysis/adjudication_demo.py --out /tmp/scoring-demo
 ```
 
-The candidate static suites hold 173 rows with no copy of a public example. Development and independent challenge cases are checked in with synthetic data only. The oracle tests also use a second fixed seed to check supported contexts. The 18-session review demo covers 162 attempts, two sets of four-step judgments, 23 injected disagreements, a separate resolution file and the same 18 paired sessions in the two scoring sensitivities.
+The candidate static suites hold 173 rows with no copy of a public example. A disposable overlay on integration commit `7a85f2d` ran `pytest -q --tb=short` with the local runner and the integrated frontend build: 309 tests passed, including the browser flow. The sole failure was the historic admin review fixture described below. The recommended replacement passed that test in a disposable copy. Development and independent challenge cases are checked in with synthetic data only. The oracle tests also use a second fixed seed to check supported contexts. The 18-session review demo covers 162 attempts, two sets of four-step judgments, 23 injected disagreements, a separate resolution file and the same 18 paired sessions in the two scoring sensitivities.
 
 ## Integration and remaining decisions
 
