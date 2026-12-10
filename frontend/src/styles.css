@@ -17,17 +17,31 @@
 body {
   margin: 0;
   background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 h1 {
-  margin: 0 0 var(--space-3);
+  margin: 0 0 var(--space-4);
   font-size: var(--text-2xl);
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 h2 {
   margin: 0 0 var(--space-3);
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
+  line-height: 1.3;
+}
+
+::selection {
+  background: var(--color-border-strong);
 }
 
 p {
@@ -36,6 +50,8 @@ p {
 
 a {
   color: var(--color-accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 code,
@@ -92,9 +108,8 @@ pre {
   position: sticky;
   top: 0;
   z-index: 5;
-  background: var(--color-surface);
+  background: var(--color-bg);
   border-bottom: 1px solid var(--color-border);
-  box-shadow: var(--shadow-sm);
 }
 
 .site-header-inner {
@@ -121,7 +136,7 @@ pre {
   font-weight: 600;
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.1em;
 }
 
 .site-header-part::after {
@@ -135,8 +150,10 @@ pre {
 }
 
 .site-header-step {
+  font-family: var(--font-display);
   font-size: var(--text-lg);
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .progress {
@@ -169,9 +186,11 @@ pre {
 }
 
 .timer-time {
-  font-size: var(--text-xl);
-  font-weight: 700;
+  font-family: var(--font-code);
+  font-size: var(--text-lg);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
 
 .timer.warning {
@@ -208,21 +227,28 @@ pre {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: var(--space-5);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-md);
+}
+
+/* Reading and form screens get more air; the problem and tutor cards keep their width for code. */
+.card.narrow,
+.card.form {
+  padding: var(--space-6);
 }
 
 .card.narrow {
   max-width: 720px;
-  margin: var(--space-2) auto;
+  margin: var(--space-4) auto;
 }
 
 .card.form {
   max-width: 880px;
-  margin: var(--space-2) auto;
+  margin: var(--space-4) auto;
 }
 
 .lead {
   font-size: var(--text-lg);
+  color: var(--color-text-muted);
 }
 
 .centered {
@@ -256,7 +282,8 @@ pre {
 }
 
 .note {
-  border-left: 4px solid var(--color-accent);
+  border-left: 2px solid var(--color-accent);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
 }
 
 /* Short confirmations at the bottom ("Answers submitted"): they never catch clicks. */
@@ -310,18 +337,24 @@ button {
   justify-content: center;
   gap: var(--space-2);
   min-height: 40px;
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-5);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: transparent;
   color: var(--color-text);
   font: inherit;
+  font-weight: 500;
   cursor: pointer;
-  transition: background var(--transition), border-color var(--transition);
+  transition: background var(--transition), border-color var(--transition), box-shadow var(--transition);
 }
 
 button:hover:not(:disabled) {
+  border-color: var(--color-text-muted);
   background: var(--color-surface-muted);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 button.primary {
@@ -329,9 +362,12 @@ button.primary {
   background: var(--color-accent);
   color: var(--color-on-accent);
   font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: var(--shadow-sm);
 }
 
 button.primary:hover:not(:disabled) {
+  border-color: var(--color-accent-hover);
   background: var(--color-accent-hover);
 }
 
@@ -387,15 +423,16 @@ button:disabled {
 
 .problem-title h1 {
   font-size: var(--text-xl);
+  margin-bottom: var(--space-2);
 }
 
 .eyebrow {
-  margin: 0 0 var(--space-1);
+  margin: 0 0 var(--space-2);
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--color-text-muted);
+  color: var(--color-accent);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.1em;
 }
 
 .no-help {
@@ -436,24 +473,58 @@ button:disabled {
 
 .code {
   margin: var(--space-4) 0 0;
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-code-bg);
+  box-shadow: inset 3px 0 0 var(--color-border);
   font-size: var(--text-code);
   line-height: 1.9;
   overflow-x: auto;
+}
+
+/* Syntax colours (highlight.tsx): the same everywhere code is shown. */
+.tok-keyword {
+  color: var(--color-syntax-keyword);
+}
+
+.tok-function {
+  color: var(--color-syntax-function);
+}
+
+.tok-definition {
+  color: var(--color-syntax-definition);
+}
+
+.tok-builtin {
+  color: var(--color-syntax-builtin);
+}
+
+.tok-string {
+  color: var(--color-syntax-string);
+}
+
+.tok-number,
+.tok-constant {
+  color: var(--color-syntax-number);
+}
+
+.tok-comment {
+  color: var(--color-syntax-comment);
+  font-style: italic;
 }
 
 /* The blanks: inline inputs that grow with their content, "…" while empty, a clear focus ring. */
 .blank {
   min-width: 6ch;
   padding: 1px 6px;
-  border: 1px solid var(--color-blank-border);
-  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  border-bottom: 1.5px solid var(--color-blank-border);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   background: var(--color-blank);
   color: var(--color-text);
   font: inherit;
+  transition: background var(--transition), border-color var(--transition);
 }
 
 .blank::placeholder {
@@ -581,6 +652,7 @@ button:disabled {
 
 .tutor-title {
   margin: 0;
+  font-size: var(--text-xl);
 }
 
 /* A line between the buttons and the cards (in the chat: the title and the messages): what scrolls goes under
@@ -730,9 +802,9 @@ button:disabled {
 }
 
 .hint.newest {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
   background: var(--color-accent-soft);
-  box-shadow: var(--shadow-sm);
+  box-shadow: inset 3px 0 0 var(--color-accent);
   animation: rise 250ms ease-out;
 }
 
@@ -749,7 +821,7 @@ button:disabled {
   font-weight: 700;
   color: var(--color-accent);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.1em;
 }
 
 .hint-text {
@@ -821,8 +893,9 @@ button:disabled {
 }
 
 .chat-message.assistant .bubble {
+  border: 1px solid var(--color-border);
   border-bottom-left-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
+  background: var(--color-code-bg);
 }
 
 .bubble > :last-child {
@@ -916,7 +989,7 @@ textarea,
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-code-bg);
   color: var(--color-text);
   font: inherit;
 }
@@ -928,6 +1001,16 @@ textarea {
 .number-input {
   width: 10ch;
   min-height: 40px;
+}
+
+textarea:focus,
+.number-input:focus,
+select:focus {
+  border-color: var(--color-accent);
+}
+
+textarea::placeholder {
+  color: var(--color-text-muted);
 }
 
 .required-note {
@@ -942,7 +1025,7 @@ textarea {
 .question {
   margin: var(--space-5) 0;
   padding-left: var(--space-3);
-  border-left: 4px solid transparent;
+  border-left: 2px solid transparent;
 }
 
 .question.missing {
@@ -1000,11 +1083,12 @@ textarea {
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: transparent;
   transition: background var(--transition), border-color var(--transition);
 }
 
 .choice:hover span {
+  border-color: var(--color-text-muted);
   background: var(--color-surface-muted);
 }
 
@@ -1023,6 +1107,7 @@ textarea {
 .choices.large .choice span {
   min-width: 88px;
   min-height: 64px;
+  font-family: var(--font-display);
   font-size: var(--text-xl);
 }
 
@@ -1087,6 +1172,10 @@ textarea {
   border-bottom: 1px solid var(--color-border);
 }
 
+.technique:last-child {
+  border-bottom: none;
+}
+
 .technique.missing .technique-name {
   color: var(--color-danger);
   font-weight: 600;
@@ -1123,7 +1212,8 @@ textarea {
 
 .mini-title {
   margin: 0;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-weight: 600;
 }
 
 .mini-button {
@@ -1160,7 +1250,8 @@ textarea {
 }
 
 .mini-card.newest {
-  border-color: var(--color-accent);
+  border-color: var(--color-border-strong);
+  box-shadow: inset 3px 0 0 var(--color-accent);
   background: var(--color-accent-soft);
 }
 
@@ -1229,7 +1320,7 @@ textarea {
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  opacity: 0.06;
+  opacity: 0.045;
   background-repeat: repeat;
 }
 
@@ -1295,7 +1386,7 @@ select {
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  background: var(--color-code-bg);
   color: var(--color-text);
   font: inherit;
 }
@@ -1329,6 +1420,9 @@ select {
 .admin-table th {
   font-weight: 600;
   color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: var(--text-sm);
 }
 
 .admin-table.compact {

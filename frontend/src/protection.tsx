@@ -149,9 +149,10 @@ export function useFullscreen(logger: EventLogger, stepIndex: number): boolean {
 /** The participant code repeated diagonally, very faint, so that a leaked screenshot can be traced to a session. */
 export function Watermark({ code }: { code: string }) {
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="140">` +
-    `<text x="110" y="78" text-anchor="middle" transform="rotate(-25 110 70)" ` +
-    `font-family="sans-serif" font-size="26" fill="#000">${code}</text></svg>`;
+    `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="170">` +
+    `<text x="130" y="93" text-anchor="middle" transform="rotate(-25 130 85)" ` +
+    // White: the theme is dark. Its faintness is set by .watermark's opacity in styles.css.
+    `font-family="sans-serif" font-size="22" fill="#fff">${code}</text></svg>`;
   const image = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   return <div className="watermark" aria-hidden="true" style={{ backgroundImage: image }} />;
 }

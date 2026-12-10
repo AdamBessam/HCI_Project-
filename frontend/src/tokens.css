@@ -5,28 +5,38 @@
    backend/tests/test_design_tokens.py checks those pairs: run pytest after changing a colour. */
 
 :root {
-  /* --- colours: a neutral palette and ONE accent colour --- */
-  --color-bg: #f4f6f8; /* page background */
-  --color-surface: #ffffff; /* cards, header */
-  --color-surface-muted: #eef1f5; /* code, tutor chat bubbles, illustrations */
-  --color-border: #d3d9e1;
-  --color-border-strong: #8d97a5; /* inputs and choice buttons: visible edges */
-  --color-text: #1b2430;
-  --color-text-muted: #4f5b6a; /* secondary text: labels, notes */
-  --color-accent: #2b5e8c; /* primary buttons, focus, progress, selected choices */
-  --color-accent-hover: #214b72;
-  --color-accent-soft: #e6eff8; /* newest hint card, the participant's chat bubbles, selected choices */
-  --color-on-accent: #ffffff; /* text on the accent colour */
-  --color-warning: #8a4b00; /* amber: timer below 30 s, notices */
-  --color-warning-soft: #fff3df;
-  --color-danger: #b02a1f; /* red: timer below 10 s, Run errors, missing answers */
-  --color-danger-soft: #fdeceb;
-  --color-blank: #fffbe6; /* the blanks in the code */
-  --color-blank-border: #9c7d1f;
-  --color-code-bg: #f6f8fa;
-  --color-disabled-bg: #e9edf1;
-  --color-disabled-text: #4f5b6a; /* still readable: a disabled button must explain itself */
-  --color-overlay: rgba(244, 246, 248, 0.94); /* the cover that hides the screen (SPEC §4.1) */
+  color-scheme: dark; /* native scrollbars and form controls follow the theme */
+  /* --- colours: a dark theme. Charcoal neutrals and ONE accent, a warm off-white used for the main actions. ---
+     The accent is deliberately not a hue: no green/red/blue that could read as "correct", "wrong" or "click me". */
+  --color-bg: #111113; /* page background */
+  --color-surface: #1a1a1d; /* cards, header */
+  --color-surface-muted: #232327; /* code, tutor chat bubbles, illustrations */
+  --color-border: #2c2c31;
+  --color-border-strong: #4b4b52; /* inputs and choice buttons: visible edges */
+  --color-text: #ededef;
+  --color-text-muted: #a1a1a9; /* secondary text: labels, notes */
+  --color-accent: #f4f1ea; /* primary buttons, focus, progress, selected choices */
+  --color-accent-hover: #ffffff;
+  --color-accent-soft: #26262b; /* newest hint card, the participant's chat bubbles, selected choices */
+  --color-on-accent: #121214; /* text on the accent colour */
+  --color-warning: #f2b35b; /* amber: timer below 30 s, notices */
+  --color-warning-soft: #2a2113;
+  --color-danger: #ff7a70; /* red: timer below 10 s, Run errors, missing answers */
+  --color-danger-soft: #2e1716;
+  --color-blank: #26221a; /* the blanks in the code */
+  --color-blank-border: #8a7444;
+  --color-code-bg: #141416;
+  --color-disabled-bg: #222226;
+  --color-disabled-text: #8f8f98; /* still readable: a disabled button must explain itself */
+  /* syntax colours for Python code, like a code editor (frontend/src/highlight.tsx); plain names stay --color-text */
+  --color-syntax-keyword: #e39fdc; /* def, for, if, return... */
+  --color-syntax-function: #7db8f2; /* calls: helper(...) */
+  --color-syntax-definition: #f2cf7a; /* the name after def */
+  --color-syntax-builtin: #62cbc4; /* len, range, sum... */
+  --color-syntax-string: #a9d78a;
+  --color-syntax-number: #f4a56d; /* also True, False, None */
+  --color-syntax-comment: #8a909c;
+  --color-overlay: rgba(17, 17, 19, 0.94); /* the cover that hides the screen (SPEC §4.1) */
 
   /* --- spacing: a 4 / 8 px scale --- */
   --space-1: 4px;
@@ -38,31 +48,32 @@
   --space-7: 48px;
 
   /* --- radius --- */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
   --radius-pill: 999px;
 
   /* --- fonts: the system font for text, a monospace font for code (at least 15 px) --- */
-  --font-text: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif; /* titles only */
   --font-code: "JetBrains Mono", Consolas, "Cascadia Mono", ui-monospace, Menlo, monospace;
   --text-sm: 14px; /* the smallest text: labels, notes */
   --text-md: 16px; /* body text */
   --text-lg: 18px;
-  --text-xl: 22px;
-  --text-2xl: 26px;
+  --text-xl: 24px;
+  --text-2xl: 30px;
   --text-code: 15px;
   --line-height: 1.5;
 
   /* --- shadows --- */
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
-  --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08);
-  --shadow-lg: 0 12px 32px rgba(16, 24, 40, 0.18);
+  --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 32px -16px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 24px 64px -16px rgba(0, 0, 0, 0.8);
 
   /* --- layout --- */
   --header-height: 64px;
-  --progress-height: 4px; /* the progress bar under the header */
+  --progress-height: 3px; /* the progress bar under the header */
   --content-max: 1320px;
   --focus-ring: 3px solid var(--color-accent);
-  --transition: 150ms ease-out;
+  --transition: 160ms cubic-bezier(0.2, 0, 0, 1);
 }

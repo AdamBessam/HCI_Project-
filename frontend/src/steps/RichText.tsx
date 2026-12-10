@@ -11,6 +11,8 @@
 
 import type { ReactNode } from "react";
 
+import { highlight } from "../highlight";
+
 /** Splits text on ``` : odd positions are code blocks. */
 function codeBlocks(text: string, renderText: (piece: string, key: number) => ReactNode): ReactNode[] {
   return text.split("```").map((piece, position) => {
@@ -18,7 +20,7 @@ function codeBlocks(text: string, renderText: (piece: string, key: number) => Re
     const code = piece.replace(/^[a-z]*\n/, "").replace(/\n$/, "");
     return (
       <pre key={position} className="hint-code">
-        {code}
+        {highlight(code)}
       </pre>
     );
   });

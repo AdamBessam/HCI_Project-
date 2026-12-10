@@ -13,6 +13,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HttpError, lockFromError, requestHelp } from "../api";
+import { highlight } from "../highlight";
 import { Icon, Spinner } from "../icons";
 import type { HintLock, RevealedHint, TutorState, TutorTexts } from "../types";
 import { HintText } from "./RichText";
@@ -154,7 +155,7 @@ export default function TutorPanel(props: Props) {
               <span className="hint-level">{texts.level.replace("{n}", String(hint.level))}</span>
               {texts.level_labels[hint.level]}
             </h3>
-            {hint.level === FULL_SOLUTION ? <pre className="hint-code">{hint.text}</pre> : <HintText text={hint.text} />}
+            {hint.level === FULL_SOLUTION ? <pre className="hint-code">{highlight(hint.text)}</pre> : <HintText text={hint.text} />}
           </article>
         ))}
       </div>

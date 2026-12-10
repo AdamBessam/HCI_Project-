@@ -25,6 +25,10 @@ PAIRS = [
     ("warning", "surface"), ("warning", "warning-soft"),
     ("danger", "surface"), ("danger", "danger-soft"),
     ("disabled-text", "disabled-bg"),
+    # syntax colours: code blocks, hint code, chat code (on the surface colour) and inline code
+    *[(f"syntax-{kind}", background)
+      for kind in ["keyword", "function", "definition", "builtin", "string", "number", "comment"]
+      for background in ["code-bg", "surface", "surface-muted", "accent-soft"]],
 ]
 
 
