@@ -179,7 +179,7 @@ def test_validator_catches_broken_problems(tmp_path, problems):
     out = result.stdout
     assert "sw_pre: reference solution fails a test" in out
     # every substitution program is the broken reference itself, so all 4 steps fail
-    assert "sw_pre: scoring the reference blanks gives 0, expected 100" in out
+    assert "sw_pre: scoring the reference blanks gives 75, expected 100" in out
     assert "tutorial: skeleton must contain {{0}}..{{3}} exactly once each" in out
     assert 'sw_train1: train problems need 4 non-empty hints' in out
     assert "sw_post1: id 'sw_post1' needs subtopic='sliding_window' and role='post'" in out

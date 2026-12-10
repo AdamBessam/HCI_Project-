@@ -1,17 +1,16 @@
-"""Automatic scoring by blank substitution (SPEC §8.2).
-
-For each blank i: take the REFERENCE solution, replace only blank i with the participant's
-answer, and run all hidden tests. Step i is correct if every test passes.
-score = 25 x number of correct steps.
-"""
+"""Grade four semantic solution steps and record whole-program correctness separately."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from backend.content import NUM_BLANKS, Example, Problem, clean_answer, fill_skeleton
+from backend.grading_oracles import expected_output, oracle_cases
+from backend.grading_profiles import PAIR_SUM
 from backend.runner import run_function
+from backend.semantic_grading import assess_steps
 
 FLOAT_TOLERANCE = 1e-6
+SCORER_VERSION = "semantic-context-v1"
 
 
 @dataclass
@@ -19,7 +18,9 @@ class ScoreResult:
     step_results: list[bool]  # one per blank
     score: int  # 0, 25, 50, 75 or 100
     full_program_passed: bool  # the participant's own complete program passes all tests
-    needs_review: bool  # full program passes but score < 100 (maybe a different valid approach)
+    needs_review: bool  # step evidence is incomplete or conflicting
+    context: str | None = field(default=None, compare=False)
+    review_reasons: tuple[str, ...] = field(default=(), compare=False)
 
 
 def values_match(actual, expected, round_decimals=None) -> bool:
@@ -54,7 +55,16 @@ def values_match(actual, expected, round_decimals=None) -> bool:
     return actual == expected
 
 
-def find_failures(code: str, problem: Problem, tests: list[Example] | None = None) -> list[str]:
+def valid_output(problem, test, actual, reference_only=False):
+    if reference_only:
+        return values_match(actual, test.expected, problem.round_decimals)
+    if problem.id in PAIR_SUM:
+        pairs = expected_output(problem.id, test.args)
+        return any(values_match(actual, pair) for pair in pairs) if pairs else actual is None
+    return values_match(actual, test.expected)
+
+
+def find_failures(code: str, problem: Problem, tests: list[Example] | None = None, *, reference_only=False) -> list[str]:
     """Run `code` on the problem's hidden tests (or on `tests`).
 
     Returns one message per failed test; an empty list means everything passed.
@@ -65,11 +75,14 @@ def find_failures(code: str, problem: Problem, tests: list[Example] | None = Non
     if result.error:
         return [result.error]
 
+    if len(result.calls) != len(tests):
+        return [f"Expected {len(tests)} test results, received {len(result.calls)}."]
+
     failures = []
     for test, call in zip(tests, result.calls):
         if not call.ok:
             failures.append(f"args {test.args}: {call.error}")
-        elif not values_match(call.value, test.expected, problem.round_decimals):
+        elif not valid_output(problem, test, call.value, reference_only):
             failures.append(f"args {test.args}: expected {test.expected!r}, got {call.value_repr}")
     return failures
 
@@ -78,8 +91,8 @@ def passes_all_tests(code: str, problem: Problem) -> bool:
     return not find_failures(code, problem)
 
 
-def score_answers(problem: Problem, answers: list[str]) -> ScoreResult:
-    """Score the 4 blank answers of one submitted problem."""
+def score_reference_substitution(problem: Problem, answers: list[str]) -> ScoreResult:
+    """Reference-relative grader retained for the offline comparison."""
     if len(answers) != NUM_BLANKS:
         raise ValueError(f"expected {NUM_BLANKS} answers, got {len(answers)}")
 
@@ -90,12 +103,14 @@ def score_answers(problem: Problem, answers: list[str]) -> ScoreResult:
             continue
         blanks = list(problem.reference_blanks)
         blanks[i] = answers[i]
-        step_results.append(passes_all_tests(fill_skeleton(problem.skeleton, blanks), problem))
+        step_results.append(not find_failures(fill_skeleton(problem.skeleton, blanks), problem, reference_only=True))
 
     score = 25 * sum(step_results)
 
     all_filled = all(clean_answer(answer) != "" for answer in answers)
-    full_program_passed = all_filled and passes_all_tests(fill_skeleton(problem.skeleton, answers), problem)
+    full_program_passed = all_filled and not find_failures(
+        fill_skeleton(problem.skeleton, answers), problem, reference_only=True,
+    )
 
     return ScoreResult(
         step_results=step_results,
@@ -103,3 +118,14 @@ def score_answers(problem: Problem, answers: list[str]) -> ScoreResult:
         full_program_passed=full_program_passed,
         needs_review=full_program_passed and score < 100,
     )
+
+
+def score_answers(problem: Problem, answers: list[str]) -> ScoreResult:
+    if len(answers) != NUM_BLANKS:
+        raise ValueError(f"expected {NUM_BLANKS} answers, got {len(answers)}")
+    all_filled = all(clean_answer(answer) for answer in answers)
+    tests = problem.tests + oracle_cases(problem.id)
+    full_program_passed = bool(all_filled and not find_failures(fill_skeleton(problem.skeleton, answers), problem, tests))
+    assessment = assess_steps(problem, answers, tests, full_program_passed)
+    return ScoreResult(assessment.steps, 25 * sum(assessment.steps), full_program_passed,
+                       bool(assessment.review_reasons), assessment.context, assessment.review_reasons)

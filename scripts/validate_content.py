@@ -111,8 +111,13 @@ def check_problem(problem: Problem) -> list[str]:
             errors.append(f"id '{problem.id}' needs subtopic={subtopic!r} and role={role!r}")
     if f"def {problem.function_name}(" not in problem.skeleton:
         errors.append(f"skeleton does not define function '{problem.function_name}'")
-    if not 4 <= len(problem.tests) <= 6:
-        errors.append(f"needs 4 to 6 tests (has {len(problem.tests)})")
+    if not 8 <= len(problem.tests) <= 16:
+        errors.append(f"needs 8 to 16 tests (has {len(problem.tests)})")
+    if any(test.args == problem.example.args for test in problem.tests):
+        errors.append("hidden tests must use inputs different from the public example")
+    test_inputs = [json.dumps(test.args, sort_keys=True) for test in problem.tests]
+    if len(test_inputs) != len(set(test_inputs)):
+        errors.append("hidden tests contain duplicate inputs")
     if problem.example_display is not None:
         errors += check_example_display(problem)
 
