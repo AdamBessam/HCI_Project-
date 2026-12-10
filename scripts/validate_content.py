@@ -36,6 +36,7 @@ from backend.content import (  # noqa: E402
 )
 from backend.counterbalance import VERSIONS  # noqa: E402
 from backend.questionnaires import AI_USE_VALUES, FAMILIARITY_VALUES, TECHNIQUES  # noqa: E402
+from backend.runner import RunnerUnavailable  # noqa: E402
 from backend.scoring import find_failures, score_answers, values_match  # noqa: E402
 
 REQUIRED_TEXT_SECTIONS = [
@@ -120,18 +121,21 @@ def check_problem(problem: Problem) -> list[str]:
 
     # 3. The reference solution passes the example and all tests.
     reference_code = fill_skeleton(problem.skeleton, problem.reference_blanks)
-    for failure in find_failures(reference_code, problem, [problem.example]):
-        errors.append(f"reference solution fails the example: {failure}")
-    for failure in find_failures(reference_code, problem):
-        errors.append(f"reference solution fails a test: {failure}")
+    try:
+        for failure in find_failures(reference_code, problem, [problem.example]):
+            errors.append(f"reference solution fails the example: {failure}")
+        for failure in find_failures(reference_code, problem):
+            errors.append(f"reference solution fails a test: {failure}")
 
-    # 4. Scoring: reference = 100, empty = 0.
-    reference_score = score_answers(problem, problem.reference_blanks).score
-    if reference_score != 100:
-        errors.append(f"scoring the reference blanks gives {reference_score}, expected 100")
-    empty_score = score_answers(problem, [""] * NUM_BLANKS).score
-    if empty_score != 0:
-        errors.append(f"scoring 4 empty blanks gives {empty_score}, expected 0")
+        # 4. Scoring: reference = 100, empty = 0.
+        reference_score = score_answers(problem, problem.reference_blanks).score
+        if reference_score != 100:
+            errors.append(f"scoring the reference blanks gives {reference_score}, expected 100")
+        empty_score = score_answers(problem, [""] * NUM_BLANKS).score
+        if empty_score != 0:
+            errors.append(f"scoring 4 empty blanks gives {empty_score}, expected 0")
+    except RunnerUnavailable as exc:
+        errors.append(f"could not validate reference execution: {exc}")
 
     # 5. Hints: only for train problems; level 4 is the completed reference code.
     if problem.role == "train":

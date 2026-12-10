@@ -24,7 +24,7 @@ from sqlmodel import Session, col, select
 
 from backend import chat, config, network, sessions
 from backend.counterbalance import assign, blocks_for
-from backend.db import get_session
+from backend.db import begin_write, get_session
 from backend.export import EXPORTS, attempt_grades
 from backend.metrics import integrity_by_participant, participant_block_rows
 from backend.models import Attempt, Participant, StepResponse
@@ -239,6 +239,7 @@ def session_detail(code: str, request: Request, db: Session = Depends(get_sessio
 def skip_step(code: str, body: SkipRequest, db: Session = Depends(get_session)):
     participant = find_by_code(db, code)
     with sessions.session_lock(participant.token):
+        begin_write(db)
         db.expire_all()
         participant = find_by_code(db, code)
         if participant.is_pilot is not True:
@@ -257,6 +258,7 @@ def delete_session(code: str, db: Session = Depends(get_session)):
     with sessions.creation_lock:
         participant = find_by_code(db, code)
         with sessions.session_lock(participant.token):
+            begin_write(db)
             db.expire_all()
             participant = find_by_code(db, code)
             if participant.is_pilot is not True:
@@ -275,6 +277,7 @@ def withdraw_session(code: str, body: WithdrawalRequest, request: Request, db: S
     with sessions.creation_lock:
         participant = find_by_code(db, code)
         with sessions.session_lock(participant.token):
+            begin_write(db)
             db.expire_all()
             participant = find_by_code(db, code)
             if participant.session_key is None or body.session_key != participant.session_key:

@@ -185,6 +185,7 @@ def test_validator_catches_broken_problems(tmp_path, problems):
     # The incorrect aggregation leaves three observable steps.
     assert "sw_pre: scoring the reference blanks gives 75, expected 100" in out
     assert "tutorial: skeleton must contain {{0}}..{{3}} exactly once each" in out
+    assert "sw_train1: could not validate reference execution" in out
     assert 'sw_train1: train problems need 4 non-empty hints' in out
     assert "sw_post1: id 'sw_post1' needs subtopic='sliding_window' and role='post'" in out
     assert "schema: statment" in out

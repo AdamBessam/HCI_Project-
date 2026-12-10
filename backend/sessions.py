@@ -4,9 +4,10 @@ The server is the source of truth. The current step and the time it started are 
 Participant row, so a page refresh resumes exactly where the participant was, with the timer
 still counting from the original start. Steps only move forward.
 
-The routes commit state transitions. A submission whose scoring failed saves its snapshot for retry.
+An accepted problem submission is committed before scoring and kept for retries.
 """
 
+import logging
 import secrets
 import threading
 from uuid import uuid4
@@ -16,7 +17,7 @@ from sqlmodel import Session, func, select
 from backend import config
 from backend.content import NUM_BLANKS, Problem
 from backend.counterbalance import assign, blocks_for
-from backend.db import now_ms
+from backend.db import begin_write, now_ms
 from backend.models import Attempt, Event, Participant, ParticipantNumber, StepResponse
 from backend.plan import build_plan
 from backend.provenance import session_provenance
@@ -27,6 +28,7 @@ from backend.scoring import SCORER_VERSION, score_answers
 MAX_BLANK_LENGTH = 500  # characters per blank answer
 HINT_LEVELS = (1, 2, 3, 4)  # small hint, hint, detailed hint, full solution (SPEC §6)
 FULL_SOLUTION = 4
+logger = logging.getLogger(__name__)
 
 # Event types the browser is allowed to send. All other events are logged by the server itself.
 # The last 6 are the screenshot and copy protection (SPEC §4.1); focus_lost / focus_back replace visibility_changed.
@@ -225,11 +227,17 @@ def pending_submission(db: Session, participant: Participant) -> Event | None:
     ).first()
 
 
-def submit_problem(db: Session, participant: Participant, problems: dict[str, Problem], answers, received_at_ms) -> Attempt:
-    """Score and store the current problem, then move to the next step."""
+def submitted_attempt(db: Session, participant: Participant, step_index: int) -> Attempt | None:
+    return db.exec(select(Attempt).where(
+        Attempt.participant_id == participant.id, Attempt.step_index == step_index,
+    )).first()
+
+
+def submit_problem(db: Session, participant: Participant, problem: Problem, pending: Event | None,
+                   answers: list[str] | None, received_at_ms: int) -> Attempt:
+    """Commit acceptance, grade outside the write transaction, then finalize once."""
     step = current_step(participant)
-    problem = problems[step["problem_id"]]
-    pending = pending_submission(db, participant)
+    participant_id = participant.id
     if pending is None:
         deadline = deadline_ms(participant)
         timed_out = deadline is not None and received_at_ms >= deadline
@@ -237,34 +245,46 @@ def submit_problem(db: Session, participant: Participant, problems: dict[str, Pr
             answers = draft_answers(db, participant, step["index"])
         reason = "timeout" if timed_out else "submit"
         submitted_at = deadline if timed_out else received_at_ms
+        payload = {"answers": answers, "reason": reason, "submitted_at_ms": submitted_at}
+        log_event(db, participant, "problem_submission_pending", payload, step["index"],
+                  received_at_ms=received_at_ms)
     else:
-        answers = pending.payload["answers"]
-        reason = pending.payload["reason"]
-        submitted_at = pending.payload["submitted_at_ms"]
+        payload = pending.payload
+    db.commit()
 
     try:
-        result = score_answers(problem, answers)
+        result = score_answers(problem, list(payload["answers"]))
     except RunnerUnavailable:
-        if pending is None:
-            payload = {"answers": answers, "reason": reason, "submitted_at_ms": submitted_at}
-            log_event(db, participant, "problem_submission_pending", payload, step["index"])
-            db.commit()
         raise
+    except Exception as exc:
+        logger.error("Unexpected grading failure at step %s (%s)", step["index"], type(exc).__name__)
+        raise RunnerUnavailable("The submitted answers were saved. Grading is temporarily unavailable.") from exc
+
+    begin_write(db)
+    participant = db.get(Participant, participant_id)
+    if participant is None:
+        raise StepConflict("The session is no longer available.")
+    if participant.current_step != step["index"]:
+        # Another worker may have finished the same accepted submission while this one was grading.
+        attempt = submitted_attempt(db, participant, step["index"])
+        if attempt is None:
+            raise StepConflict("The submitted step is no longer current.")
+        return attempt
 
     attempt = Attempt(
-        participant_id=participant.id,
+        participant_id=participant_id,
         step_index=step["index"],
         block_index=step["block_index"],
         problem_id=problem.id,
         role=problem.role,
-        answers=list(answers),
+        answers=list(payload["answers"]),
         step_results=result.step_results,
         score=result.score,
         full_program_passed=result.full_program_passed,
         needs_review=result.needs_review,
-        submit_reason=reason,
+        submit_reason=payload["reason"],
         started_at_ms=participant.step_started_at_ms,
-        submitted_at_ms=submitted_at,
+        submitted_at_ms=payload["submitted_at_ms"],
     )
     db.add(attempt)
     db.flush()
@@ -275,7 +295,8 @@ def submit_problem(db: Session, participant: Participant, problems: dict[str, Pr
         "review_reasons": list(result.review_reasons),
         "score_provisional": result.needs_review,
     }, step["index"])
-    log_event(db, participant, "problem_submitted", {"answers": list(answers), "reason": reason}, step["index"])
+    log_event(db, participant, "problem_submitted",
+              {"answers": attempt.answers, "reason": attempt.submit_reason}, step["index"])
     advance(db, participant)
     return attempt
 
@@ -304,24 +325,32 @@ def submit_other_step(db: Session, participant: Participant, data: dict) -> None
     advance(db, participant)
 
 
-def submit(db: Session, participant: Participant, problems, step_index: int, answers=None, data=None, *, timer_elapsed=False):
+def submit(db: Session, participant: Participant, problems, step_index: int, answers=None, data=None, *,
+           received_at_ms: int, timer_elapsed=False):
     """Handle a submission from the browser for step `step_index`.
 
-    Raises StepConflict if that step is not the current one (double click, old tab...),
-    and ValueError if the answers are incomplete (4 blanks for a problem, see questionnaires.py otherwise).
+    A retry of a graded problem returns its original submission reason without grading again.
+    Other out-of-order steps raise StepConflict. Incomplete answers raise ValueError.
     """
     ensure_started(db, participant)
     step = current_step(participant)
+    if step_index < participant.current_step:
+        attempt = submitted_attempt(db, participant, step_index)
+        if attempt is not None:
+            return attempt.submit_reason
     if step_index != participant.current_step or step["type"] == "done":
         raise StepConflict("This step is not the current step (it may already have been submitted).")
     if step["problem_id"] is not None:
-        now = now_ms()
+        pending = pending_submission(db, participant)
         deadline = deadline_ms(participant)
-        if timer_elapsed and deadline is not None and now < deadline:
-            raise StepConflict("The server timer has not elapsed yet.")
-        if (deadline is None or now < deadline) and (answers is None or len(answers) != NUM_BLANKS):
-            raise ValueError(f"A problem step needs exactly {NUM_BLANKS} answers.")
-        return submit_problem(db, participant, problems, answers, now).submit_reason
+        on_time = deadline is None or received_at_ms < deadline
+        if pending is None and on_time:
+            if timer_elapsed and deadline is not None:
+                raise StepConflict("The server timer has not elapsed yet.")
+            if answers is None or len(answers) != NUM_BLANKS:
+                raise ValueError(f"A problem step needs exactly {NUM_BLANKS} answers.")
+        return submit_problem(db, participant, problems[step["problem_id"]], pending, answers,
+                              received_at_ms).submit_reason
     else:
         submit_other_step(db, participant, data or {})
 
@@ -333,9 +362,10 @@ def recover_problem_submission(db: Session, participant: Participant, problems) 
     now = now_ms()
     if step["problem_id"] is None:
         return False
-    if (deadline is None or now < deadline) and pending_submission(db, participant) is None:
+    pending = pending_submission(db, participant)
+    if (deadline is None or now < deadline) and pending is None:
         return False
-    submit_problem(db, participant, problems, None, now)
+    submit_problem(db, participant, problems[step["problem_id"]], pending, None, now)
     return True
 
 
@@ -348,6 +378,8 @@ def skip_current_step(db: Session, participant: Participant, step_index: int) ->
     step = current_step(participant)
     if step_index != participant.current_step or step["type"] == "done":
         raise StepConflict("This step is not the current step (or the session is finished).")
+    if pending_submission(db, participant) is not None:
+        raise StepConflict("The submitted problem must finish grading before the session can advance.")
     log_event(db, participant, "admin_override", {"action": "skip_step", "step_type": step["type"]}, step["index"])
     advance(db, participant)
 

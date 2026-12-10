@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from backend.content import BLANK_PATTERN, clean_answer
 from backend.grading_profiles import MIRROR, PAIR_SUM, PREFIX, WINDOWS, profiles
-from backend.runner import run_function
+from backend.runner import RunnerUnavailable, run_function
 
 BUILTINS = {"abs", "all", "any", "bool", "enumerate", "float", "int", "len", "list", "max", "min",
             "range", "reversed", "round", "sorted", "sum", "tuple", "zip"}
@@ -25,6 +25,15 @@ class StepAssessment:
 
 def statement_slots(problem_id):
     return (0, 3) if problem_id in PAIR_SUM or problem_id in MIRROR else ()
+
+
+def single_element_slice(node, data):
+    match node:
+        case ast.Subscript(value=ast.Name(id=name),
+                           slice=ast.Slice(lower=ast.Name(id=index), upper=ast.BinOp(
+                               left=ast.Name(id=start), op=ast.Add(), right=ast.Constant(value=width)), step=None)):
+            return name == data and index == start and index in {"left", "right"} and type(width) is int and width == 1
+    return False
 
 
 def parse_blank(problem_id, index, answer):
@@ -59,8 +68,12 @@ def parse_blank(problem_id, index, answer):
     calls = [node for node in nodes if isinstance(node, ast.Call)]
     if problem_id == "tutorial" and any(call.func.id in {"max", "sorted"} and len(call.args) == 1 for call in calls):
         return None, "whole-list maximum or sorting"
-    if problem_id in MIRROR and index == 2 and (scanning or any(call.func.id in {"reversed", "sorted"} for call in calls)):
-        return None, "whole-sequence symmetry check"
+    if problem_id in MIRROR and index == 2:
+        other_scan = any(isinstance(n, (ast.ListComp, ast.GeneratorExp)) for n in nodes)
+        wide_slice = any(isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Slice)
+                         and not single_element_slice(n, MIRROR[problem_id]) for n in nodes)
+        if other_scan or wide_slice or any(call.func.id in {"reversed", "sorted"} for call in calls):
+            return None, "whole-sequence symmetry check"
     if problem_id in WINDOWS and index == 2 and scanning:
         return None, "window recomputed inside the loop"
     if problem_id in PREFIX and index in (2, 3) and scanning:
@@ -74,23 +87,37 @@ import itertools as _itertools
 def _note(index, value):
     if len(_events[index]) >= 2 * _limit:
         raise ValueError("Too many step observations")
-    _events[index].append(value[:] if type(value) is list else value)
+    _events[index].append(value)
+    return value
+
+def _number(value):
+    return value if type(value) in (int, float) else None
+
+def _integer(value):
+    return value if type(value) is int else None
+
+def _scalar(index, value):
+    _note(index, _number(value))
+    return value
+
+def _prefix(value):
+    _note(0, [_number(item) for item in value] if type(value) is list else None)
     return value
 
 def _test(index, value):
     return _note(index, bool(value))
 
 def _maximum_test(value, entry, best):
-    _note(2, (bool(value), entry, best))
+    _note(2, (bool(value), entry, _number(best)))
     return value
 
 def _maximum_update(value, entry):
-    _note(3, (value, entry))
+    _note(3, (_number(value), entry))
     return value
 
 def _indices(index, iterable):
     values = tuple(_itertools.islice(iterable, _limit + 1))
-    _note(index, values)
+    _note(index, tuple(_integer(value) for value in values))
     if len(values) > _limit:
         raise ValueError("Too many loop iterations")
     return values
@@ -104,8 +131,9 @@ def _trace(*args):
         try:
             function(*args)
         except (ArithmeticError, IndexError, NameError, TypeError, ValueError):
-            pass
-        traces.append(_events)
+            traces.append((False, _events))
+        else:
+            traces.append((True, _events))
     return traces
 '''
 
@@ -118,7 +146,7 @@ def instrument(problem, blanks, name):
         blank = blanks[index]
         if index in statement_slots(problem.id):
             indent = line[:match.start()]
-            return f"{blank}\n{indent}_note({index}, (left, right))"
+            return f"{blank}\n{indent}_note({index}, (_integer(left), _integer(right)))"
         if problem.id == "tutorial" and index == 2:
             return f"_maximum_test(({blank}), values[i], best)"
         if problem.id == "tutorial" and index == 3:
@@ -127,7 +155,9 @@ def instrument(problem, blanks, name):
             return f"_indices({index}, ({blank}))"
         if index in (1, 2) and statement_slots(problem.id):
             return f"_test({index}, ({blank}))"
-        return f"_note({index}, ({blank}))"
+        if index == 0 and problem.id in PREFIX:
+            return f"_prefix(({blank}))"
+        return f"_scalar({index}, ({blank}))"
 
     return "\n".join(BLANK_PATTERN.sub(lambda match: wrap(match, line), line) for line in source.splitlines())
 
@@ -135,7 +165,7 @@ def instrument(problem, blanks, name):
 
 def same_step(problem, index, expected, actual, data_size, context):
     if problem.id == "tutorial" and index == 2:
-        return len(expected) == len(actual) and all(take == (entry > best) or entry == best
+        return len(expected) == len(actual) and all(best is not None and (take == (entry > best) or entry == best)
                                                    for take, entry, best in actual)
     if problem.id == "tutorial" and index == 3:
         return (not expected or bool(actual)) and all(equal_numeric(value, entry) for value, entry in actual)
@@ -145,6 +175,8 @@ def same_step(problem, index, expected, actual, data_size, context):
             return False
         if context == "inclusive prefix indexed from zero":
             return len(entries) >= data_size and (not entries or entries[-1] == 0)
+        if context == "prefill first prefix":
+            return len(entries) >= data_size + 1 and equal_numeric(expected[0][:2], entries[:2])
         return len(entries) >= data_size + 1 and entries[0] == 0
     return equal_numeric(expected, actual)
 
@@ -162,6 +194,67 @@ def equal_numeric(expected, actual):
         except OverflowError:
             return False
     return False
+
+
+def valid_observation(problem_id, step, value, limit, *, reference):
+    # None is the instrument's explicit marker for a value of the wrong type.
+    def integer(item):
+        return type(item) is int or (item is None and not reference)
+
+    def numeric(item):
+        return type(item) in (int, float) or (item is None and not reference)
+
+    if statement_slots(problem_id):
+        if step in (0, 3):
+            return isinstance(value, list) and len(value) == 2 and all(integer(item) for item in value)
+        return type(value) is bool
+    if step == 1:
+        return isinstance(value, list) and len(value) <= limit + 1 and all(integer(item) for item in value)
+    if problem_id == "tutorial":
+        if step == 2:
+            return (isinstance(value, list) and len(value) == 3 and type(value[0]) is bool
+                    and type(value[1]) in (int, float) and numeric(value[2]))
+        if step == 3:
+            return isinstance(value, list) and len(value) == 2 and numeric(value[0]) and type(value[1]) in (int, float)
+    if step == 0 and problem_id in PREFIX:
+        return (value is None and not reference) or (isinstance(value, list) and all(numeric(item) for item in value))
+    return numeric(value)
+
+
+def valid_trace(problem_id, trace, args, *, reference):
+    if not isinstance(trace, list) or len(trace) != 2 or type(trace[0]) is not bool:
+        return False
+    completed, steps = trace
+    limit = len(args[0]) + 3
+    if not isinstance(steps, list) or len(steps) != 4 or any(
+        not isinstance(site, list) or len(site) > 2 * limit for site in steps
+    ):
+        return False
+    if len(steps[0]) > 1 or (not statement_slots(problem_id) and len(steps[1]) > 1):
+        return False
+    if completed and (not steps[0] or not steps[1]):
+        return False
+    if reference and (not completed or not complete_reference(problem_id, steps, args)):
+        return False
+    return all(valid_observation(problem_id, index, value, limit, reference=reference)
+               for index, site in enumerate(steps) for value in site)
+
+
+def complete_reference(problem_id, steps, args):
+    """Check how many observations the generated reference scaffolds must emit."""
+    _, loop, update, finish = steps
+    if statement_slots(problem_id):
+        comparisons = sum(value is True for value in loop)
+        if problem_id in MIRROR:
+            return len(update) == comparisons and len(finish) == sum(value is False for value in update)
+        return len(update) in (comparisons, comparisons - 1) and len(finish) == sum(value is True for value in update)
+    if not loop or not isinstance(loop[0], list) or len(update) != len(loop[0]):
+        return False
+    if problem_id == "tutorial":
+        return len(finish) == sum(isinstance(value, list) and bool(value) and value[0] is True for value in update)
+    if problem_id in PREFIX:
+        return len(finish) == (2 if problem_id == "ps_post2" else len(args[1]))
+    return len(finish) == (1 if problem_id == "sw_train2" else len(update))
 
 
 def assess_steps(problem, answers, tests, whole_program_passed):
@@ -194,14 +287,20 @@ def assess_steps(problem, answers, tests, whole_program_passed):
     source = TRACE_SUPPORT + "\n".join(instrument(problem, entries, names[index]) for entries, index in variants.items())
     source += "\n_variants = [" + ", ".join(names) + "]\n"
     result = run_function(source, "_trace", [test.args for test in tests])
-    if result.error or len(result.calls) != len(tests) or any(not call.ok for call in result.calls):
-        return StepAssessment([False] * 4, None, ("step observations unavailable", *sorted(reasons)))
+    references = {reference for _, reference, _, _ in contexts}
+    if result.error or len(result.calls) != len(tests) or any(
+        not call.ok or not isinstance(call.value, list) or len(call.value) != len(variants)
+        or any(not valid_trace(problem.id, trace, test.args, reference=index in references)
+               for index, trace in enumerate(call.value))
+        for test, call in zip(tests, result.calls)
+    ):
+        raise RunnerUnavailable("The grader did not return complete step observations.")
 
     def agrees(expected_index, observed_index, step, context_name):
         expected_observed = False
         for test, call in zip(tests, result.calls):
-            expected = call.value[expected_index][step]
-            observed = call.value[observed_index][step]
+            expected = call.value[expected_index][1][step]
+            observed = call.value[observed_index][1][step]
             expected_observed |= bool(expected)
             if not same_step(problem, step, expected, observed, len(test.args[0]), context_name):
                 return False
