@@ -3,6 +3,7 @@
 import time
 from pathlib import Path
 
+from sqlalchemy import inspect
 from sqlmodel import Session, SQLModel, create_engine
 
 from backend import config
@@ -27,7 +28,13 @@ def create_tables(target_engine=None) -> None:
     """Create all tables that do not exist yet."""
     from backend import models  # noqa: F401  (importing the models registers the tables)
 
-    SQLModel.metadata.create_all(target_engine or engine)
+    database = target_engine or engine
+    schema = inspect(database)
+    if schema.has_table("participant"):
+        columns = {column["name"] for column in schema.get_columns("participant")}
+        if not {"protocol_version", "is_pilot"} <= columns:
+            raise RuntimeError("This database has the historical schema. Set DB_PATH to a new database for paper-aligned-v1.")
+    SQLModel.metadata.create_all(database)
 
 
 def get_session():

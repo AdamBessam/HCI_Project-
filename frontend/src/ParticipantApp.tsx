@@ -57,6 +57,17 @@ export default function ParticipantApp({ token, logger }: Props) {
     reloadState();
   }, [reloadState]);
 
+  const stepIndex = state?.step.index;
+  useEffect(() => {
+    const key = `hci-draft:${token}`;
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(key) ?? "null");
+      if (stepIndex !== undefined && draft?.stepIndex < stepIndex) sessionStorage.removeItem(key);
+    } catch {
+      // The server draft is still available when browser storage is disabled.
+    }
+  }, [stepIndex, token]);
+
   /** Submit the current step and show the next one. If the server says the step is
    *  no longer current (409, e.g. the timer already submitted it), just reload. */
   const submit = useCallback(
@@ -69,7 +80,7 @@ export default function ParticipantApp({ token, logger }: Props) {
         );
         setRetrying(false);
         setState(next);
-        if (body.answers && texts) showToast(body.reason === "timeout" ? texts.ui.timeout_submitted : texts.ui.submitted);
+        if (next.submit_reason && texts) showToast(next.submit_reason === "timeout" ? texts.ui.timeout_submitted : texts.ui.submitted);
       } catch (error) {
         if (error instanceof HttpError && error.status === 409) reloadState();
         else setFatalError(errorMessage(error));
@@ -104,6 +115,7 @@ export default function ParticipantApp({ token, logger }: Props) {
       case "background":
         return <BackgroundStep key={key} texts={currentTexts.background} ui={ui} onSubmit={submitAnswers} />;
       case "tutorial":
+      case "pre_test":
       case "training":
       case "post_test":
         return (
@@ -140,7 +152,6 @@ export default function ParticipantApp({ token, logger }: Props) {
             key={key}
             texts={currentTexts.questionnaire}
             ui={ui}
-            askManipCheck={currentState.ask_manip_check}
             onSubmit={submitAnswers}
           />
         );

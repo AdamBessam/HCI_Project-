@@ -4,6 +4,7 @@ export type StepType =
   | "consent"
   | "background"
   | "tutorial"
+  | "pre_test"
   | "version_intro"
   | "training"
   | "prediction"
@@ -38,23 +39,10 @@ export interface RevealedHint {
   text: string;
 }
 
-/**
- * system mode only: after a hint, the next one is locked until the participant tries it (changes a blank
- * and clicks Run) or the timer runs out (SPEC §6.1.1). null = the button is not locked.
- */
-export interface HintLock {
-  level: number; // the hint to try first
-  remaining_ms: number; // until the timer opens the lock (counted from when the server answered)
-  total_ms: number; // the whole delay, for the progress ring
-  requires_run: boolean; // false: changing a blank is enough (HINT_UNLOCK_REQUIRES_RUN)
-  answers: string[] | null; // the blanks when that hint was shown
-}
-
-/** system/learner training steps only. Hints that were not asked for are never sent. */
+/** Training steps only. The server sends only revealed hints. */
 export interface TutorState {
   mode: Version;
   revealed: RevealedHint[]; // in level order
-  lock: HintLock | null; // restored after a refresh
 }
 
 export interface ChatMessage {
@@ -80,18 +68,18 @@ export interface SessionState {
   participant_code: string; // e.g. "P07": the watermark on problem screens (SPEC §4.1)
   step: Step;
   total_steps: number;
-  ask_manip_check: boolean; // questionnaire steps: show the manipulation check question (ASK_MANIP_CHECK)
   remaining_ms: number | null; // time left on the current step (null = untimed)
   problem: PublicProblem | null;
   draft_answers: string[] | null; // what was typed before a refresh
   tutor: TutorState | null;
-  chat: ChatState | null;
+  protocol_version: string;
+  is_pilot: boolean;
+  submit_reason?: "submit" | "timeout" | null;
 }
 
 export interface RunResult {
   output: string;
   error: string | null;
-  hint_lock?: HintLock | null; // the system tutor's lock after this Run (a Run can open it)
 }
 
 export interface ClientEvent {
@@ -105,7 +93,7 @@ export interface ClientEvent {
 export interface UiTexts {
   problem_headings: Record<string, string>;
   tutorial_note: string;
-  no_help: string; // post-test label
+  no_help: string;
   example_label: string;
   time_left: string;
   timer_warning: string; // the timer's label below 30 s (the state is never shown by colour only)
@@ -176,6 +164,8 @@ export interface BackgroundTexts {
 
 export interface PredictionTexts {
   question: string;
+  unit_instruction: string;
+  input_label: string;
 }
 
 /** One perceived-control statement. The answer is sent under its `id`; `reversed` is used by the scoring only. */
@@ -215,14 +205,11 @@ export interface TutorTexts {
   ask_button: string;
   level: string; // "Level {n}", on the hint cards
   shown: string; // learner: an opened level
-  all_shown: string; // system: after the full solution
+  all_shown: string;
+  solution_shown: string;
   illustration: string; // the version intro's picture of the panel
   empty: Record<Version, string>; // the panel before any help, one sentence per version
   level_labels: Record<string, string>; // "1".."4"
-  locked_button: string; // system tutor's lock (SPEC §6.1.1)
-  locked_help: string; // contains {time}
-  locked_help_no_run: string; // contains {time}
-  unlocked: string; // announced to screen readers when the lock opens
   chat: {
     placeholder: string;
     send_button: string;

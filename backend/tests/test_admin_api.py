@@ -142,7 +142,7 @@ def test_sessions_list_shows_progress(admin):
     state(admin, token)
     submit(admin, token, 0, data={"agreed": True})
     [row] = admin.get("/api/admin/sessions").json()
-    assert (row["status"], row["current_step"], row["step_type"], row["total_steps"]) == ("in_progress", 1, "background", 27)
+    assert (row["status"], row["current_step"], row["step_type"], row["total_steps"]) == ("in_progress", 1, "background", 30)
 
 
 def test_needs_review_is_flagged_and_override_endpoint_is_removed(admin):
@@ -163,7 +163,7 @@ def test_session_detail(admin):
     detail = admin.get("/api/admin/sessions/P01").json()
     assert detail["step_type"] == "version_intro"
     assert [r["step_type"] for r in detail["responses"]] == ["consent", "background"]
-    assert len(detail["attempts"]) == 1  # the tutorial
+    assert [a["role"] for a in detail["attempts"]] == ["tutorial", "pre"]
     assert [row["block_index"] for row in detail["block_metrics"]] == [1, 2, 3]
     assert admin.get("/api/admin/sessions/P99").status_code == 404
 
@@ -179,7 +179,7 @@ def test_skip_current_step(admin, engine):
 
     assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 0}).status_code == 409  # already skipped
     go_to_step(admin, token, "done")
-    assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 26}).status_code == 409
+    assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 29}).status_code == 409
 
 
 # --- exports -------------------------------------------------------------------------------------------
@@ -195,9 +195,7 @@ def test_exports_after_a_full_session(admin):
     assert [(row["participant_code"], row["block_index"], row["version"]) for row in blocks] == [
         ("P01", "1", "answer_first"), ("P01", "2", "system"), ("P01", "3", "learner"),
     ]
-    # empty answers solve nothing: predicted 1, post_solved 0, so gap = 1
-    assert (blocks[0]["predicted"], blocks[0]["post_solved"], blocks[0]["gap"]) == ("1", "0", "1")
-    assert (blocks[0]["perceived_control"], blocks[0]["manip_check"]) == ("4.0", "5")
+    assert (blocks[0]["predicted"], blocks[0]["post_score"], blocks[0]["manip_check"]) == ("1", "0.0", "5")
 
     _, participants = read_csv(admin, "participants.csv")
     assert [p["participant_code"] for p in participants] == ["P01", "P02"]
@@ -206,14 +204,62 @@ def test_exports_after_a_full_session(admin):
     assert participants[1]["years_programming"] == ""  # P02 has no answers yet
 
     _, attempts = read_csv(admin, "attempts.csv")
-    assert len(attempts) == 13  # tutorial + 3 x (2 train + 2 post)
+    assert len(attempts) == 16  # tutorial + 3 x (1 pre + 2 train + 2 post)
     assert attempts[0]["problem_id"] == "tutorial" and attempts[0]["answer_1"] == ""
 
     _, events = read_csv(admin, "events.csv")
     assert {"session_created", "step_started", "problem_submitted", "session_completed"} <= {e["type"] for e in events}
 
     dump = admin.get("/api/admin/export/dump.json").json()
-    assert (len(dump["participants"]), len(dump["attempts"]), len(dump["blocks"])) == (2, 13, 3)
+    assert (len(dump["participants"]), len(dump["attempts"]), len(dump["blocks"])) == (2, 16, 3)
     assert json.loads(events[0]["payload"])["order_letter"] == "A"
 
     assert admin.get("/api/admin/export/secrets.txt").status_code == 404
+
+
+def test_full_duration_pilot_has_explicit_metadata(admin, engine):
+    result = create(admin, is_pilot=True)
+    assert (result["protocol_version"], result["is_pilot"], result["time_scale"]) == ("paper-aligned-v1", True, 1)
+    assert admin.get("/api/admin/sessions").json()[0]["is_pilot"] is True
+    assert state(admin, token_of(result))["is_pilot"] is True
+    [event] = query(engine, Event, type="session_created")
+    assert (event.payload["protocol_version"], event.payload["is_pilot"]) == ("paper-aligned-v1", True)
+
+
+def test_scaled_session_is_always_a_pilot(admin, monkeypatch):
+    monkeypatch.setattr("backend.config.TIME_SCALE", 0.1)
+    result = create(admin, is_pilot=False)
+    assert (result["is_pilot"], result["time_scale"]) == (True, 0.1)
+
+
+def test_corrected_block_metrics_use_percentage_gain_and_seven_items(admin, problems):
+    from backend.tests.api_helpers import VALID_ANSWERS
+
+    token = token_of(create(admin))
+    current = state(admin, token)
+    while current["step"]["type"] != "done":
+        step = current["step"]
+        if current["problem"]:
+            problem = problems[current["problem"]["id"]]
+            blanks = {"pre": 1, "post": 4 if problem.id.endswith("1") else 3}.get(problem.role, 0)
+            body = {"answers": problem.reference_blanks[:blanks] + [""] * (4 - blanks)}
+        elif step["type"] == "prediction":
+            body = {"data": {"predicted": 60}}
+        elif step["type"] == "questionnaire":
+            values = [6, 7, 5, 4, 3, 7, 2]
+            body = {"data": {**{f"imi_pc_{i}": value for i, value in enumerate(values, 1)}, "manip_check": 2}}
+        else:
+            body = {"data": VALID_ANSWERS.get(step["type"], {})}
+        response = submit(admin, token, step["index"], **body)
+        assert response.status_code == 200, response.text
+        current = response.json()
+
+    _, blocks = read_csv(admin, "blocks.csv")
+    assert len(blocks) == 3
+    for row in blocks:
+        assert float(row["pre_score"]) == 25
+        assert float(row["post_score"]) == 87.5
+        assert float(row["learning_gain"]) == 62.5
+        assert float(row["gap"]) == -27.5
+        assert float(row["perceived_control"]) == pytest.approx(32 / 7, abs=0.001)
+        assert int(row["manip_check"]) == 2

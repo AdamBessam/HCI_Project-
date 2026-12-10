@@ -4,6 +4,7 @@ Real environment variables always win over values in `.env`.
 The OpenAI API key is NOT a setting: it is never read from `.env` (see backend/llm.py and run.py).
 """
 
+import math
 import os
 import sys
 from pathlib import Path
@@ -38,32 +39,33 @@ _load_env_file(ROOT / ".env")
 # PIN for the experimenter page (/admin). Change it in .env on the study laptop.
 ADMIN_PIN = os.environ.get("ADMIN_PIN", "1234")
 
-# Multiplies every time limit. 1.0 = real study, 0.1 = timers 10x shorter (pilots, tests).
+# Multiplies every time limit. A pilot can also use the full duration (1.0).
 TIME_SCALE = float(os.environ.get("TIME_SCALE", "1.0"))
+if not math.isfinite(TIME_SCALE) or TIME_SCALE <= 0:
+    raise ValueError("TIME_SCALE must be a positive finite number.")
 
-# Show the manipulation check question after each block (SPEC §9). When false, manip_check is empty in exports.
-ASK_MANIP_CHECK = _flag("ASK_MANIP_CHECK", "true")
+PROTOCOL_VERSION = "paper-aligned-v1"
+
+# The subprocess mode is for tests and trusted local examples only.
+CODE_RUNNER = os.environ.get("CODE_RUNNER", "docker")
+if CODE_RUNNER not in {"docker", "local"}:
+    raise ValueError("CODE_RUNNER must be 'docker' or 'local'.")
+CODE_RUNNER_IMAGE = os.environ.get("CODE_RUNNER_IMAGE", "python:3.12-slim")
 
 # SQLite file. A relative path is relative to the repo root.
-DB_PATH = Path(os.environ.get("DB_PATH", "data/study.db"))
+DB_PATH = Path(os.environ.get("DB_PATH", "data/paper-aligned-v1.db"))
 if not DB_PATH.is_absolute():
     DB_PATH = ROOT / DB_PATH
 
 # Experimenter page from other computers on the network. false = only from this laptop (localhost).
 ALLOW_REMOTE_ADMIN = _flag("ALLOW_REMOTE_ADMIN", "false")
 
-# --- System-controlled tutor: try each hint before the next one (SPEC §6.1.1) ---
-# After hint levels 1-3 the button stays locked for this long (x TIME_SCALE, like every timer), unless the
-# participant tries the hint first: changes a blank and clicks Run (or only changes a blank if REQUIRES_RUN is false).
-HINT_UNLOCK_SECONDS = float(os.environ.get("HINT_UNLOCK_SECONDS", "30"))
-HINT_UNLOCK_REQUIRES_RUN = _flag("HINT_UNLOCK_REQUIRES_RUN", "true")
-
 # --- Screenshot and copy protection (SPEC §4.1) ---
 # The experimenter page flags a session when the participant was away from the window for longer than this during
 # one post-test problem (seconds, x TIME_SCALE like the post-test itself).
 INTEGRITY_AWAY_LIMIT_S = float(os.environ.get("INTEGRITY_AWAY_LIMIT_S", "20"))
 
-# --- Version 1 chatbot (SPEC §6.2) ---
+# --- Historical chatbot module (inactive in the experiment) ---
 LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai_compatible")  # or "fake": canned replies, no network
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1")
 LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-4o-mini")

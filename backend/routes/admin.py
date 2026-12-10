@@ -24,7 +24,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, R
 from pydantic import BaseModel
 from sqlmodel import Session, col, select
 
-from backend import chat, config, llm, network, sessions
+from backend import chat, config, network, sessions
 from backend.counterbalance import assign, blocks_for
 from backend.db import get_session
 from backend.export import EXPORTS
@@ -70,6 +70,7 @@ class LoginRequest(BaseModel):
 class NewSessionRequest(BaseModel):
     order_letter: OrderLetter | None = None  # None = default assignment for the participant number
     rotation: Rotation | None = None
+    is_pilot: bool = False
 
 
 class SkipRequest(BaseModel):
@@ -101,6 +102,8 @@ def session_summary(
         "rotation": participant.rotation,
         "blocks": participant.blocks,
         "time_scale": participant.time_scale,
+        "protocol_version": participant.protocol_version,
+        "is_pilot": participant.is_pilot,
         "status": participant.status,
         "current_step": participant.current_step,
         "total_steps": len(participant.plan),
@@ -175,7 +178,7 @@ def create_session(body: NewSessionRequest, request: Request, db: Session = Depe
     with sessions.creation_lock:
         number = sessions.next_number(db)
         default_order, default_rotation, _ = assign(number)
-        participant = sessions.create_participant(db, number, body.order_letter, body.rotation)
+        participant = sessions.create_participant(db, number, body.order_letter, body.rotation, is_pilot=body.is_pilot)
         if (participant.order_letter, participant.rotation) != (default_order, default_rotation):
             payload = {
                 "action": "set_assignment",
@@ -258,20 +261,6 @@ def delete_session(code: str, db: Session = Depends(get_session)):
         sessions.delete_participant(db, current)
         db.commit()
         return {"deleted": code}
-
-
-# --- LLM (version 1 chatbot) -----------------------------------------------------------------------------
-
-
-@router.get("/llm")
-def llm_status():
-    return llm.status()
-
-
-@router.post("/llm/test")
-async def llm_test():
-    """A tiny test prompt (costs a fraction of a cent with the real API)."""
-    return await llm.test_connection()
 
 
 # --- exports -------------------------------------------------------------------------------------------

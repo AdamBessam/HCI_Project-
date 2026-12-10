@@ -23,7 +23,7 @@ e2e:                ## rebuild the frontend, then run only the end-to-end browse
 	cd frontend && npm run build
 	$(PY) -m pytest -m e2e
 
-screenshots:        ## rebuild the frontend, then save every participant screen at 1366x768 and 1920x1080 in docs/screenshots/
+screenshots:        ## rebuild the frontend, then save every participant screen at 1366x768 and 1920x1080 in docs/screenshots/paper-aligned-v1/
 	cd frontend && npm run build
 	$(PY) scripts/take_screenshots.py
 
@@ -33,7 +33,7 @@ validate:           ## check content/problems.json
 session:            ## create the next participant session and print its URL
 	$(PY) scripts/create_session.py
 
-dev:                ## backend on :8000 + frontend on :5173 (open http://localhost:5173/admin); LLM_PROVIDER=fake is handy
+dev:                ## backend on :8000 + frontend on :5173 (open http://localhost:5173/admin)
 	$(MAKE) -j2 dev-backend dev-frontend
 
 dev-backend:
@@ -45,7 +45,7 @@ dev-frontend:
 build:              ## build the frontend into frontend/dist (served by `make serve`)
 	cd frontend && npm install && npm run build
 
-serve:              ## study laptop: asks for the OpenAI key, then serves everything on port 8000 (local network)
+serve:              ## study laptop: serves the frontend and API on port 8000 (local network)
 	$(PY) run.py
 
 analysis:           ## statistics on analysis/data/{blocks,participants}.csv -> analysis/output/

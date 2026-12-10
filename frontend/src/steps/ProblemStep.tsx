@@ -1,9 +1,9 @@
-// A timed problem (tutorial, training, post-test): statement, code with 4 blanks, Run (visible example only) and
+// A timed problem (tutorial, pre-test, training, post-test): statement, code with 4 blanks, Run (visible example only) and
 // Submit. The countdown is in the header (ParticipantApp); this screen submits when it reaches 0.
 // No feedback on correctness is ever shown.
-// Layout (SPEC §3.2): training = problem on the left (60%) and the AI Tutor on the right (40%), the same in all
-// versions; tutorial and post-test = the same problem column, centred, without the tutor.
-// Protection (SPEC §4.1, see protection.tsx): no copy or text selection (except in the blanks and the chat box), no
+// Layout (SPEC §3.2): training = problem on the left (60%) and the tutor on the right (40%), the same in all
+// versions; tutorial, pre-test and post-test = the same problem column, centred, without the tutor.
+// Protection (SPEC §4.1, see protection.tsx): no copy or text selection (except in the blanks), no
 // paste in the blanks, the content is hidden while the window is not active and for 2 s after PrintScreen, a banner
 // asks to return to full screen, and the participant code is watermarked over the problem and the tutor.
 
@@ -13,13 +13,25 @@ import type { EventLogger } from "../events";
 import { highlight } from "../highlight";
 import { Icon, Spinner } from "../icons";
 import { copyBlockers, requestFullscreen, useFullscreen, usePrintScreen, Watermark } from "../protection";
-import type { HintLock, ProtectionTexts, RunResult, SessionState, TutorTexts, UiTexts } from "../types";
-import ChatPanel from "./ChatPanel";
+import type { ProtectionTexts, RunResult, SessionState, TutorTexts, UiTexts } from "../types";
 import CodeWithBlanks from "./CodeWithBlanks";
 import { Timer } from "./Timer";
 import TutorPanel from "./TutorPanel";
 
-const BLANK_LOG_DELAY_MS = 1000; // blank_changed is logged after 1 s without typing (SPEC §10)
+const BLANK_LOG_DELAY_MS = 200;
+
+function recoverDraft(key: string, stepIndex: number, serverAnswers: string[]): string[] {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (saved?.stepIndex === stepIndex && Array.isArray(saved.answers) && saved.answers.length === 4
+        && saved.answers.every((answer: unknown) => typeof answer === "string" && answer.length <= 500)) {
+      return saved.answers;
+    }
+  } catch {
+    // When browser storage is unavailable, the server draft still works.
+  }
+  return serverAnswers;
+}
 
 interface Props {
   token: string;
@@ -39,20 +51,19 @@ export default function ProblemStep(props: Props) {
     props;
   const problem = state.problem!;
   const step = state.step;
-  const [answers, setAnswers] = useState<string[]>(state.draft_answers ?? ["", "", "", ""]);
+  const draftKey = `hci-draft:${token}`;
+  const [answers, setAnswers] = useState(() => recoverDraft(draftKey, step.index, state.draft_answers!));
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirming, setConfirming] = useState(false); // "2 blanks are empty. Submit anyway?"
-  // System tutor only: the "try this hint first" lock. Kept here because both a Run and the tutor panel change it.
-  const [hintLock, setHintLock] = useState<HintLock | null>(state.tutor?.lock ?? null);
 
   // Refs hold values that the timer needs without re-creating callbacks.
   const answersRef = useRef(answers);
   answersRef.current = answers;
   const alreadySubmitted = useRef(false);
 
-  // --- blank_changed logging, debounced per blank ---
+  // --- Save blank edits to the server as they are typed. ---
   const pendingValues = useRef(new Map<number, string>());
   const pendingTimers = useRef(new Map<number, number>());
 
@@ -74,21 +85,35 @@ export default function ProblemStep(props: Props) {
 
   useEffect(() => {
     logger.log("problem_shown", step.index, { problem_id: problem.id });
+    answersRef.current.forEach((value, index) => {
+      if (value !== state.draft_answers?.[index]) pendingValues.current.set(index, value);
+    });
+    logAllPendingBlanks();
+    void logger.flush();
     const removeHook = logger.onBeforeLeave(logAllPendingBlanks); // refresh: keep what was just typed
     return () => {
       removeHook();
       logAllPendingBlanks();
     };
-  }, [logger, step.index, problem.id, logAllPendingBlanks]);
+  }, [logger, step.index, problem.id, logAllPendingBlanks, state.draft_answers]);
 
   function changeAnswer(index: number, value: string) {
-    setAnswers((old) => old.map((answer, i) => (i === index ? value : answer)));
+    if (alreadySubmitted.current) return;
+    const updated = answersRef.current.map((answer, i) => (i === index ? value : answer));
+    answersRef.current = updated;
+    setAnswers(updated);
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({ stepIndex: step.index, answers: updated }));
+    } catch {
+      // The server draft is still saved through the event log.
+    }
     pendingValues.current.set(index, value);
-    window.clearTimeout(pendingTimers.current.get(index));
-    pendingTimers.current.set(
-      index,
-      window.setTimeout(() => logBlankNow(index), BLANK_LOG_DELAY_MS),
-    );
+    if (!pendingTimers.current.has(index)) {
+      pendingTimers.current.set(index, window.setTimeout(() => {
+        logAllPendingBlanks();
+        void logger.flush();
+      }, BLANK_LOG_DELAY_MS));
+    }
   }
 
   // --- submit (button or timer) ---
@@ -103,6 +128,12 @@ export default function ProblemStep(props: Props) {
     },
     [onSubmit, logAllPendingBlanks],
   );
+
+  // A state reload can return the same step if the client timer fired early.
+  useEffect(() => {
+    alreadySubmitted.current = false;
+    setSubmitting(false);
+  }, [state]);
 
   useEffect(() => {
     if (remainingMs <= 0) submit("timeout");
@@ -127,7 +158,6 @@ export default function ProblemStep(props: Props) {
     try {
       const result = await runCode(token, step.index, answers);
       setRunResult(result);
-      if (result.hint_lock !== undefined) setHintLock(result.hint_lock); // a Run with changed blanks unlocks
     } catch {
       setRunResult({ output: "", error: texts.connection_problem });
     } finally {
@@ -149,10 +179,8 @@ export default function ProblemStep(props: Props) {
     onToast(protectionTexts.paste_blocked);
   }
 
-  // Training only: the hint panel (system, learner) or the chat (answer_first).
-  const tutor = step.type === "training" ? state.tutor : null;
-  const chat = step.type === "training" ? state.chat : null;
-  const layout = tutor || chat ? "problem-layout with-tutor" : "problem-layout solo";
+  const tutor = state.tutor;
+  const layout = tutor ? "problem-layout with-tutor" : "problem-layout solo";
 
   return (
     <>
@@ -171,7 +199,7 @@ export default function ProblemStep(props: Props) {
               <p className="eyebrow">{texts.problem_headings[step.type]}</p>
               <h1>{problem.title}</h1>
             </div>
-            {step.type === "post_test" && (
+            {(step.type === "pre_test" || step.type === "post_test") && (
               <p className="no-help">
                 <Icon name="info" /> {texts.no_help}
               </p>
@@ -239,21 +267,9 @@ export default function ProblemStep(props: Props) {
             token={token}
             stepIndex={step.index}
             tutor={tutor}
-            lock={hintLock}
-            onLockChange={setHintLock}
             answers={answers}
             texts={tutorTexts}
             errorText={texts.connection_problem}
-            disabled={submitting}
-          />
-        )}
-        {chat && (
-          <ChatPanel
-            token={token}
-            stepIndex={step.index}
-            chat={chat}
-            texts={tutorTexts}
-            getAnswers={() => answersRef.current}
             disabled={submitting}
           />
         )}

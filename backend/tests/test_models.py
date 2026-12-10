@@ -59,7 +59,7 @@ def test_tables_store_and_load_json_columns(tmp_path):
         participant = db.exec(select(Participant)).one()
         assert participant.status == "created"
         assert participant.current_step == 0
-        assert len(participant.plan) == 27
+        assert len(participant.plan) == 30
         assert participant.plan[2]["problem_id"] == "tutorial"
         assert participant.blocks[0] == ["answer_first", "two_pointers"]  # JSON turns tuples into lists
 
@@ -69,3 +69,24 @@ def test_tables_store_and_load_json_columns(tmp_path):
         assert db.exec(select(Event)).one().payload == {"order": "A"}
 
     engine.dispose()
+
+
+def test_historical_schema_is_rejected_without_writing(tmp_path):
+    import sqlite3
+
+    import pytest
+
+    from backend.db import create_tables, make_engine
+
+    path = tmp_path / "historical.db"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE participant (id INTEGER PRIMARY KEY, code TEXT)")
+        db.execute("INSERT INTO participant VALUES (1, 'P01')")
+    before = path.read_bytes()
+    target = make_engine(path)
+    try:
+        with pytest.raises(RuntimeError, match="historical schema"):
+            create_tables(target)
+    finally:
+        target.dispose()
+    assert path.read_bytes() == before

@@ -4,7 +4,7 @@ The server is the source of truth. The current step and the time it started are 
 Participant row, so a page refresh resumes exactly where the participant was, with the timer
 still counting from the original start. Steps only move forward.
 
-All functions take an open database session and leave the commit to the caller (the routes).
+The routes commit state transitions. A submission whose scoring failed saves its snapshot for retry.
 """
 
 import secrets
@@ -19,12 +19,12 @@ from backend.db import now_ms
 from backend.models import Attempt, Event, Participant, StepResponse
 from backend.plan import build_plan
 from backend.questionnaires import check_answers
+from backend.runner import RunnerUnavailable
 from backend.scoring import score_answers
 
-GRACE_MS = 5000  # a problem submitted up to 5 s after its deadline still counts as "submit"
 MAX_BLANK_LENGTH = 500  # characters per blank answer
 HINT_LEVELS = (1, 2, 3, 4)  # small hint, hint, detailed hint, full solution (SPEC §6)
-FULL_SOLUTION = 4  # the last level: no lock after it (SPEC §6.1.1)
+FULL_SOLUTION = 4
 
 # Event types the browser is allowed to send. All other events are logged by the server itself.
 # The last 6 are the screenshot and copy protection (SPEC §4.1); focus_lost / focus_back replace visibility_changed.
@@ -66,17 +66,6 @@ class HelpNotAllowed(Exception):
     """The requested hint level cannot be shown in this block's tutor mode (e.g. skipping a level in `system`)."""
 
 
-class HintLocked(Exception):
-    """`system` mode: the next hint is still locked, the participant must try the last one first (SPEC §6.1.1).
-
-    `lock` is the lock state for the browser (see lock_state), so it can show the right countdown.
-    """
-
-    def __init__(self, lock: dict):
-        super().__init__("Try this hint first: the next hint is still locked.")
-        self.lock = lock
-
-
 class ChatNotAllowed(Exception):
     """A chat message outside the training steps of an answer_first block."""
 
@@ -84,11 +73,12 @@ class ChatNotAllowed(Exception):
 # --- helpers ---------------------------------------------------------------------------
 
 
-def log_event(db: Session, participant: Participant, event_type: str, payload=None, step_index=None, ts_client=None):
+def log_event(db: Session, participant: Participant, event_type: str, payload=None, step_index=None, ts_client=None,
+              *, received_at_ms=None):
     step = participant.plan[step_index] if step_index is not None else {}
     event = Event(
         participant_id=participant.id,
-        ts_server=now_ms(),
+        ts_server=now_ms() if received_at_ms is None else received_at_ms,
         ts_client=ts_client,
         type=event_type,
         step_index=step_index,
@@ -124,7 +114,9 @@ def next_number(db: Session) -> int:
     return (db.exec(select(func.max(Participant.number))).one() or 0) + 1
 
 
-def create_participant(db: Session, number=None, order_letter=None, rotation=None, time_scale=None) -> Participant:
+def create_participant(
+    db: Session, number=None, order_letter=None, rotation=None, time_scale=None, *, is_pilot=False
+) -> Participant:
     """Create the next participant (or participant `number`), with an optional order/rotation override."""
     if number is None:
         number = next_number(db)
@@ -143,6 +135,8 @@ def create_participant(db: Session, number=None, order_letter=None, rotation=Non
         blocks=blocks,
         plan=build_plan(blocks, time_scale),
         time_scale=time_scale,
+        protocol_version=config.PROTOCOL_VERSION,
+        is_pilot=is_pilot or time_scale != 1.0,
         created_at_ms=now_ms(),
     )
     db.add(participant)
@@ -151,7 +145,10 @@ def create_participant(db: Session, number=None, order_letter=None, rotation=Non
         db,
         participant,
         "session_created",
-        {"order_letter": order_letter, "rotation": rotation, "blocks": blocks, "time_scale": time_scale},
+        {
+            "order_letter": order_letter, "rotation": rotation, "blocks": blocks, "time_scale": time_scale,
+            "protocol_version": participant.protocol_version, "is_pilot": participant.is_pilot,
+        },
     )
     return participant
 
@@ -191,11 +188,7 @@ def advance(db: Session, participant: Participant) -> None:
 def draft_answers(db: Session, participant: Participant, step_index: int) -> list[str]:
     """Last known value of each blank for this step, rebuilt from the blank_changed events."""
     answers = [""] * NUM_BLANKS
-    events = db.exec(
-        select(Event)
-        .where(Event.participant_id == participant.id, Event.step_index == step_index, Event.type == "blank_changed")
-        .order_by(Event.id)
-    ).all()
+    events = step_events(db, participant, step_index, "blank_changed")
     for event in events:
         index = event.payload.get("index")
         if isinstance(index, int) and 0 <= index < NUM_BLANKS:
@@ -203,18 +196,41 @@ def draft_answers(db: Session, participant: Participant, step_index: int) -> lis
     return answers
 
 
-def submit_problem(db: Session, participant: Participant, problems: dict[str, Problem], answers, reason) -> Attempt:
+def pending_submission(db: Session, participant: Participant) -> Event | None:
+    return db.exec(
+        select(Event).where(
+            Event.participant_id == participant.id, Event.step_index == participant.current_step,
+            Event.type == "problem_submission_pending",
+        )
+    ).first()
+
+
+def submit_problem(db: Session, participant: Participant, problems: dict[str, Problem], answers, received_at_ms) -> Attempt:
     """Score and store the current problem, then move to the next step."""
     step = current_step(participant)
     problem = problems[step["problem_id"]]
-    now = now_ms()
-    deadline = deadline_ms(participant)
-    if deadline is not None and now > deadline + GRACE_MS:
-        reason = "timeout"  # the browser was too late: the server forces the timeout
-    # A system-mode hint lock whose timer ran out before the problem ended is logged now (SPEC §6.1.1).
-    check_unlock(db, participant, step["index"], now if deadline is None else min(now, deadline))
+    pending = pending_submission(db, participant)
+    if pending is None:
+        deadline = deadline_ms(participant)
+        timed_out = deadline is not None and received_at_ms >= deadline
+        if timed_out:
+            answers = draft_answers(db, participant, step["index"])
+        reason = "timeout" if timed_out else "submit"
+        submitted_at = deadline if timed_out else received_at_ms
+    else:
+        answers = pending.payload["answers"]
+        reason = pending.payload["reason"]
+        submitted_at = pending.payload["submitted_at_ms"]
 
-    result = score_answers(problem, answers)
+    try:
+        result = score_answers(problem, answers)
+    except RunnerUnavailable:
+        if pending is None:
+            payload = {"answers": answers, "reason": reason, "submitted_at_ms": submitted_at}
+            log_event(db, participant, "problem_submission_pending", payload, step["index"])
+            db.commit()
+        raise
+
     attempt = Attempt(
         participant_id=participant.id,
         step_index=step["index"],
@@ -228,7 +244,7 @@ def submit_problem(db: Session, participant: Participant, problems: dict[str, Pr
         needs_review=result.needs_review,
         submit_reason=reason,
         started_at_ms=participant.step_started_at_ms,
-        submitted_at_ms=now,
+        submitted_at_ms=submitted_at,
     )
     db.add(attempt)
     log_event(db, participant, "problem_submitted", {"answers": list(answers), "reason": reason}, step["index"])
@@ -260,7 +276,7 @@ def submit_other_step(db: Session, participant: Participant, data: dict) -> None
     advance(db, participant)
 
 
-def submit(db: Session, participant: Participant, problems, step_index: int, answers=None, reason="submit", data=None):
+def submit(db: Session, participant: Participant, problems, step_index: int, answers=None, data=None, *, timer_elapsed=False):
     """Handle a submission from the browser for step `step_index`.
 
     Raises StepConflict if that step is not the current one (double click, old tab...),
@@ -271,20 +287,27 @@ def submit(db: Session, participant: Participant, problems, step_index: int, ans
     if step_index != participant.current_step or step["type"] == "done":
         raise StepConflict("This step is not the current step (it may already have been submitted).")
     if step["problem_id"] is not None:
-        if answers is None or len(answers) != NUM_BLANKS:
+        now = now_ms()
+        deadline = deadline_ms(participant)
+        if timer_elapsed and deadline is not None and now < deadline:
+            raise StepConflict("The server timer has not elapsed yet.")
+        if (deadline is None or now < deadline) and (answers is None or len(answers) != NUM_BLANKS):
             raise ValueError(f"A problem step needs exactly {NUM_BLANKS} answers.")
-        submit_problem(db, participant, problems, answers, reason)
+        return submit_problem(db, participant, problems, answers, now).submit_reason
     else:
         submit_other_step(db, participant, data or {})
 
 
-def force_timeout_if_late(db: Session, participant: Participant, problems) -> bool:
-    """If the browser never submitted a timed problem (closed tab, crash...), submit the last known answers."""
+def recover_problem_submission(db: Session, participant: Participant, problems) -> bool:
+    """Recover a submission interrupted by scoring, or submit the saved draft after expiry."""
     step = current_step(participant)
     deadline = deadline_ms(participant)
-    if step["problem_id"] is None or deadline is None or now_ms() <= deadline + GRACE_MS:
+    now = now_ms()
+    if step["problem_id"] is None:
         return False
-    submit_problem(db, participant, problems, draft_answers(db, participant, step["index"]), "timeout")
+    if (deadline is None or now < deadline) and pending_submission(db, participant) is None:
+        return False
+    submit_problem(db, participant, problems, None, now)
     return True
 
 
@@ -321,17 +344,13 @@ def delete_all_participants(db: Session) -> int:
 
 
 def level_allowed(mode: str, level: int, revealed: list[int]) -> bool:
-    """Can `level` be shown now, given the levels already shown on this problem? (SPEC §6.1)
-
-    system:       only the next level, in order 1 -> 2 -> 3 -> 4 (and only once the last hint's lock is
-                  open, see "try each hint first" below).
-    learner:      any level, any time.
-    answer_first: never. Version 1 is the chatbot (§6.2) and never falls back to the stored hints.
-    """
+    """Check which level a participant may reveal next."""
     if level not in HINT_LEVELS:
         return False
     if mode == "system":
         return level == len(revealed) + 1
+    if mode == "answer_first":
+        return level == FULL_SOLUTION
     return mode == "learner"
 
 
@@ -355,126 +374,36 @@ def hints_for_levels(problem: Problem, levels: list[int]) -> list[dict]:
     return [{"level": level, "text": problem.hints[str(level)]} for level in levels]
 
 
-# --- system mode: try each hint before the next one (SPEC §6.1.1) --------------------------------------
-#
-# After levels 1-3 the "Ask the tutor for help" button is locked. The lock opens (hint_unlocked is logged)
-# with an ATTEMPT (blanks different from those when the hint was shown, sent by a Run) or with the TIMER
-# (HINT_UNLOCK_SECONDS x TIME_SCALE after the hint). Everything is rebuilt from the events, so a refresh
-# restores the lock and its countdown.
-
-
-def unlock_delay_ms(participant: Participant) -> int:
-    """How long the button stays locked without an attempt: HINT_UNLOCK_SECONDS, scaled like every timer."""
-    return round(config.HINT_UNLOCK_SECONDS * participant.time_scale * 1000)
-
-
-def closed_lock(db: Session, participant: Participant, step_index: int) -> Event | None:
-    """The help_requested event of the hint whose lock is still closed, or None (no lock, or already open).
-
-    Only `system` training steps have locks: one after each of levels 1-3, none after level 4.
-    The lock stays closed until check_unlock logs hint_unlocked for that level.
-    """
-    step = participant.plan[step_index]
-    if step["type"] != "training" or step["version"] != "system":
-        return None
-    shown = step_events(db, participant, step_index, "help_requested")
-    if not shown or shown[-1].payload["level_shown"] == FULL_SOLUTION:
-        return None
-    level = shown[-1].payload["level_shown"]
-    if any(e.payload.get("level") == level for e in step_events(db, participant, step_index, "hint_unlocked")):
-        return None
-    return shown[-1]
-
-
-def check_unlock(db: Session, participant: Participant, step_index: int, now: int, answers=None, ran=False) -> None:
-    """Open the lock (log hint_unlocked) if its timer ran out by `now`, or if `answers` are an attempt.
-
-    An attempt: blanks different from those when the hint was shown, sent by a Run (`ran`), or sent by any
-    request when HINT_UNLOCK_REQUIRES_RUN is false. The timer is checked first: if it had already run out,
-    the timer is what unlocked the button.
-    """
-    shown = closed_lock(db, participant, step_index)
-    if shown is None:
-        return
-    delay = unlock_delay_ms(participant)
-    changed = answers is not None and list(answers) != shown.payload.get("answers")
-    if now >= shown.ts_server + delay:
-        reason, waited_ms = "timer", delay
-    elif changed and (ran or not config.HINT_UNLOCK_REQUIRES_RUN):
-        reason, waited_ms = "attempt", now - shown.ts_server
-    else:
-        return
-    payload = {"level": shown.payload["level_shown"], "reason": reason, "seconds_since_shown": round(waited_ms / 1000, 2)}
-    log_event(db, participant, "hint_unlocked", payload, step_index)
-
-
-def lock_state(db: Session, participant: Participant, step_index: int) -> dict | None:
-    """What the browser needs to show the locked button, or None when the button is not locked."""
-    shown = closed_lock(db, participant, step_index)
-    if shown is None:
-        return None
-    delay = unlock_delay_ms(participant)
-    remaining = shown.ts_server + delay - now_ms()
-    if remaining <= 0:
-        return None  # the timer ran out (hint_unlocked is logged at the next request)
-    return {
-        "level": shown.payload["level_shown"],  # the hint to try first
-        "remaining_ms": remaining,  # until the timer opens the lock
-        "total_ms": delay,
-        "requires_run": config.HINT_UNLOCK_REQUIRES_RUN,
-        "answers": shown.payload.get("answers"),  # the blanks when that hint was shown (an attempt changes them)
-    }
-
-
-def note_run(db: Session, participant: Participant, step_index: int, answers: list[str]) -> dict | None:
-    """After a Run: open the lock if this Run is an attempt (or the timer ran out). Returns the new lock state.
-
-    A Run with an empty blank does not run anything ("Fill in all 4 blanks"), so it is not an attempt.
-    """
-    if step_index != participant.current_step:
-        return None  # the problem was submitted while the code was running
-    ran = all(answer.strip() for answer in answers)
-    check_unlock(db, participant, step_index, now_ms(), answers, ran=ran)
-    return lock_state(db, participant, step_index)
+def require_current_problem(db: Session, participant: Participant, step_index: int) -> dict:
+    step = current_step(participant)
+    deadline = deadline_ms(participant)
+    if step_index != participant.current_step or step["problem_id"] is None:
+        raise StepConflict("This step is not the current problem.")
+    if deadline is not None and now_ms() >= deadline:
+        raise StepConflict("This problem's time limit has elapsed.")
+    if pending_submission(db, participant) is not None:
+        raise StepConflict("This problem is waiting to be scored.")
+    return step
 
 
 def request_help(db: Session, participant: Participant, problems, step_index: int, level: int, ts_client=None, answers=None):
-    """The participant clicked a tutor button asking for `level`.
-
-    Returns (every hint shown so far on this problem, the lock state after this request).
-    `answers` are the participant's current blanks (the last saved draft if not sent): `help_requested`
-    stores them, so that a later Run can be recognised as an attempt.
-    Raises HintLocked (and logs help_request_blocked) if the system tutor's next hint is still locked.
-
-    Asking again for a level that is already shown changes nothing and is not logged again
-    (a retried request or a double click).
-    """
-    step = current_step(participant)
-    if step_index != participant.current_step or step["type"] != "training":
-        raise StepConflict("Help is only available on the current training problem.")
+    """Reveal a stored hint. Repeated requests for an already shown level are idempotent."""
+    step = require_current_problem(db, participant, step_index)
+    if step["type"] != "training":
+        raise HelpNotAllowed("Help is only available during training.")
     mode = step["version"]
     levels = revealed_levels(db, participant, step_index)
     if level not in levels:
         if not level_allowed(mode, level, levels):
             raise HelpNotAllowed(f"Level {level} cannot be shown now (mode '{mode}', already shown: {levels}).")
         answers = list(answers) if answers is not None else draft_answers(db, participant, step_index)
-        check_unlock(db, participant, step_index, now_ms(), answers)
-        lock = lock_state(db, participant, step_index)
-        if lock is not None:
-            waited_s = round((lock["total_ms"] - lock["remaining_ms"]) / 1000, 2)
-            payload = {"level": level, "locked_level": lock["level"], "seconds_since_shown": waited_s}
-            log_event(db, participant, "help_request_blocked", payload, step_index, ts_client)
-            raise HintLocked(lock)
         payload = {"mode": mode, "level_shown": level, "answers": answers}
         log_event(db, participant, "help_requested", payload, step_index, ts_client)
-        if mode == "system" and level != FULL_SOLUTION:
-            payload = {"level": level, "unlock_after_s": unlock_delay_ms(participant) / 1000}
-            log_event(db, participant, "hint_locked", payload, step_index)
         levels = sorted(levels + [level])
-    return hints_for_levels(problems[step["problem_id"]], levels), lock_state(db, participant, step_index)
+    return hints_for_levels(problems[step["problem_id"]], levels)
 
 
-# --- chatbot (answer_first training steps, SPEC §6.2; the streaming itself is in chat.py) ----------------
+# --- historical chatbot (chat.py) ---------------------------------------------------------------
 
 
 def is_chat_step(step: dict) -> bool:
@@ -511,6 +440,9 @@ def chat_limit_reached(db: Session, participant: Participant) -> bool:
 
 def store_client_events(db: Session, participant: Participant, events: list[dict]) -> int:
     """Store a batch of events sent by the browser. Unknown event types are ignored."""
+    received_at = now_ms()
+    deadline = deadline_ms(participant)
+    draft_open = deadline is not None and received_at < deadline and pending_submission(db, participant) is None
     stored = 0
     for event in events:
         if event["type"] not in CLIENT_EVENT_TYPES:
@@ -518,7 +450,15 @@ def store_client_events(db: Session, participant: Participant, events: list[dict
         step_index = event.get("step_index")
         if not (isinstance(step_index, int) and 0 <= step_index < len(participant.plan)):
             step_index = None
-        log_event(db, participant, event["type"], event.get("payload"), step_index, event.get("ts_client"))
+        payload = event.get("payload") or {}
+        if event["type"] == "blank_changed":
+            # Use server receipt time. Client timestamps are only for analysis.
+            if (step_index != participant.current_step or not draft_open
+                    or type(payload.get("index")) is not int or not 0 <= payload["index"] < NUM_BLANKS
+                    or not isinstance(payload.get("value"), str) or len(payload["value"]) > MAX_BLANK_LENGTH):
+                continue
+        log_event(db, participant, event["type"], payload, step_index, event.get("ts_client"),
+                  received_at_ms=received_at)
         stored += 1
     return stored
 
@@ -558,27 +498,22 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
             "time_limit_s": step["time_limit_s"],
         },
         "total_steps": len(participant.plan),
-        "ask_manip_check": config.ASK_MANIP_CHECK,  # questionnaire steps: show the manipulation check question?
+        "ask_manip_check": True,
+        "protocol_version": participant.protocol_version,
+        "is_pilot": participant.is_pilot,
         "remaining_ms": None if deadline is None else max(0, deadline - now_ms()),
         "problem": None,
         "draft_answers": None,
-        "tutor": None,  # system/learner training steps: mode, hints already shown (never the others), lock
-        "chat": None,  # answer_first training steps: this problem's chat so far, and whether the limit is reached
+        "tutor": None,
     }
     if step["problem_id"] is not None:
         problem = problems[step["problem_id"]]
         state["problem"] = public_problem(problem)
         state["draft_answers"] = draft_answers(db, participant, step["index"])
-        if is_chat_step(step):
-            state["chat"] = {
-                "messages": chat_history(db, participant, step["index"]),
-                "limit_reached": chat_limit_reached(db, participant),
-            }
-        elif step["type"] == "training":
+        if step["type"] == "training":
             levels = revealed_levels(db, participant, step["index"])
             state["tutor"] = {
                 "mode": step["version"],
                 "revealed": hints_for_levels(problem, levels),
-                "lock": lock_state(db, participant, step["index"]),  # system mode only: restored after a refresh
             }
     return state

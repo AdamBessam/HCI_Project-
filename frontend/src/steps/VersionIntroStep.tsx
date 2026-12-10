@@ -1,5 +1,5 @@
 // The screen before each part (SPEC §3.2): what kind of help this part has (texts.json version_intro), a small
-// static picture of the AI Tutor panel in this part, and Start. The three pictures have the same size and style and
+// static picture of the tutor panel in this part, and Start. The three pictures have the same size and style and
 // never name the version; they only show how the panel is used. The picture is decorative (the text says the same),
 // so screen readers skip it.
 
@@ -26,7 +26,7 @@ export default function VersionIntroStep({ version, text, tutorTexts, button, on
           <p className="mini-title">{tutorTexts.title}</p>
           {version === "system" && <SystemPicture texts={tutorTexts} />}
           {version === "learner" && <LearnerPicture texts={tutorTexts} />}
-          {version === "answer_first" && <ChatPicture texts={tutorTexts} />}
+          {version === "answer_first" && <AnswerPicture texts={tutorTexts} />}
         </div>
       </figure>
       <FormActions
@@ -88,22 +88,11 @@ function LearnerPicture({ texts }: { texts: TutorTexts }) {
   );
 }
 
-/** answer_first: a chat. */
-function ChatPicture({ texts }: { texts: TutorTexts }) {
+function AnswerPicture({ texts }: { texts: TutorTexts }) {
   return (
     <>
-      <div className="mini-bubble user">
-        <span className="mini-line short" />
-      </div>
-      <div className="mini-bubble assistant">
-        <span className="mini-line" />
-        <span className="mini-line" />
-        <span className="mini-line short" />
-      </div>
-      <div className="mini-bubble user">
-        <span className="mini-line short" />
-      </div>
-      <div className="mini-input">{texts.chat.placeholder}</div>
+      <div className="mini-button primary">{texts.ask_button}</div>
+      <MiniCard level={4} texts={texts} filled newest />
     </>
   );
 }

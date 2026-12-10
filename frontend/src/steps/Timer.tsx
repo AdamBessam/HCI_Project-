@@ -15,8 +15,7 @@ const DANGER_S = 10; // red below 10 s
  * It starts again from the server's remaining time each time `stepKey` changes (a new step).
  */
 export function useStepCountdown(stepKey: number | null, initialRemainingMs: number | null): number | null {
-  // Only `stepKey` in the list: a new deadline for a new step, not when the same step's state is reloaded.
-  const deadline = useMemo(() => (initialRemainingMs === null ? null : performance.now() + initialRemainingMs), [stepKey]);
+  const deadline = useMemo(() => (initialRemainingMs === null ? null : performance.now() + initialRemainingMs), [stepKey, initialRemainingMs]);
   const [now, setNow] = useState(() => performance.now());
 
   useEffect(() => {

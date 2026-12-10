@@ -24,6 +24,8 @@ export interface SessionSummary {
   rotation: number;
   blocks: Block[];
   time_scale: number;
+  protocol_version: string | null;
+  is_pilot: boolean | null;
   status: "created" | "in_progress" | "completed";
   current_step: number;
   total_steps: number;
@@ -108,8 +110,8 @@ export function previewNextSession(orderLetter: string | null, rotation: number 
   return adminRequest<NextSession>(`/next-session?${params}`);
 }
 
-export const createSession = (orderLetter: string | null, rotation: number | null) =>
-  adminRequest<SessionSummary>("/sessions", { order_letter: orderLetter, rotation });
+export const createSession = (orderLetter: string | null, rotation: number | null, isPilot: boolean) =>
+  adminRequest<SessionSummary>("/sessions", { order_letter: orderLetter, rotation, is_pilot: isPilot });
 
 export const listSessions = () => adminRequest<SessionSummary[]>("/sessions");
 export const getSession = (code: string) => adminRequest<SessionDetail>(`/sessions/${code}`);

@@ -19,7 +19,7 @@ VALID_ANSWERS = {
         "ai_use": "weekly",
     },
     "prediction": {"predicted": 1},
-    "questionnaire": {"pc_1": 4, "pc_2": 4, "pc_3": 4, "manip_check": 5},  # the items of content/texts.json
+    "questionnaire": {**{f"imi_pc_{i}": 4 for i in range(1, 8)}, "manip_check": 5},  # the items of content/texts.json
     "debrief": {"comment": ""},
 }
 

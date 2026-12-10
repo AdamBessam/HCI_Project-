@@ -66,6 +66,7 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
         </button>
       </header>
       <p>
+        {session.protocol_version ?? "Unknown protocol"} · {session.is_pilot === null ? "unknown pilot status" : session.is_pilot ? "Pilot" : "Study"}.
         Order {session.order_letter}, rotation {session.rotation}, TIME_SCALE {session.time_scale}. Created{" "}
         {formatTime(session.created_at_ms)}
         {session.started_at_ms && <>, started {formatTime(session.started_at_ms)}</>}
@@ -147,6 +148,9 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
       )}
 
       <h3>Block metrics (as in blocks.csv)</h3>
+      {session.protocol_version === "paper-aligned-v1" && !session.block_metrics.some((row) => "learning_gain" in row) && (
+        <p>These provisional exports still use the earlier metrics. Use the raw attempts until the analysis update is integrated.</p>
+      )}
       <div className="table-scroll">
         <table className="admin-table compact">
           <thead>

@@ -2,7 +2,6 @@
 
 import pytest
 
-from backend import config
 from backend.models import Event, StepResponse
 from backend.questionnaires import InvalidAnswers, check_answers
 from backend.tests.api_helpers import VALID_ANSWERS, go_to_step, new_participant, query, state, submit
@@ -43,21 +42,19 @@ def test_years_can_have_decimals_and_comment_is_optional():
     assert check_answers("debrief", {"comment": "  nice study \n"}) == {"comment": "nice study"}
 
 
-@pytest.mark.parametrize("predicted", [0, 1, 2])
-def test_prediction_is_a_number_of_post_test_problems(predicted):
+@pytest.mark.parametrize("predicted", [0, 1, 2, 67, 100])
+def test_prediction_is_a_whole_percentage(predicted):
     assert check_answers("prediction", {"predicted": predicted}) == {"predicted": predicted}
 
 
 def test_questionnaire_items_come_from_texts_json():
     stored = check_answers("questionnaire", VALID_ANSWERS["questionnaire"])
-    assert list(stored) == ["pc_1", "pc_2", "pc_3", "manip_check"]
+    assert list(stored) == [*(f"imi_pc_{i}" for i in range(1, 8)), "manip_check"]
 
 
-def test_manipulation_check_can_be_turned_off(monkeypatch):
-    monkeypatch.setattr(config, "ASK_MANIP_CHECK", False)
-    assert check_answers("questionnaire", {"pc_1": 1, "pc_2": 2, "pc_3": 3}) == {"pc_1": 1, "pc_2": 2, "pc_3": 3}
-    with_manip = check_answers("questionnaire", VALID_ANSWERS["questionnaire"])  # a value sent anyway is dropped
-    assert "manip_check" not in with_manip
+def test_historical_pc_answers_do_not_satisfy_the_new_instrument():
+    with pytest.raises(InvalidAnswers, match="imi_pc_1"):
+        check_answers("questionnaire", {"pc_1": 1, "pc_2": 2, "pc_3": 3, "manip_check": 4})
 
 
 # --- invalid answers -------------------------------------------------------------------------------
@@ -81,14 +78,14 @@ def test_manipulation_check_can_be_turned_off(monkeypatch):
         ("background", with_changes("background", know_prefix_sums="expert")),
         ("background", with_changes("background", ai_use="hourly")),
         ("prediction", {}),
-        ("prediction", {"predicted": 3}),
+        ("prediction", {"predicted": 101}),
         ("prediction", {"predicted": -1}),
         ("prediction", {"predicted": 1.5}),
         ("prediction", {"predicted": "1"}),
         ("prediction", {"predicted": True}),
-        ("questionnaire", with_changes("questionnaire", pc_3=None)),
-        ("questionnaire", with_changes("questionnaire", pc_2=0)),
-        ("questionnaire", with_changes("questionnaire", pc_2=8)),
+        ("questionnaire", with_changes("questionnaire", imi_pc_7=None)),
+        ("questionnaire", with_changes("questionnaire", imi_pc_2=0)),
+        ("questionnaire", with_changes("questionnaire", imi_pc_2=8)),
         ("questionnaire", with_changes("questionnaire", manip_check=None)),
         ("debrief", {"comment": 42}),
         ("debrief", {"comment": "x" * 2001}),
@@ -115,24 +112,24 @@ def test_incomplete_answers_get_422_and_the_step_does_not_change(client, engine)
 def test_cleaned_answers_are_stored_and_logged(client, engine):
     token = new_participant(engine).token
     current = go_to_step(client, token, "prediction")
-    response = submit(client, token, current["step"]["index"], data={"predicted": 2, "extra": "dropped"})
+    response = submit(client, token, current["step"]["index"], data={"predicted": 82, "extra": "dropped"})
     assert response.status_code == 200
 
     stored = query(engine, StepResponse, step_type="prediction")[0]
-    assert (stored.data, stored.block_index) == ({"predicted": 2}, 1)
+    assert (stored.data, stored.block_index) == ({"predicted": 82}, 1)
     event = query(engine, Event, type="prediction_submitted")[0]
-    assert (event.payload, event.block_index) == ({"predicted": 2}, 1)
+    assert (event.payload, event.block_index) == ({"predicted": 82}, 1)
 
 
-def test_state_says_whether_to_ask_the_manipulation_check(client, engine, monkeypatch):
+def test_questionnaire_keeps_raw_values_and_the_separate_check(client, engine):
     token = new_participant(engine).token
-    assert state(client, token)["ask_manip_check"] is True
-    monkeypatch.setattr(config, "ASK_MANIP_CHECK", False)
     current = go_to_step(client, token, "questionnaire")
-    assert current["ask_manip_check"] is False
-    response = submit(client, token, current["step"]["index"], data={"pc_1": 5, "pc_2": 3, "pc_3": 6})
+    assert current["ask_manip_check"] is True
+    raw = {**{f"imi_pc_{i}": i for i in range(1, 8)}, "manip_check": 3}
+    response = submit(client, token, current["step"]["index"], data=raw)
     assert response.status_code == 200
-    assert query(engine, StepResponse, step_type="questionnaire")[0].data == {"pc_1": 5, "pc_2": 3, "pc_3": 6}
+    assert query(engine, StepResponse, step_type="questionnaire")[0].data == raw
+    assert query(engine, Event, type="questionnaire_submitted")[0].payload == raw
 
 
 def test_one_questionnaire_and_one_prediction_per_block(client, engine):

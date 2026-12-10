@@ -108,7 +108,7 @@ export default function SessionList({ sessions, selected, onSelect, onDelete, on
               >
                 <td>
                   <strong>{session.code}</strong>
-                  {session.time_scale !== 1 && <span className="pill pilot">pilot</span>}
+                  {session.is_pilot === true && <span className="pill pilot">pilot</span>}
                 </td>
                 <td>
                   <StatusPill status={session.status} />

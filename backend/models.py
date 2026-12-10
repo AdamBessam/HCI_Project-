@@ -22,6 +22,8 @@ class Participant(SQLModel, table=True):
     rotation: int  # 0, 1 or 2
     blocks: list[Any] = Field(sa_column=Column(JSON, nullable=False))  # [[version, subtopic], x3]
     plan: list[Any] = Field(sa_column=Column(JSON, nullable=False))  # list of steps, see plan.py
+    protocol_version: str | None = None  # NULL for records without protocol metadata
+    is_pilot: bool | None = None  # NULL when historical pilot status is unknown
     time_scale: float = 1.0  # TIME_SCALE used to build the plan
     status: str = "created"  # created | in_progress | completed
     current_step: int = 0  # index into plan

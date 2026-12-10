@@ -10,21 +10,18 @@ What each screen sends as `data` (all fields required unless noted):
     background     {"years_programming": 0-60 (decimals allowed), "python_level": 1-5,
                     "know_two_pointers" / "know_sliding_window" / "know_prefix_sums": FAMILIARITY_VALUES,
                     "ai_use": AI_USE_VALUES}
-    prediction     {"predicted": 0, 1 or 2}   (how many of the 2 post-test problems they will solve completely)
-    questionnaire  {"<item id>": 1-7 for each perceived-control item (e.g. "pc_1"),
-                    "manip_check": 1-7 only when config.ASK_MANIP_CHECK}   (raw values, reverse scoring is in metrics)
+    prediction     {"predicted": integer}   (0–100 percent, inclusive)
+    questionnaire  {"<item id>": 1-7 for each perceived-control item (e.g. "imi_pc_1"),
+                    "manip_check": 1-7}   (raw values, reverse scoring is in metrics)
     debrief        {"comment": optional text, max 2000 characters}
     version_intro, break: nothing
 """
 
-from backend import config
 from backend.content import load_texts
 
 TECHNIQUES = ["two_pointers", "sliding_window", "prefix_sums"]
 FAMILIARITY_VALUES = ["never_heard", "heard", "used"]
 AI_USE_VALUES = ["never", "monthly", "weekly", "daily"]
-
-POST_TEST_PROBLEMS = 2  # per block, so the prediction is 0, 1 or 2
 
 MAX_YEARS = 60
 MAX_COMMENT_LENGTH = 2000
@@ -68,18 +65,17 @@ def check_background(data: dict) -> dict:
 
 
 def check_prediction(data: dict) -> dict:
-    return {"predicted": integer_answer(data, "predicted", 0, POST_TEST_PROBLEMS)}
+    return {"predicted": integer_answer(data, "predicted", 0, 100)}
 
 
 def control_items() -> list[dict]:
-    """The perceived-control statements, in order: [{"id": "pc_1", "text": "...", "reversed": False}, ...]."""
+    """The perceived-control statements, in order: [{"id": "imi_pc_1", "text": "...", "reversed": False}, ...]."""
     return load_texts()["questionnaire"]["items"]
 
 
 def check_questionnaire(data: dict) -> dict:
     answers = {item["id"]: integer_answer(data, item["id"], 1, 7) for item in control_items()}
-    if config.ASK_MANIP_CHECK:
-        answers["manip_check"] = integer_answer(data, "manip_check", 1, 7)
+    answers["manip_check"] = integer_answer(data, "manip_check", 1, 7)
     return answers
 
 

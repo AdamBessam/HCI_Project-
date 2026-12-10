@@ -50,8 +50,19 @@ def test_texts_file():
     texts = load_texts()
     assert set(texts["version_intro"]) == {"answer_first", "system", "learner"}
     items = texts["questionnaire"]["items"]  # the paper's perceived-control statements (SPEC §9)
-    assert [(item["id"], item["reversed"]) for item in items] == [("pc_1", False), ("pc_2", True), ("pc_3", False)]
-    assert texts["tutor"]["title"] == "AI Tutor"
+    assert [(item["id"], item["reversed"]) for item in items] == [
+        (f"imi_pc_{i}", i in {2, 3, 4, 5, 7}) for i in range(1, 8)
+    ]
+    assert [item["text"] for item in items] == [
+        "I believe I had some choice about using the tutor’s help.",
+        "I felt like it was not my own choice to use the tutor this way.",
+        "I didn’t really have a choice about how I used the tutor.",
+        "I felt like I had to use the tutor this way.",
+        "I used the tutor this way because I had no choice.",
+        "I used the tutor this way because I wanted to.",
+        "I used the tutor this way because I had to.",
+    ]
+    assert texts["tutor"]["title"] == "Tutor"
     assert texts["consent"]["button"] == "I agree"
     assert texts["done"] == "Thank you, please call the experimenter."
 
@@ -70,7 +81,7 @@ def test_validator_checks_the_texts(tmp_path):
     texts = load_texts()
     texts["background"]["ai_use_options"] = {"never": "Never", "sometimes": "Sometimes"}
     items = texts["questionnaire"]["items"]
-    items[1]["id"] = "pc_1"  # used twice
+    items[1]["id"] = "imi_pc_1"  # used twice
     items[2]["reversed"] = "yes"
     items.append({"id": "Bad id", "text": " ", "reversed": False})
     items.append({"text": "no id"})
@@ -78,26 +89,26 @@ def test_validator_checks_the_texts(tmp_path):
     result = run_validator("--texts", str(path))
     assert result.returncode == 1
     assert "background.ai_use_options must have exactly the keys" in result.stdout
-    assert "questionnaire.items #2: id 'pc_1' is used twice" in result.stdout
-    assert "questionnaire.items #3: reversed must be true or false" in result.stdout
-    assert "questionnaire.items #4: id 'Bad id' must be lowercase letters" in result.stdout
-    assert "questionnaire.items #4: text must not be empty" in result.stdout
-    assert 'questionnaire.items #5 must have exactly the keys "id", "text" and "reversed"' in result.stdout
+    assert "questionnaire.items #2: id 'imi_pc_1' is used twice" in result.stdout
+    assert "questionnaire.items #3: reversed must be true" in result.stdout
+    assert "questionnaire.items #8: id 'Bad id' must be lowercase letters" in result.stdout
+    assert "questionnaire.items #8: text must not be empty" in result.stdout
+    assert 'questionnaire.items #9 must have exactly the keys "id", "text" and "reversed"' in result.stdout
 
     texts["questionnaire"]["items"] = []
     path.write_text(json.dumps(texts), encoding="utf-8")
     assert "questionnaire.items must be a non-empty list" in run_validator("--texts", str(path)).stdout
 
 
-def test_validator_checks_the_hint_lock_texts(tmp_path):
+def test_validator_requires_seven_items_and_a_percentage_label(tmp_path):
     texts = load_texts()
-    del texts["tutor"]["unlocked"]
-    texts["tutor"]["locked_help"] = "Change your code and click Run to unlock the next hint."  # no {time}
+    texts["questionnaire"]["items"].pop()
+    del texts["prediction"]["input_label"]
     path = tmp_path / "texts.json"
     path.write_text(json.dumps(texts), encoding="utf-8")
     out = run_validator("--texts", str(path)).stdout
-    assert "tutor needs a non-empty text for: unlocked" in out
-    assert "tutor.locked_help must contain {time}" in out
+    assert "questionnaire.items must contain all seven Perceived Choice statements" in out
+    assert "prediction needs a non-empty text for: input_label" in out
 
 
 def test_validator_checks_the_protection_texts(tmp_path):
@@ -134,13 +145,6 @@ def test_validator_checks_the_interface_texts(tmp_path):
     del texts["header"]
     path.write_text(json.dumps(texts), encoding="utf-8")
     assert "missing sections: header" in run_validator("--texts", str(path)).stdout
-
-
-def test_validator_checks_that_level_4_stays_reachable():
-    assert "OK       settings (HINT_UNLOCK_SECONDS)" in run_validator().stdout
-    result = run_validator(env={"HINT_UNLOCK_SECONDS": "60"})  # 3 x 60 s = the whole 180-second problem
-    assert result.returncode == 1
-    assert "settings: 3 x HINT_UNLOCK_SECONDS = 180 s must be shorter than a training problem (180 s)" in result.stdout
 
 
 def test_validator_passes_on_the_real_content():

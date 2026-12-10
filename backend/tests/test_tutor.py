@@ -1,7 +1,6 @@
 """Tutor panel rules (SPEC §6), through the API.
 
 Block 1's mode is the first version of the order: A -> answer_first, C -> system, E -> learner.
-Since v2, answer_first is the chatbot (SPEC §6.2): it never shows the stored hints.
 """
 
 import pytest
@@ -35,7 +34,7 @@ def shown_levels(response):
 @pytest.mark.parametrize(
     "mode, already_shown, level, allowed",
     [
-        ("answer_first", [], 4, False),  # the chatbot never falls back to the stored hints
+        ("answer_first", [], 4, True),
         ("answer_first", [], 1, False),
         ("system", [], 1, True),
         ("system", [], 2, False),
@@ -51,27 +50,35 @@ def test_level_allowed(mode, already_shown, level, allowed):
     assert sessions.level_allowed(mode, level, already_shown) is allowed
 
 
-def test_answer_first_is_the_chat_and_never_shows_stored_hints(client, engine):
+def test_answer_first_reveals_only_level_four_and_can_be_skipped(client, engine):
     token, current, i = first_training_problem(client, engine, "A")
-    assert current["tutor"] is None
-    assert current["chat"] == {"messages": [], "limit_reached": False}
-    for level in (1, 4):
+    assert current["tutor"] == {"mode": "answer_first", "revealed": []}
+    assert client.post(url(token, "chat"), json={"step_index": i, "message": "Hello"}).status_code == 405
+    for level in (1, 2, 3):
         assert ask(client, token, i, level).status_code == 409
     assert query(engine, Event, type="help_requested") == []
+    reply = ask(client, token, i, 4)
+    assert shown_levels(reply) == [4]
+    assert reply.json()["revealed"][0]["text"] == get_problems()[current["problem"]["id"]].hints["4"]
+    assert reply.json()["revealed"] == state(client, token)["tutor"]["revealed"]
+    assert shown_levels(ask(client, token, i, 4)) == [4]
+    next_problem = submit(client, token, i, answers=EMPTY).json()
+    assert next_problem["tutor"]["revealed"] == []
+    assert submit(client, token, i + 1, answers=EMPTY).status_code == 200
+    assert [event.payload for event in query(engine, Event, type="help_requested")] == [
+        {"mode": "answer_first", "level_shown": 4, "answers": EMPTY},
+    ]
 
 
-def test_system_reveals_the_levels_in_order(client, engine, clock):
+def test_system_reveals_the_levels_in_order(client, engine):
     token, current, i = first_training_problem(client, engine, "C")
     assert current["tutor"]["mode"] == "system"
 
     assert ask(client, token, i, 2).status_code == 409  # no skipping
     assert shown_levels(ask(client, token, i, 1)) == [1]
-    clock.advance(30)  # each hint must be tried first (or 30 s pass): see test_hint_lock.py
     assert shown_levels(ask(client, token, i, 2)) == [1, 2]
-    clock.advance(30)
     assert ask(client, token, i, 4).status_code == 409
     assert shown_levels(ask(client, token, i, 3)) == [1, 2, 3]
-    clock.advance(30)
     assert shown_levels(ask(client, token, i, 4)) == [1, 2, 3, 4]
 
     payloads = [event.payload for event in query(engine, Event, type="help_requested")]
@@ -109,10 +116,9 @@ def test_invalid_level_is_rejected(client, engine, level):
 # --- state, refresh, reset -----------------------------------------------------------------------
 
 
-def test_open_hints_survive_a_refresh(client, engine, clock):
+def test_open_hints_survive_a_refresh(client, engine):
     token, current, i = first_training_problem(client, engine, "C")
     ask(client, token, i, 1)
-    clock.advance(30)
     ask(client, token, i, 2)
     problem = get_problems()[current["problem"]["id"]]
     assert state(client, token)["tutor"]["revealed"] == [
@@ -137,7 +143,7 @@ def test_hints_reset_for_the_next_problem(client, engine):
     second = submit(client, token, i, answers=EMPTY).json()
     j = second["step"]["index"]
     assert second["step"]["type"] == "training"
-    assert second["tutor"] == {"mode": "system", "revealed": [], "lock": None}  # the lock does not carry over
+    assert second["tutor"] == {"mode": "system", "revealed": []}
     assert ask(client, token, j, 2).status_code == 409  # starts again at level 1
     assert shown_levels(ask(client, token, j, 1)) == [1]
 
@@ -147,15 +153,15 @@ def test_each_block_uses_its_own_mode(client, engine):
     panels = []
     for block in (1, 2, 3):
         current = go_to_step(client, token, "training", block)
-        panels.append("chat" if current["chat"] is not None else current["tutor"]["mode"])
-    assert panels == ["chat", "learner", "system"]
+        panels.append(current["tutor"]["mode"])
+    assert panels == ["answer_first", "learner", "system"]
 
 
 def test_no_tutor_outside_training(client, engine):
     token = new_participant(engine).token
-    for step_type in ("tutorial", "post_test"):
+    for step_type in ("tutorial", "pre_test", "post_test"):
         current = go_to_step(client, token, step_type)
-        assert current["tutor"] is None and current["chat"] is None
+        assert current["tutor"] is None
         assert ask(client, token, current["step"]["index"], 4).status_code == 409
 
 
@@ -163,3 +169,12 @@ def test_help_for_a_finished_problem_is_refused(client, engine):
     token, _, i = first_training_problem(client, engine, "E")
     submit(client, token, i, answers=EMPTY)
     assert ask(client, token, i, 1).status_code == 409
+
+
+def test_training_deadline_closes_help_without_waiting_for_a_refresh(client, engine, clock):
+    token, current, i = first_training_problem(client, engine, "C")
+    assert current["remaining_ms"] == 180_000
+    clock.advance(180)
+    assert ask(client, token, i, 1).status_code == 409
+    assert query(engine, Event, type="help_requested") == []
+    assert state(client, token)["step"]["index"] == i + 1
