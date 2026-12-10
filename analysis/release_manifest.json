@@ -1,0 +1,86 @@
+{
+  "experiment": {
+    "build": {
+      "checkout_dirty": false,
+      "commit": "062c7570a7609befa19b0b767e16df751f123b64",
+      "frontend": {
+        "artifact_sha256": "f4afb1dc8fb7956cb56011c3691c9c58bb83869af70b1299634e94e7221bf115",
+        "checkout_dirty": false,
+        "commit": "062c7570a7609befa19b0b767e16df751f123b64"
+      },
+      "grading_oracles_sha256": "51ec5a185fb1a1d09af4e705d218892df9b00476cf66cabfad522044ad323551",
+      "grading_profiles_sha256": "3d50c516fdc4c59d53ae3e60773b831dfb2ccdab941df3893dccecf85c6bf4f7",
+      "harness_sha256": "c9e5207416824b465427cfd858afddcc0a616483762a2e80e2371d92dcf329b7",
+      "runner_sha256": "65e8e52cde2259830f7bcbc466f3feae77d2f4d5628c9d68faee48edba003a4c",
+      "scoring_implementation": "semantic-context-v1",
+      "scoring_sha256": "8a1009e0bc7cfef27477ccf34d2e8140a34a879606c513b265c8df4ae6dc1b90",
+      "semantic_grading_sha256": "6bd9d213486e1b285d9b39e597a4b74e3c6c95b69f9416e270986a635c9101a0"
+    },
+    "content": {
+      "hidden_tests_sha256": "9ca8134eeed4cb94427d0988568e8e4761761106bd8f1bc540bdca0c4a6b7691",
+      "hints_sha256": "7942d9f336d0e5d88a64ab83962ebe2cc703153b4b3768f24b1b663fecde799e",
+      "participant_texts_sha256": "4cfc99ccdad02ecde22e24d0c01693ed58fdb692a05bb66e41236c60116e93a6",
+      "problems_sha256": "f186ec07df0c58b73311b3bdaa0c4a4d7483dba4f5e77241c624f4a8f4812b5a",
+      "questionnaire_sha256": "d4a90ef9a3f313e5934038f50ed42101fef1a103f85c8e8a7ee1cf5df2a62a98"
+    },
+    "measurement_version": "block-metrics-v1",
+    "protocol_version": "paper-aligned-v1",
+    "runtime": {
+      "base_time_limits_s": {
+        "break": 120,
+        "post_test": 120,
+        "pre_test": 120,
+        "training": 180,
+        "tutorial": 120
+      },
+      "code_runner": "docker",
+      "code_runner_image": "python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+      "docker_limits": {
+        "cap-drop": "ALL",
+        "cpus": 1,
+        "log-driver": "none",
+        "memory": "128m",
+        "memory-swap": "128m",
+        "network": "none",
+        "pids-limit": 16,
+        "read-only": true,
+        "security-opt": "no-new-privileges",
+        "tmpfs": "/tmp:rw,noexec,nosuid,nodev,size=1m,mode=1777",
+        "ulimits": [
+          "cpu=3:3",
+          "fsize=131072:131072"
+        ],
+        "user": "65534:65534"
+      },
+      "effective_time_limits_s": {
+        "background": null,
+        "break": 120.0,
+        "consent": null,
+        "debrief": null,
+        "done": null,
+        "post_test": 120.0,
+        "pre_test": 120.0,
+        "prediction": null,
+        "questionnaire": null,
+        "training": 180.0,
+        "tutorial": 120.0,
+        "version_intro": null
+      },
+      "execution_timeout_s": 2.0,
+      "external_tutor": false,
+      "host_architecture": "arm64",
+      "host_system": "Darwin",
+      "integrity_away_limit_s": 20.0,
+      "manipulation_check": true,
+      "python": "3.13.12",
+      "runner_response_timeout_s": 10,
+      "time_scale": 1.0
+    },
+    "schema_version": "session-provenance-v1"
+  },
+  "manifest_version": "study-release-v1",
+  "rubric": {
+    "sha256": "cc3a10fc277bd154342c26e2c9dd0b78452f06734f3bacc76048c661d33395a0",
+    "version": "semantic-rubric-draft-v1"
+  }
+}

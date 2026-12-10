@@ -1,0 +1,295 @@
+"""Validate session-time provenance against one explicitly frozen release."""
+
+import argparse
+import hashlib
+import json
+import math
+import re
+from collections import defaultdict
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+CANDIDATE = HERE / "release_manifest.json"
+CONTENT = ROOT / "content/problems.json"
+TEXTS = ROOT / "content/texts.json"
+RUBRIC = HERE / "SCORING_MANUAL.md"
+RUBRIC_VERSION = "semantic-rubric-draft-v1"
+PAPER_PROTOCOL = "paper-aligned-v1"
+MEASUREMENT_VERSION = "block-metrics-v1"
+PROVENANCE_VERSION = "session-provenance-v1"
+MANIFEST_VERSION = "study-release-v1"
+ROLE_BY_STEP = {"pre_test": "pre", "training": "train", "post_test": "post", "tutorial": "tutorial"}
+CONTENT_FIELDS = ("problems_sha256", "hidden_tests_sha256", "hints_sha256", "questionnaire_sha256", "participant_texts_sha256")
+SCORER_HASHES = ("semantic_grading_sha256", "grading_profiles_sha256", "grading_oracles_sha256")
+RUNTIME_FIELDS = (
+    "time_scale", "base_time_limits_s", "effective_time_limits_s", "integrity_away_limit_s", "manipulation_check",
+    "external_tutor", "python", "host_system", "host_architecture", "code_runner", "code_runner_image", "execution_timeout_s",
+    "runner_response_timeout_s", "docker_limits",
+)
+TIMED_STEPS = {"tutorial", "pre_test", "training", "post_test", "break"}
+
+
+class ReleaseError(ValueError):
+    def __init__(self, flow):
+        self.flow = flow
+        failed = [f"{r['session_key']} ({r['release_detail']})" for r in flow if r["release_status"] == "rejected"]
+        super().__init__("Release validation rejected " + ", ".join(failed))
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def canonical_hash(value):
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                                     allow_nan=False).encode()).hexdigest()
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def fingerprint(value, label, size=64):
+    if not isinstance(value, str) or re.fullmatch(f"[0-9a-f]{{{size}}}", value) is None:
+        raise ValueError(f"Invalid {label} fingerprint")
+    return value
+
+
+def duration(value, label):
+    if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        raise ValueError(f"Invalid {label} duration")
+    return float(value)
+
+
+def release_invariants(provenance, measurement_version):
+    """Project session setup fields shared within a release. The assignment and plan hash stay per session."""
+    if (provenance["schema_version"] != PROVENANCE_VERSION or provenance["protocol_version"] != PAPER_PROTOCOL
+            or measurement_version != MEASUREMENT_VERSION):
+        raise ValueError("Unsupported provenance, protocol or measurement version")
+    build = provenance["build"]
+    implementation = build["scoring_implementation"]
+    if not isinstance(implementation, str) or not re.fullmatch(r"(?:blank-substitution|semantic-context)-v[1-9]\d*", implementation):
+        raise ValueError("Unsupported scoring implementation")
+    hashes = ("scoring_sha256", "runner_sha256", "harness_sha256")
+    if implementation.startswith("semantic-context-"):
+        hashes += SCORER_HASHES
+    frontend = build["frontend"]
+    commit = fingerprint(build["commit"], "application commit", 40)
+    if build["checkout_dirty"] is not False or frontend["checkout_dirty"] is not False or frontend["commit"] != commit:
+        raise ValueError("Invalid clean-build or frontend provenance")
+    frozen_build = {"commit": commit, "checkout_dirty": False, "scoring_implementation": implementation,
+                    "frontend": {"commit": commit, "checkout_dirty": False,
+                                 "artifact_sha256": fingerprint(frontend["artifact_sha256"], "frontend")},
+                    **{field: fingerprint(build[field], field) for field in hashes}}
+    content = {field: fingerprint(provenance["content"][field], field) for field in CONTENT_FIELDS}
+    runtime = {field: provenance["runtime"][field] for field in RUNTIME_FIELDS}
+    for key in ("time_scale", "integrity_away_limit_s", "execution_timeout_s"):
+        runtime[key] = duration(runtime[key], key)
+    base, effective = runtime["base_time_limits_s"], runtime["effective_time_limits_s"]
+    if (not isinstance(base, dict) or not isinstance(effective, dict) or set(base) != TIMED_STEPS
+            or {key for key, value in effective.items() if value is not None} != TIMED_STEPS):
+        raise ValueError("Missing or unexpected experimental timers")
+    for step in TIMED_STEPS:
+        actual = duration(effective[step], step)
+        if actual != duration(base[step], step) * runtime["time_scale"]:
+            raise ValueError(f"Inconsistent effective timer for {step}")
+    if runtime["manipulation_check"] is not True or runtime["external_tutor"] is not False:
+        raise ValueError("Incompatible manipulation check or external tutor setting")
+    if any(not isinstance(runtime[key], str) or not runtime[key] for key in ("python", "host_system", "host_architecture")):
+        raise ValueError("Missing runner environment")
+    if runtime["code_runner"] == "docker":
+        if (not isinstance(runtime["code_runner_image"], str)
+                or not re.fullmatch(r"[^\s@]+@sha256:[0-9a-f]{64}", runtime["code_runner_image"])
+                or not isinstance(runtime["docker_limits"], dict) or not runtime["docker_limits"]):
+            raise ValueError("Missing pinned container or container limits")
+        duration(runtime["runner_response_timeout_s"], "runner response")
+    elif runtime["code_runner"] != "local" or any(runtime[key] is not None for key in
+                                                    ("code_runner_image", "runner_response_timeout_s", "docker_limits")):
+        raise ValueError("Invalid runner configuration")
+    return {"schema_version": PROVENANCE_VERSION, "protocol_version": PAPER_PROTOCOL,
+            "measurement_version": MEASUREMENT_VERSION, "build": frozen_build, "content": content, "runtime": runtime}
+
+
+def load_manifest(path=CANDIDATE):
+    manifest = read_json(path)
+    try:
+        if manifest["manifest_version"] != MANIFEST_VERSION:
+            raise ValueError("Unknown release manifest version")
+        experiment = manifest["experiment"]
+        if release_invariants(experiment, experiment["measurement_version"]) != experiment:
+            raise ValueError("Unexpected or missing fields in release manifest")
+        if manifest["rubric"]["version"] != RUBRIC_VERSION:
+            raise ValueError("Unknown rubric version")
+        fingerprint(manifest["rubric"]["sha256"], "rubric")
+        canonical_hash(manifest)
+    except (KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f"Malformed release manifest {path}") from error
+    return manifest
+
+
+def materials_fingerprints(content, texts):
+    problems, hints, hidden = {}, {}, {}
+    for row in read_json(content):
+        item = {"example_display": None, "round_decimals": None, **row}
+        key = item["id"]
+        if key in problems:
+            raise ValueError(f"Duplicate problem {key} in task material")
+        hints[key] = item.pop("hints")
+        hidden[key] = item.pop("tests")
+        problems[key] = item
+    wording = read_json(texts)
+    return {"problems_sha256": canonical_hash(problems), "hidden_tests_sha256": canonical_hash(hidden),
+            "hints_sha256": canonical_hash(hints), "participant_texts_sha256": canonical_hash(wording),
+            "questionnaire_sha256": canonical_hash({key: wording[key] for key in ("prediction", "questionnaire")})}
+
+
+def differing_fields(expected, actual, prefix=""):
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        return [field for key in sorted(expected.keys() | actual.keys())
+                for field in differing_fields(expected.get(key), actual.get(key), prefix + key + ".")]
+    return [] if expected == actual else [prefix.rstrip(".")]
+
+
+def validate_materials(manifest, content=CONTENT, texts=TEXTS, rubric=RUBRIC):
+    changed = differing_fields(manifest["experiment"]["content"], materials_fingerprints(content, texts))
+    if changed:
+        raise ValueError("Frozen task or participant material mismatch: " + ", ".join(changed))
+    if digest(rubric) != manifest["rubric"]["sha256"]:
+        raise ValueError("Scoring manual differs from the frozen release rubric")
+
+
+def session_cohort(session):
+    pilot = session.get("is_pilot")
+    if session.get("data_origin") == "synthetic" and type(pilot) is bool:
+        return "synthetic"
+    if session.get("data_origin") == "recorded" and type(pilot) is bool:
+        return "pilot" if pilot else "real"
+    return "unknown"
+
+
+def session_invariants(session, measurement_version):
+    provenance = session.get("provenance")
+    if not isinstance(provenance, dict) or session.get("provenance_status") != PROVENANCE_VERSION:
+        raise ValueError("Missing session-time provenance")
+    if (provenance["is_pilot"] is not session["is_pilot"] or provenance["protocol_version"] != session["protocol_version"]
+            or provenance["runtime"]["time_scale"] != session["time_scale"]):
+        raise ValueError("Session metadata conflicts with its provenance")
+    plan = session["plan"]
+    if not plan or provenance["plan_sha256"] != canonical_hash(plan):
+        raise ValueError("Participant plan fingerprint disagrees with provenance")
+    limits = provenance["runtime"]["effective_time_limits_s"]
+    if (set(limits) != {step["type"] for step in plan} or any(step["time_limit_s"] != limits[step["type"]] for step in plan)
+            or any(step["index"] != i for i, step in enumerate(plan))):
+        raise ValueError("Participant plan disagrees with the frozen timing or step indices")
+    return release_invariants(provenance, measurement_version)
+
+
+def validate_attempts(session, attempts, implementation):
+    seen = set()
+    plan = session["plan"]
+    for attempt in attempts:
+        index = attempt["step_index"]
+        if type(index) is not int or not 0 <= index < len(plan) or index in seen:
+            raise ValueError("Duplicate or invalid attempt step")
+        step = plan[index]
+        if (ROLE_BY_STEP.get(step["type"]) != attempt["role"] or attempt["problem_id"] != step["problem_id"]
+                or attempt["block_index"] != step["block_index"] or attempt["protocol_version"] != session["protocol_version"]):
+            raise ValueError("Attempt disagrees with the frozen participant plan")
+        if attempt.get("scorer_version") != implementation:
+            raise ValueError(f"Attempt {attempt['id']} scorer version disagrees with session release")
+        score, results, answers = attempt["score"], attempt["step_results"], attempt["answers"]
+        if (type(score) is not int or len(results) != 4 or any(type(value) is not bool for value in results)
+                or score != 25 * sum(results) or len(answers) != 4 or any(not isinstance(value, str) for value in answers)):
+            raise ValueError(f"Attempt {attempt['id']} has malformed raw grading evidence")
+        seen.add(index)
+
+
+def validate_cohort(dump, manifest, cohort, *, exclude_other_releases=False):
+    """Fail closed by default. Explicit selection can omit a different, internally valid release."""
+    participants = {row["session_key"]: row for row in dump["participants"]}
+    if len(participants) != len(dump["participants"]) or not all(participants):
+        raise ValueError("Missing or duplicate session keys in dump")
+    attempts, blocks = defaultdict(list), defaultdict(list)
+    for field, groups in (("attempts", attempts), ("blocks", blocks)):
+        for row in dump[field]:
+            if row["session_key"] not in participants:
+                raise ValueError(f"Orphan record in dump {field}")
+            groups[row["session_key"]].append(row)
+    if len({a["id"] for a in dump["attempts"]}) != len(dump["attempts"]):
+        raise ValueError("Duplicate attempt IDs in dump")
+    expected = manifest["experiment"]
+    flow = []
+    selected_origin = "synthetic" if cohort == "synthetic" else "recorded"
+    for key, session in participants.items():
+        origin = session_cohort(session)
+        protocol = session.get("protocol_version")
+        status, detail = "selected", ""
+        if not protocol and session.get("data_origin") == selected_origin and origin in (cohort, "unknown"):
+            status, detail = "rejected", "Missing explicit protocol version"
+        elif protocol != PAPER_PROTOCOL:
+            status = "legacy_or_unknown_protocol"
+        elif origin == "unknown":
+            status = "rejected" if session.get("data_origin") in (selected_origin, None) else "unknown_origin"
+            detail = "Missing or invalid data origin or pilot status"
+        elif origin != cohort:
+            status = "other_cohort"
+        else:
+            try:
+                actual = session_invariants(session, dump["measurement_version"])
+                if any(row["measurement_version"] != actual["measurement_version"] for row in blocks[key]):
+                    raise ValueError("Block measurement version disagrees with the release")
+                validate_attempts(session, attempts[key], actual["build"]["scoring_implementation"])
+                changed = differing_fields(expected, actual)
+                if changed:
+                    status = "other_release" if exclude_other_releases else "rejected"
+                    detail = "Incompatible release fields: " + ", ".join(changed)
+            except (KeyError, TypeError, AttributeError, IndexError, ValueError) as error:
+                status, detail = "rejected", str(error)
+        flow.append({"session_key": key, "cohort": origin, "protocol_version": protocol,
+                     "release_status": status, "release_detail": detail})
+    if any(row["release_status"] == "rejected" for row in flow):
+        raise ReleaseError(flow)
+    return {row["session_key"] for row in flow if row["release_status"] == "selected"}, flow
+
+
+def freeze(dump, session_key, content=CONTENT, texts=TEXTS, rubric=RUBRIC):
+    witnesses = [p for p in dump["participants"] if p["session_key"] == session_key]
+    if len(witnesses) != 1 or session_cohort(witnesses[0]) != "pilot":
+        raise ValueError("Select one explicitly marked recorded pilot rehearsal session")
+    experiment = session_invariants(witnesses[0], dump["measurement_version"])
+    attempts = [a for a in dump["attempts"] if a["session_key"] == session_key]
+    blocks = [b for b in dump["blocks"] if b["session_key"] == session_key]
+    experimental_steps = {step["index"] for step in witnesses[0]["plan"] if step["type"] in ("pre_test", "training", "post_test")}
+    if (experiment["runtime"]["code_runner"] != "docker" or witnesses[0]["status"] != "completed"
+            or len(experimental_steps) != 15 or len(blocks) != 3
+            or any(b["session_complete"] is not True or b["measurement_version"] != dump["measurement_version"] for b in blocks)
+            or not experimental_steps.issubset({a["step_index"] for a in attempts})):
+        raise ValueError("Freeze a completed, scored technical rehearsal on the pinned Docker runner")
+    validate_attempts(witnesses[0], attempts, experiment["build"]["scoring_implementation"])
+    manifest = {"manifest_version": MANIFEST_VERSION, "experiment": experiment,
+                "rubric": {"version": RUBRIC_VERSION, "sha256": digest(rubric)}}
+    validate_materials(manifest, content, texts, rubric)
+    return manifest
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Freeze a candidate release from one named technical rehearsal session.")
+    for name in ("dump", "out"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--session-key", required=True)
+    for name, default in (("content", CONTENT), ("texts", TEXTS), ("rubric", RUBRIC)):
+        parser.add_argument(f"--{name}", type=Path, default=default)
+    args = parser.parse_args()
+    try:
+        manifest = freeze(read_json(args.dump), args.session_key, args.content, args.texts, args.rubric)
+        with args.out.open("x", encoding="utf-8") as file:
+            json.dump(manifest, file, indent=2, sort_keys=True, allow_nan=False)
+            file.write("\n")
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        parser.exit(1, f"Cannot freeze release. {error}\n")
+    print(f"Candidate release {canonical_hash(manifest)}")
+
+
+if __name__ == "__main__":
+    main()
