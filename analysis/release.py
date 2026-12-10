@@ -261,11 +261,12 @@ def freeze(dump, session_key, content=CONTENT, texts=TEXTS, rubric=RUBRIC):
     attempts = [a for a in dump["attempts"] if a["session_key"] == session_key]
     blocks = [b for b in dump["blocks"] if b["session_key"] == session_key]
     experimental_steps = {step["index"] for step in witnesses[0]["plan"] if step["type"] in ("pre_test", "training", "post_test")}
-    if (experiment["runtime"]["code_runner"] != "docker" or witnesses[0]["status"] != "completed"
+    if (experiment["runtime"]["code_runner"] != "docker" or experiment["runtime"]["time_scale"] != 1
+            or witnesses[0]["status"] != "completed"
             or len(experimental_steps) != 15 or len(blocks) != 3
             or any(b["session_complete"] is not True or b["measurement_version"] != dump["measurement_version"] for b in blocks)
             or not experimental_steps.issubset({a["step_index"] for a in attempts})):
-        raise ValueError("Freeze a completed, scored technical rehearsal on the pinned Docker runner")
+        raise ValueError("Freeze a completed, scored full-duration technical rehearsal on the pinned Docker runner")
     validate_attempts(witnesses[0], attempts, experiment["build"]["scoring_implementation"])
     manifest = {"manifest_version": MANIFEST_VERSION, "experiment": experiment,
                 "rubric": {"version": RUBRIC_VERSION, "sha256": digest(rubric)}}

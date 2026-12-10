@@ -48,6 +48,6 @@ build:              ## build the frontend into frontend/dist (served by `make se
 serve:              ## study laptop: serves the frontend and API on port 8000 (local network)
 	$(PY) run.py
 
-analysis:           ## statistics on analysis/data/{blocks,participants}.csv -> analysis/output/
+analysis:           ## analyse a frozen dump.json, with --release passed in ANALYSIS_ARGS
 	$(PY) -m pip install -r analysis/requirements.txt
-	$(PY) analysis/analyze.py
+	$(PY) analysis/analyze.py $(ANALYSIS_ARGS)

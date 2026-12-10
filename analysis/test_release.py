@@ -122,6 +122,23 @@ def test_freeze_is_reproducible_without_copying_session_fields(study):
     assert "plan_sha256" not in str(manifest) and "is_pilot" not in str(manifest)
 
 
+def test_freeze_rejects_an_accelerated_rehearsal(study):
+    _, dump, _ = study
+    participant = dump["participants"][0]
+    participant.update(data_origin="recorded", is_pilot=True, time_scale=0.1)
+    provenance = participant["provenance"]
+    provenance["is_pilot"] = True
+    runtime = provenance["runtime"]
+    runtime["time_scale"] = 0.1
+    for step in participant["plan"]:
+        if step["time_limit_s"] is not None:
+            step["time_limit_s"] *= 0.1
+            runtime["effective_time_limits_s"][step["type"]] = step["time_limit_s"]
+    provenance["plan_sha256"] = release.canonical_hash(participant["plan"])
+    with pytest.raises(ValueError, match="full-duration technical rehearsal"):
+        release.freeze(dump, participant["session_key"])
+
+
 def test_adjudicated_scores_reach_all_outcomes_without_changing_training_or_exposure(tmp_path):
     dump = simulate.snapshot(*simulate.simulate(18, seed=3))
     source = tmp_path / "dump.json"
