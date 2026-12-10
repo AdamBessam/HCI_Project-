@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from scipy import stats
 
-from analysis import allocation, analyze, simulate
+from analysis import allocation, analyze, release, simulate
 from backend.counterbalance import ORDERS, assign, blocks_for, rotated_subtopics
 from backend.export import PARTICIPANT_COLUMNS
 from backend.metrics import BLOCK_COLUMNS
@@ -102,8 +102,6 @@ def test_version_and_cohort_exclusions_and_flag_sensitivity(tmp_path):
             attrs["is_pilot"] = True  # full-duration pilot
         if index == 7:
             attrs["protocol_version"] = "legacy-unversioned"
-        if index == 8:
-            attrs["is_pilot"] = None
         records.update(attrs)
         for block in blocks[index * 3:index * 3 + 3]:
             block.update(attrs)
@@ -114,15 +112,16 @@ def test_version_and_cohort_exclusions_and_flag_sensitivity(tmp_path):
     blocks[3]["integrity_flag"] = True
     blocks[30]["learning_gain"] = 999  # corrected protocol label cannot validate an incompatible metric
     simulate.write(tmp_path, participants, blocks)
-    real, flow = analyze.load_data(tmp_path)
+    manifest = release.load_manifest()
+    real, flow = analyze.load_data(tmp_path, manifest=manifest)
     assert len(real) == 18
     assert analyze.run_tests(real)[5]["n"] == 4
     assert [row["disposition"] for row in flow[6:10]] == [
-        "other_cohort", "legacy_or_unknown_protocol", "unknown_origin_or_pilot_status", "other_cohort",
+        "other_cohort", "legacy_or_unknown_protocol", "other_cohort", "other_cohort",
     ]
+    pilot, _ = analyze.load_data(tmp_path, "pilot", manifest=manifest)
+    incomplete, flow = analyze.load_data(tmp_path, "synthetic", "incomplete")
     assert flow[10]["disposition"].startswith("invalid_export")
-    pilot, _ = analyze.load_data(tmp_path, "pilot")
-    incomplete, _ = analyze.load_data(tmp_path, "synthetic", "incomplete")
     assert len(pilot) == len(incomplete) == 3
     assert all(b["session_status"] == "in_progress" for b in incomplete)
 
@@ -145,8 +144,8 @@ def test_incomplete_block_never_imports_a_partial_post_aggregate(tmp_path):
 
 def test_legacy_unversioned_exports_are_rejected(tmp_path, capsys):
     (tmp_path / "participants.csv").write_text("participant_code,status,time_scale\nP1,completed,1.0\n")
-    assert analyze.main(["--data", str(tmp_path), "--out", str(tmp_path / "output")]) == 1
-    assert "versioned export" in capsys.readouterr().err
+    assert analyze.main(["--data", str(tmp_path), "--out", str(tmp_path / "output"), "--cohort", "synthetic"]) == 1
+    assert "dump.json" in capsys.readouterr().err
 
 
 def test_simulated_analysis_keeps_synthetic_data_separate(tmp_path):
@@ -155,7 +154,10 @@ def test_simulated_analysis_keeps_synthetic_data_separate(tmp_path):
     assert list(read(data / "blocks.csv")[0]) == BLOCK_COLUMNS
     assert list(read(data / "participants.csv")[0]) == PARTICIPANT_COLUMNS
     args = ["--data", str(data), "--out", str(out)]
-    assert analyze.main(args) == 1
+    with pytest.raises(SystemExit) as missing_release:
+        analyze.main(args)
+    assert missing_release.value.code == 2
+    assert analyze.main(["--data", str(data), "--out", str(tmp_path / "real"), "--release", str(release.CANDIDATE)]) == 1
     assert analyze.main([*args, "--cohort", "synthetic"]) == 0
     assert "All measurements and effects are invented" in (out / "report.md").read_text()
     assert len(read(out / "participant_blocks.csv")) == 54

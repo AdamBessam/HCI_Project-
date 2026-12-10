@@ -1,6 +1,8 @@
 """Write simulated exports to exercise the corrected analysis. All values are invented."""
 
 import argparse
+import copy
+import json
 import sys
 from pathlib import Path
 
@@ -9,10 +11,12 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from backend.counterbalance import assign  # noqa: E402
+from analysis import release  # noqa: E402
+from backend.content import load_problems  # noqa: E402
+from backend.counterbalance import assign, blocks_for  # noqa: E402
 from backend.export import PARTICIPANT_COLUMNS, to_csv  # noqa: E402
 from backend.metrics import BLOCK_COLUMNS, IMI_ITEMS, IMI_POSITIVE, MEASUREMENT_VERSION, PAPER_PROTOCOL, perceived_control  # noqa: E402
-from backend.plan import PROBLEM_PREFIX  # noqa: E402
+from backend.plan import PROBLEM_PREFIX, build_plan  # noqa: E402
 
 EFFECTS = {
     "answer_first": {"gain": 10, "solution": .72, "bias": 13, "control": 3.2, "check": 2.8},
@@ -106,9 +110,54 @@ def simulate(n, seed=1):
     return participants, blocks
 
 
+def snapshot(participants, blocks, manifest=None):
+    """Construct an invented dump in the same shape as the runtime export."""
+    manifest = manifest or release.load_manifest()
+    stamped, attempts = [], []
+    problems = load_problems()
+    block_rows = {(row["session_key"], row["block_index"]): row for row in blocks}
+    for person in participants:
+        plan = build_plan(blocks_for(person["order_letter"], person["rotation"]), person["time_scale"])
+        provenance = copy.deepcopy(manifest["experiment"])
+        provenance.pop("measurement_version")
+        provenance.update(is_pilot=person["is_pilot"], plan_sha256=release.canonical_hash(plan))
+        stamped.append({**person, "plan": plan, "provenance": provenance, "provenance_status": release.PROVENANCE_VERSION})
+        for step in plan:
+            role = release.ROLE_BY_STEP.get(step["type"])
+            if role in (None, "tutorial"):
+                continue
+            row = block_rows.get((person["session_key"], step["block_index"]))
+            if row is None:
+                continue
+            item = 0 if role == "pre" else int(step["problem_id"][-1]) - 1
+            if item >= row[f"{role}_submitted"]:
+                continue
+            if role == "post":
+                value = row[f"post{item + 1}_score"]
+            else:
+                value = row[f"{role}_score"]
+                if value is not None and role == "train":
+                    # A mean on the 12.5-point grid can be split into two item scores on the 25-point grid.
+                    first = 25 * int(value // 25)
+                    value = first if item == 0 else 2 * value - first
+            score = int(value or 0)
+            earned = [i < score // 25 for i in range(4)]
+            problem = problems[step["problem_id"]]
+            attempts.append({"id": len(attempts) + 1, "session_key": person["session_key"], "block_index": step["block_index"],
+                             "step_index": step["index"], "role": role, "problem_id": problem.id,
+                             "protocol_version": person["protocol_version"], "answers": [b if good else "" for b, good in zip(problem.reference_blanks, earned)],
+                             "step_results": earned, "score": score, "full_program_passed": all(earned), "needs_review": False,
+                             "scorer_version": provenance["build"]["scoring_implementation"]})
+    return {"fixture": "Invented sessions modelled on the specified release", "measurement_version": MEASUREMENT_VERSION,
+            "participants": stamped, "blocks": blocks, "attempts": attempts}
+
+
 def write(out_dir, participants, blocks):
     out_dir.mkdir(parents=True, exist_ok=True)
-    for filename, columns, rows in (("participants.csv", PARTICIPANT_COLUMNS, participants), ("blocks.csv", BLOCK_COLUMNS, blocks)):
+    dump = snapshot(participants, blocks)
+    (out_dir / "dump.json").write_text(json.dumps(dump, indent=2) + "\n", encoding="utf-8")
+    participant_csv = [{**row, "session_provenance": json.dumps(row["provenance"])} for row in dump["participants"]]
+    for filename, columns, rows in (("participants.csv", PARTICIPANT_COLUMNS, participant_csv), ("blocks.csv", BLOCK_COLUMNS, blocks)):
         (out_dir / filename).write_text(to_csv(columns, rows), encoding="utf-8")
 
 

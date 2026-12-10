@@ -1,59 +1,55 @@
 """Exercise the complete adjudication workflow on 18 invented sessions and 162 records."""
 
 import argparse
-import random
 import sys
-from itertools import chain
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from analysis.adjudicate import (CONTENT, RATING_FIELDS, RESOLUTION_FIELDS, digest, prepare, resolve,
-                                 sensitivity, write_json, write_table)  # noqa: E402
-from backend.counterbalance import assign  # noqa: E402
+from analysis import analyze, simulate  # noqa: E402
+from analysis.adjudicate import RATING_FIELDS, RESOLUTION_FIELDS, prepare, resolve, write_json, write_table  # noqa: E402
 from backend.content import load_problems  # noqa: E402
-from backend.plan import build_plan  # noqa: E402
 from backend.scoring import score_answers  # noqa: E402
 
 
 def demo_source():
-    rng = random.Random(64)
+    participants, blocks = simulate.simulate(18, seed=64)
+    dump = simulate.snapshot(participants, blocks)
     problems = load_problems()
-    participants, attempts, blocks, labels = [], [], [], {}
-    grading_cache = {}
-    for number in range(1, 19):
-        _, _, assignment = assign(number)
-        plan = build_plan(assignment)
-        if not any(step["type"] == "pre_test" for step in plan):
-            plan = list(chain.from_iterable(({
-                **step, "type": "pre_test", "problem_id": f"{dict(two_pointers='tp', sliding_window='sw', prefix_sums='ps')[step['subtopic']]}_pre",
-            }, step) if step["type"] == "version_intro" else (step,) for step in plan))
-            plan = [{**step, "index": index} for index, step in enumerate(plan)]
-        keys = {"session_key": f"fixture-key-{number}", "data_origin": "synthetic", "is_pilot": False,
-                "protocol_version": "paper-aligned-v1"}
-        participants.append({**keys, "code": f"SIM{number:03}", "status": "completed", "plan": plan})
-        blocks.extend({**keys, "block_index": i, "session_complete": True} for i in range(1, 4))
-        for step in plan:
-            if step["type"] not in {"pre_test", "post_test"}:
-                continue
-            problem = problems[step["problem_id"]]
-            intended = [rng.random() < (.55 if problem.role == "pre" else .80) for _ in range(4)]
-            actual = [blank if correct else "" for blank, correct in zip(problem.reference_blanks, intended)]
-            if problem.id == "tp_post2" and number % 3 == 0:
-                actual = [*problem.reference_blanks]
-                actual[2] = "numbers.__getitem__(left) != numbers.__getitem__(right)"
-                intended = [True] * 4
-            cache_key = problem.id, tuple(actual)
-            if cache_key not in grading_cache:
-                grading_cache[cache_key] = score_answers(problem, actual)
-            score = grading_cache[cache_key]
-            attempt_id = len(attempts) + 1
-            labels[attempt_id] = intended
-            attempts.append({**keys, "id": attempt_id, "block_index": step["block_index"], "step_index": step["index"],
-                             "problem_id": problem.id, "role": problem.role, "answers": actual,
-                             "step_results": score.step_results, "score": score.score,
-                             "full_program_passed": score.full_program_passed, "needs_review": score.needs_review})
-    return {"sha256": {"content/problems.json": digest(CONTENT)}, "participants": participants, "attempts": attempts, "blocks": blocks}, labels
+    alternate = {
+        "sw_pre": ("sum(steps[:k])", "range(1, len(steps) - k + 1)", "total - steps[i-1] + steps[i+k-1]", ""),
+        "tp_post2": (*problems["tp_post2"].reference_blanks[:2],
+                     "numbers.__getitem__(left) != numbers.__getitem__(right)", problems["tp_post2"].reference_blanks[3]),
+    }
+    automatic = {key: score_answers(problems[key], answers) for key, answers in alternate.items()}
+    rows = {(b["session_key"], b["block_index"]): b for b in blocks}
+    labels = {}
+    for attempt in dump["attempts"]:
+        if attempt["role"] not in ("pre", "post"):
+            continue
+        label = list(attempt["step_results"])
+        block = rows[attempt["session_key"], attempt["block_index"]]
+        key = attempt["problem_id"]
+        if key in alternate and block["number"] % 3 == 0:
+            result = automatic[key]
+            label = [True, True, True, key != "sw_pre"]
+            attempt.update(answers=alternate[key], score=result.score, step_results=result.step_results,
+                           full_program_passed=result.full_program_passed, needs_review=result.needs_review)
+            if attempt["role"] == "pre":
+                block["pre_score"] = result.score
+                block["pre_review_count"] = int(result.needs_review)
+            else:
+                block["post2_score"] = result.score
+                block["post_review_count"] = int(result.needs_review)
+            block["needs_review"] = bool(block["pre_review_count"] or block["post_review_count"])
+            block["post_score"] = (block["post1_score"] + block["post2_score"]) / 2
+            block["post_solved"] = int(block["post1_score"] == 100) + int(block["post2_score"] == 100)
+            block["learning_gain"] = block["post_score"] - block["pre_score"]
+            block["matched_learning_gain"] = block["post1_score"] - block["pre_score"]
+            block["gap"] = block["predicted"] - block["post_score"]
+            block["absolute_gap"] = abs(block["gap"])
+        labels[attempt["id"]] = label
+    return dump, labels
 
 
 def main():
@@ -61,19 +57,20 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(mode=0o700)
-    dump = args.out / "invented_dump.json"
+    dump = args.out / "dump.json"
     data, labels = demo_source()
     write_json(dump, data)
     bundle = args.out / "packet"
     key = prepare(dump, bundle, "synthetic")
     paths = [args.out / "reviewer_a.csv", args.out / "reviewer_b.csv"]
     disputed = []
+    inject_disagreement = set(sorted(labels)[6::7])
     for index, path in enumerate(paths):
         rows = []
         for review_id, record in key["entries"].items():
             answer = labels[record["attempt_id"]].copy()
             note = ""
-            if index == 1 and record["attempt_id"] % 7 == 0:
+            if index == 1 and record["attempt_id"] in inject_disagreement:
                 answer[0] = not answer[0]
                 note = "Intentionally disagreed in this demonstration."
                 disputed.append({"review_id": review_id, "step": "step_1", "resolver": "SYNTHETIC-C",
@@ -86,8 +83,13 @@ def main():
     resolutions = args.out / "resolutions.csv"
     write_table(resolutions, RESOLUTION_FIELDS, disputed)
     print(resolve(*arguments, args.out / "completed_review", resolutions))
-    print(sensitivity(args.out / "completed_review/results_PRIVATE.json", args.out / "sensitivity"))
+    for mode in ("automatic", "adjudicated"):
+        code = analyze.main(["--data", str(args.out), "--out", str(args.out / mode), "--cohort", "synthetic",
+                             "--score-mode", mode, "--judgments", str(args.out / "completed_review/results_PRIVATE.json")])
+        if code:
+            return code
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

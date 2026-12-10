@@ -3,6 +3,7 @@
 import argparse
 import csv
 import itertools
+import json
 import math
 import sys
 from collections import Counter, defaultdict
@@ -16,8 +17,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-PAPER_PROTOCOL = "paper-aligned-v1"
-MEASUREMENT_VERSION = "block-metrics-v1"
+if __package__ in (None, ""):
+    sys.path.insert(0, str(HERE.parent))
+
+from analysis import release  # noqa: E402
+from analysis.adjudicate import reviewed_attempts  # noqa: E402
+
+PAPER_PROTOCOL = release.PAPER_PROTOCOL
+MEASUREMENT_VERSION = release.MEASUREMENT_VERSION
 VERSIONS = ("answer_first", "system", "learner")
 VERSION_LABELS = ("Answer-first", "System", "Learner")
 TOPICS = ("two_pointers", "sliding_window", "prefix_sums")
@@ -34,15 +41,6 @@ MEASURES = (
 )
 PHASES = {"pre": 1, "train": 2, "post": 2}
 FLAGS = ("integrity_flag", "needs_review")
-
-
-def read_csv(path, required):
-    with path.open(newline="", encoding="utf-8-sig") as file:
-        reader = csv.DictReader(file)
-        missing = set(required) - set(reader.fieldnames or [])
-        if missing:
-            raise ValueError(f"{path.name} lacks {', '.join(sorted(missing))}. Use the versioned export.")
-        return list(reader)
 
 
 def write_csv(path, rows, columns=None):
@@ -124,81 +122,119 @@ def validated_block(row):
     return block
 
 
-def load_data(data_dir, origin="real", completeness="complete"):
-    session_columns = ("session_key", "participant_code", "protocol_version", "is_pilot", "data_origin")
-    participants = read_csv(data_dir / "participants.csv", (*session_columns, "status", "time_scale", "order_letter", "rotation",
-                            *[f"block{i}_{key}" for i in range(1, 4) for key in ("subtopic", "version")]))
-    raw_blocks = read_csv(data_dir / "blocks.csv", (
-        *session_columns, *MEASURES, *FLAGS, "block_index", "version", "subtopic", "measurement_version", "session_status",
-        "block_complete", "session_complete", "sequence_valid", "help_log_valid", "admin_skip_count", "session_admin_skip_count", "integrity_reasons",
-        "post1_problem_id",
-        *[f"{role}_{part}" for role in PHASES for part in ("expected", "submitted", "complete", "timeout_count", "review_count")],
-        *[f"imi_pc_{i}" for i in range(1, 8)],
-    ))
-    sessions = {p["session_key"]: p for p in participants}
-    if len(sessions) != len(participants) or "" in sessions:
-        raise ValueError("Participants export contains missing or duplicate session keys.")
-    grouped = defaultdict(list)
-    for block in raw_blocks:
-        if block["session_key"] not in sessions:
-            raise ValueError("Block session missing from participants export. Use exports from the same snapshot.")
+def score_block(row, attempts, judgments=None):
+    phase_attempts = defaultdict(list)
+    for attempt in attempts:
+        phase_attempts[attempt["role"]].append(attempt)
+    scores = {}
+    for role, expected in PHASES.items():
+        members = phase_attempts[role]
+        if len(members) != int(row[f"{role}_submitted"]):
+            raise ValueError(f"Raw {role} attempts disagree with block count")
+        if not boolean(row[f"{role}_complete"]):
+            continue
+        suffixes = ("pre",) if role == "pre" else (f"{role}1", f"{role}2")
+        ids = {f"{TOPIC_PREFIXES[row['subtopic']]}_{suffix}" for suffix in suffixes}
+        if len(members) != expected or {a["problem_id"] for a in members} != ids:
+            raise ValueError(f"Raw {role} attempts disagree with complete block")
+        automatic = {a["problem_id"]: a["score"] for a in members}
+        if sum(automatic.values()) / expected != row[f"{role}_score"]:
+            raise ValueError(f"Raw {role} scores disagree with block aggregate")
+        if role == "post" and any(automatic[f"{TOPIC_PREFIXES[row['subtopic']]}_post{i}"] != row[f"post{i}_score"] for i in (1, 2)):
+            raise ValueError("Raw post scores disagree with matched forms")
+        scores[role] = {a["problem_id"]: judgments[a["id"]] if judgments is not None and role != "train" else a["score"]
+                        for a in members}
+    if judgments is not None:
+        pre, = scores["pre"].values()
+        post1 = scores["post"][row["post1_problem_id"]]
+        post2 = scores["post"][f"{TOPIC_PREFIXES[row['subtopic']]}_post2"]
+        post = (post1 + post2) / 2
+        gap = row["predicted"] - post
+        row.update(pre_score=pre, post1_score=post1, post2_score=post2, post_score=post,
+                   post_solved=int(post1 == 100) + int(post2 == 100), learning_gain=post-pre,
+                   matched_learning_gain=post1-pre, gap=gap, absolute_gap=abs(gap))
+
+
+def load_data(data_dir, origin="real", completeness="complete", *, manifest=None, exclude_other_releases=False,
+              score_mode="automatic", judgments_file=None):
+    if score_mode not in ("automatic", "adjudicated"):
+        raise ValueError("Unknown unaided scoring mode")
+    if score_mode == "adjudicated" and judgments_file is None:
+        raise ValueError("Adjudicated analysis requires resolved judgments")
+    if judgments_file and completeness != "complete":
+        raise ValueError("Analysis using adjudication requires complete experimental sessions")
+    if manifest is None:
+        if origin != "synthetic":
+            raise ValueError("Select a frozen release with --release for recorded or pilot data")
+        manifest = release.load_manifest()
+    source = data_dir / "dump.json"
+    dump = release.read_json(source)
+    selected, release_flow = release.validate_cohort(dump, manifest, origin, exclude_other_releases=exclude_other_releases)
+    review = (reviewed_attempts(judgments_file, source, manifest, origin, dump["attempts"], selected)
+              if judgments_file else None)
+    release_rows = {row["session_key"]: row for row in release_flow}
+    grouped, attempts = defaultdict(list), defaultdict(list)
+    for block in dump["blocks"]:
         grouped[block["session_key"]].append(block)
+    for attempt in dump["attempts"]:
+        attempts[attempt["session_key"]].append(attempt)
 
     included, flow = [], []
-    for key, p in sessions.items():
+    for p in dump["participants"]:
+        key = p["session_key"]
         rows = grouped[key]
-        pilot = boolean(p["is_pilot"])
-        session_origin = ("synthetic" if p["data_origin"] == "synthetic" else
-                          "pilot" if p["data_origin"] == "recorded" and pilot is True else
-                          "real" if p["data_origin"] == "recorded" and pilot is False else "unknown")
-        protocol = p["protocol_version"]
-        finished = p["status"] == "completed"
-        skipped = any((b["session_admin_skip_count"] or "0") != "0" for b in rows)
-        complete = finished and not skipped and len(rows) == 3 and all(boolean(b["block_complete"]) for b in rows)
-        reason = "included"
+        release_row = release_rows[key]
+        status = release_row["release_status"]
+        skipped = any(b.get("session_admin_skip_count", 0) > 0 for b in rows)
+        complete = p.get("status") == "completed" and not skipped and len(rows) == 3 and all(b.get("block_complete") for b in rows)
+        reason = status if status != "selected" else "included"
         checked = []
-        if protocol != PAPER_PROTOCOL:
-            reason = "legacy_or_unknown_protocol"
-        elif p.get("provenance_status") == "legacy-unversioned":
-            reason = "unknown_session_provenance"
-        elif session_origin == "unknown" or pilot is None:
-            reason = "unknown_origin_or_pilot_status"
-        else:
+        if status == "selected":
             try:
-                order_letter, rotation = p["order_letter"], int(p["rotation"])
-                if order_letter not in tuple("ABCDEF") or rotation not in range(3):
+                order_letter, rotation = p["order_letter"], p["rotation"]
+                if order_letter not in tuple("ABCDEF") or type(rotation) is not int or rotation not in range(3):
                     raise ValueError("Unknown assigned order or rotation")
                 order = tuple(itertools.permutations(VERSIONS))["ABCDEF".index(order_letter)]
                 topics = TOPICS[rotation:] + TOPICS[:rotation]
-                for row in rows:
-                    index = int(row["block_index"])
-                    if (index not in (1, 2, 3) or row["version"] not in VERSIONS or row["subtopic"] not in TOPICS
-                            or row["version"] != order[index - 1] or row["subtopic"] != topics[index - 1]
-                            or row["measurement_version"] != MEASUREMENT_VERSION or row["session_status"] != p["status"]
-                            or any(row[column] != p[column] for column in session_columns)
-                            or any(row[column] != p[f"block{index}_{column}"] for column in ("version", "subtopic"))):
-                        raise ValueError("Block metadata conflicts with the session or expected versions")
-                    checked.append(validated_block(row))
-                if any(len({b[field] for b in checked}) != len(checked) for field in ("block_index", "version", "subtopic")):
-                    raise ValueError("Duplicate block index, condition or topic")
+                for raw in rows:
+                    index = raw["block_index"]
+                    if (index not in (1, 2, 3) or raw["version"] != order[index - 1] or raw["subtopic"] != topics[index - 1]
+                            or raw["session_status"] != p["status"]
+                            or any(raw[k] != p[k] for k in ("protocol_version", "is_pilot", "data_origin", "participant_code"))):
+                        raise ValueError("Block metadata disagrees with the assigned session")
+                    if raw["session_complete"] != complete:
+                        raise ValueError("Session completeness conflicts with block export")
+                    block = validated_block({field: "" if value is None else str(value) for field, value in raw.items()})
+                    score_block(block, [a for a in attempts[key] if a["block_index"] == index])
+                    checked.append(block)
+                if len({b["block_index"] for b in checked}) != len(checked):
+                    raise ValueError("Duplicate block index")
                 if len({b["session_admin_skip_count"] for b in checked}) > 1:
                     raise ValueError("Session administrative skip counts disagree")
-                if any(b["session_complete"] != complete for b in checked):
-                    raise ValueError("Session completeness conflicts with block export")
-            except (TypeError, ValueError) as error:
+            except (KeyError, TypeError, ValueError) as error:
                 reason = f"invalid_export: {error}"
-            if reason == "included" and session_origin != origin:
-                reason = "other_cohort"
             if reason == "included" and complete != (completeness == "complete"):
                 reason = "other_completeness"
             if reason == "included" and not rows:
                 reason = "no_started_blocks"
-        flow.append({**{column: p[column] for column in session_columns}, "cohort": session_origin,
-                     "status": p["status"], "block_rows": len(rows), "session_complete": complete, "admin_skip": skipped,
-                     "integrity_flag": skipped or any(boolean(b["integrity_flag"]) for b in rows),
-                     "needs_review": any(boolean(b["needs_review"]) for b in rows), "time_scale": p["time_scale"],
-                     "order_letter": p["order_letter"], "rotation": p["rotation"], "disposition": reason})
+            if reason == "included" and review is not None:
+                unaided = [a["id"] for a in attempts[key] if a["role"] in ("pre", "post")]
+                if len(unaided) != 9 or any(attempt_id not in review for attempt_id in unaided):
+                    reason = "missing_adjudication"
+                elif any(review[attempt_id] is None for attempt_id in unaided):
+                    reason = "unresolved_adjudication"
+                elif score_mode == "adjudicated":
+                    for block in checked:
+                        score_block(block, [a for a in attempts[key] if a["block_index"] == int(block["block_index"])], review)
+        flow.append({**release_row, "participant_code": p.get("participant_code"), "status": p.get("status"),
+                     "block_rows": len(rows), "session_complete": complete, "admin_skip": skipped,
+                     "integrity_flag": skipped or any(b.get("integrity_flag") for b in rows),
+                     "needs_review": any(b.get("needs_review") for b in rows), "time_scale": p.get("time_scale"),
+                     "order_letter": p.get("order_letter"), "rotation": p.get("rotation"), "disposition": reason})
         if reason == "included":
+            for block in checked:
+                block["unaided_score_source"] = score_mode
+                block["training_score_source"] = "automatic"
             included.extend(checked)
     return included, flow
 
@@ -473,8 +509,9 @@ def format_value(value):
     return f"{value:.3g}" if isinstance(value, (int, float, np.number)) and math.isfinite(value) else "—"
 
 
-def write_report(path, cohort, completeness, blocks, flow, results, descriptives):
-    lines = [f"# Tutor study analysis ({cohort}, {completeness})", ""]
+def write_report(path, cohort, completeness, blocks, flow, results, descriptives, run):
+    lines = [f"# Tutor study analysis ({cohort}, {completeness}, {run['unaided_score_source']} unaided scores)", "",
+             f"Release `{run['release_id']}`. Training scores are automatic. Run inputs are fingerprinted in `run.json`.", ""]
     if cohort == "synthetic":
         lines += ["**Simulated data. All measurements and effects are invented.**", ""]
     lines += [f"{len({b['session_key'] for b in blocks})} sessions and {len(blocks)} block records in this run.",
@@ -517,22 +554,42 @@ def write_report(path, cohort, completeness, blocks, flow, results, descriptives
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=HERE / "data")
-    parser.add_argument("--out", type=Path, default=HERE / "output")
+    parser.add_argument("--data", type=Path, default=HERE / "data", help="directory containing one frozen dump.json")
+    parser.add_argument("--out", type=Path, default=HERE / "output", help="new output directory")
     parser.add_argument("--cohort", choices=("real", "pilot", "synthetic"), default="real")
     parser.add_argument("--completeness", choices=("complete", "incomplete"), default="complete")
+    parser.add_argument("--release", type=Path, help="frozen release manifest, required for recorded and pilot runs")
+    parser.add_argument("--exclude-other-releases", action="store_true", help="select this release from a mixed dump and report exclusions")
+    parser.add_argument("--score-mode", choices=("automatic", "adjudicated"), default="automatic")
+    parser.add_argument("--judgments", type=Path, help="private resolved result bundle, or restrict automatic comparison to its paired sample")
     args = parser.parse_args(argv)
+    if args.release is None and (args.cohort != "synthetic" or args.exclude_other_releases):
+        parser.error("--release is required for this cohort or explicit release selection")
     try:
-        blocks, flow = load_data(args.data, args.cohort, args.completeness)
-    except (OSError, ValueError) as error:
+        manifest = release.load_manifest(args.release or release.CANDIDATE)
+        args.out.mkdir(mode=0o700, parents=True)
+        blocks, flow = load_data(args.data, args.cohort, args.completeness, manifest=manifest,
+                                 exclude_other_releases=args.exclude_other_releases, score_mode=args.score_mode,
+                                 judgments_file=args.judgments)
+    except release.ReleaseError as error:
+        write_csv(args.out / "session_flow.csv", error.flow)
         print(f"Cannot analyse export. {error}", file=sys.stderr)
         return 1
-    args.out.mkdir(parents=True, exist_ok=True)
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        print(f"Cannot analyse export. {error}", file=sys.stderr)
+        return 1
     write_csv(args.out / "session_flow.csv", flow)
     write_csv(args.out / "assignment_counts.csv", counts_by_assignment(flow, blocks))
     if not blocks:
         print("No eligible blocks. See session_flow.csv for exclusions.", file=sys.stderr)
         return 1
+    run = {"release_id": release.canonical_hash(manifest), "source_sha256": release.digest(args.data / "dump.json"),
+           "judgments_sha256": release.digest(args.judgments) if args.judgments else None,
+           "cohort": args.cohort, "completeness": args.completeness, "excluded_other_releases": args.exclude_other_releases,
+           "unaided_score_source": args.score_mode, "training_score_source": "automatic",
+           "scorer_version": manifest["experiment"]["build"]["scoring_implementation"], "rubric": manifest["rubric"],
+           "analysis_files_sha256": {name: release.digest(HERE / name) for name in ("analyze.py", "release.py", "adjudicate.py")}}
+    (args.out / "run.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
     descriptives = describe(blocks)
     results = run_tests(blocks)
     write_csv(args.out / "descriptives.csv", descriptives)
@@ -541,9 +598,9 @@ def main(argv=None):
     write_csv(args.out / "participant_pairs.csv", paired_rows(blocks))
     write_csv(args.out / "phase_quality.csv", phase_quality(blocks))
     write_csv(args.out / "form_quality.csv", form_quality(blocks))
-    figures(blocks, args.out, args.cohort)
-    write_report(args.out / "report.md", args.cohort, args.completeness, blocks, flow, results, descriptives)
-    print(f"Analysed {len({b['session_key'] for b in blocks})} {args.cohort} sessions. Output in {args.out}")
+    figures(blocks, args.out, f"{args.cohort}, {args.score_mode} unaided")
+    write_report(args.out / "report.md", args.cohort, args.completeness, blocks, flow, results, descriptives, run)
+    print(f"Analysed {len({b['session_key'] for b in blocks})} {args.cohort} sessions with {args.score_mode} unaided scores. Output in {args.out}")
     return 0
 
 

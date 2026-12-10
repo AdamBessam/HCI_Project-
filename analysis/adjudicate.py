@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import hashlib
 import io
 import json
 import os
@@ -10,25 +9,19 @@ import re
 import secrets
 import sys
 import tokenize
-from collections import Counter, defaultdict
+from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RUBRIC = Path(__file__).with_name("SCORING_MANUAL.md")
-CONTENT = ROOT / "content/problems.json"
-PROTOCOL = "paper-aligned-v1"
-RUBRIC_VERSION = "semantic-rubric-draft-v1"
+if __package__ in (None, ""):
+    sys.path.insert(0, str(ROOT))
+
+from analysis import release  # noqa: E402
+from analysis.release import CONTENT, RUBRIC, RUBRIC_VERSION, TEXTS, digest, read_json  # noqa: E402
+
 STEPS = tuple(f"step_{i}" for i in range(1, 5))
 RATING_FIELDS = ("review_id", "reviewer", *STEPS, "note")
 RESOLUTION_FIELDS = ("review_id", "step", "resolver", "decision", "reason")
-
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def write_json(path, data):
@@ -73,8 +66,6 @@ def blind_blank(answer, identifiers):
             scrubbed = scrubbed.replace(identifier, "[redacted]")
     return scrubbed, needs_privacy_check
 
-
-
 def readable_packet(path, records):
     with path.open("x", encoding="utf-8") as file:
         file.write("# Blind grading packet\n\nFor each review ID, enter four step judgments in your own rating sheet.\n")
@@ -86,24 +77,17 @@ def readable_packet(path, records):
             file.write(f"{fence}text\n{excerpt}\n{fence}\n")
 
 
-def cohort_matches(session, cohort):
-    return session.get("protocol_version") == PROTOCOL and (
-        (cohort == "synthetic" and session.get("data_origin") == "synthetic")
-        or (session.get("data_origin") == "recorded" and session.get("is_pilot") is (cohort == "pilot")
-            and cohort in {"real", "pilot"})
-    )
-
-
-def prepare(source, out, cohort, content=CONTENT, rubric=RUBRIC):
+def prepare(source, out, cohort, content=CONTENT, rubric=RUBRIC, *, texts=TEXTS, manifest=None,
+            exclude_other_releases=False):
+    if manifest is None:
+        if cohort != "synthetic":
+            raise ValueError("Select a frozen release with --release for recorded or pilot data")
+        manifest = release.load_manifest()
     dump = read_json(source)
-    content_hash = digest(content)
-    recorded_hash = dump.get("sha256", {}).get("content/problems.json")
-    if recorded_hash and recorded_hash != content_hash:
-        raise ValueError("The task file differs from the content fingerprint in the frozen dump")
+    selected, release_flow = release.validate_cohort(dump, manifest, cohort, exclude_other_releases=exclude_other_releases)
+    release.validate_materials(manifest, content, texts, rubric)
     tasks = {row["id"]: row for row in read_json(content)}
     participants = {row["session_key"]: row for row in dump["participants"]}
-    if len(participants) != len(dump["participants"]):
-        raise ValueError("Duplicate session key in dump")
     complete_flags = defaultdict(dict)
     for row in dump.get("blocks", []):
         if "session_complete" in row:
@@ -114,29 +98,18 @@ def prepare(source, out, cohort, content=CONTENT, rubric=RUBRIC):
     roster = {key: {"status": person["status"],
                     "session_complete": (set(complete_flags[key]) == {1, 2, 3} and all(complete_flags[key].values())
                                          if key in complete_flags else None)}
-              for key, person in participants.items() if cohort_matches(person, cohort)}
-    entries, packets, seen, privacy_checks = {}, [], set(), []
+              for key, person in participants.items() if key in selected}
+    entries, packets, privacy_checks = {}, [], []
     for attempt in dump["attempts"]:
         key = attempt["session_key"]
         person = participants[key]
         if key not in roster or attempt["role"] not in {"pre", "post"}:
             continue
-        if attempt.get("protocol_version") != PROTOCOL:
-            raise ValueError("Unaided attempt protocol conflicts with the session")
         index = attempt["step_index"]
-        planned = [step for step in person["plan"] if step["index"] == index]
+        step = person["plan"][index]
         problem_id = attempt["problem_id"]
         role = attempt["role"]
-        if (len(planned) != 1 or planned[0]["problem_id"] != problem_id or
-                planned[0]["type"] != {"pre": "pre_test", "post": "post_test"}[role] or
-                planned[0]["block_index"] != attempt["block_index"] or (key, index) in seen):
-            raise ValueError("Unaided attempt is duplicated or conflicts with the stored plan")
-        step = planned[0]
-        seen.add((key, index))
         answers, automatic = attempt["answers"], attempt["step_results"]
-        if (len(answers) != 4 or any(not isinstance(value, str) for value in answers) or
-                len(automatic) != 4 or any(type(value) is not bool for value in automatic) or attempt["score"] != 25 * sum(automatic)):
-            raise ValueError("Unaided attempt has invalid blanks or automatic step scores")
         task = tasks[problem_id]
         review_id = secrets.token_hex(16)
         identifiers = {key, str(person.get("code") or person.get("participant_code") or ""), person.get("token") or ""}
@@ -149,7 +122,8 @@ def prepare(source, out, cohort, content=CONTENT, rubric=RUBRIC):
                               "block_index": step["block_index"], "version": step["version"], "role": role,
                               "problem_id": problem_id, **roster[key],
                               "automatic_steps": automatic, "automatic_score": attempt["score"],
-                              "full_program_passed": attempt["full_program_passed"], "needs_review": attempt["needs_review"]}
+                              "full_program_passed": attempt["full_program_passed"], "needs_review": attempt["needs_review"],
+                              "scorer_version": attempt["scorer_version"], "answers_sha256": release.canonical_hash(answers)}
     if not packets:
         raise ValueError(f"No unaided submission in the {cohort} cohort")
     # Random IDs also randomize row order without publishing a mapping seed.
@@ -159,12 +133,14 @@ def prepare(source, out, cohort, content=CONTENT, rubric=RUBRIC):
     reviewers.mkdir(mode=0o700)
     custody.mkdir(mode=0o700)
     packet = reviewers / "packet.json"
-    write_json(packet, {"rubric_version": RUBRIC_VERSION, "rubric_sha256": digest(rubric), "records": packets})
+    release_id = release.canonical_hash(manifest)
+    write_json(packet, {"release_id": release_id, "rubric_version": RUBRIC_VERSION,
+                        "rubric_sha256": digest(rubric), "records": packets})
     readable_packet(reviewers / "packet.md", packets)
     write_table(reviewers / "rating_template.csv", RATING_FIELDS, [{"review_id": row["review_id"]} for row in packets])
-    key = {"rubric_version": RUBRIC_VERSION, "rubric_sha256": digest(rubric), "content_sha256": content_hash,
+    key = {"release_id": release_id, "rubric_version": RUBRIC_VERSION, "rubric_sha256": digest(rubric),
            "source_sha256": digest(source), "packet_sha256": digest(packet), "cohort": cohort,
-           "source_content_hash_verified": bool(recorded_hash), "manual_privacy_check_ids": privacy_checks,
+           "release_flow": release_flow, "manual_privacy_check_ids": privacy_checks,
            "roster": roster, "entries": entries}
     write_json(custody / "key.json", key)
     return key
@@ -199,10 +175,14 @@ def total_score(values):
     return 25 * sum(int(value) for value in values) if "?" not in values else None
 
 
-def resolve(key_path, packet, first, second, out, resolution_path=None):
+def resolve(key_path, packet, first, second, out, resolution_path=None, *, rubric=RUBRIC):
     key = read_json(key_path)
-    if key["packet_sha256"] != digest(packet) or key["rubric_sha256"] != digest(RUBRIC):
+    if key["packet_sha256"] != digest(packet) or key["rubric_sha256"] != digest(rubric):
         raise ValueError("Review packet or scoring manual differs from the frozen bundle")
+    packet_fields = read_json(packet)
+    if (key["rubric_version"] != RUBRIC_VERSION
+            or any(packet_fields[field] != key[field] for field in ("release_id", "rubric_version", "rubric_sha256"))):
+        raise ValueError("Review packet release differs from the frozen bundle")
     review_ids = set(key["entries"])
     reviewer_a, a = read_ratings(first, review_ids)
     reviewer_b, b = read_ratings(second, review_ids)
@@ -230,6 +210,7 @@ def resolve(key_path, packet, first, second, out, resolution_path=None):
     write_table(out / "blind_disputes.csv", ("review_id", "step", "first", "second", "first_note", "second_note"), dispute_rows)
     write_table(out / "resolution_template.csv", RESOLUTION_FIELDS, [{"review_id": r, "step": s} for r, s in sorted(disputes)])
     write_json(out / "results_PRIVATE.json", {"cohort": key["cohort"], "source_sha256": key["source_sha256"],
+               "release_id": key["release_id"], "rubric_version": key["rubric_version"],
                "key_sha256": digest(key_path), "packet_sha256": digest(packet), "rubric_sha256": key["rubric_sha256"],
                "rating_a_sha256": digest(first), "rating_b_sha256": digest(second),
                "resolution_sha256": digest(resolution_path) if resolution_path else None, "summary": summary,
@@ -237,62 +218,41 @@ def resolve(key_path, packet, first, second, out, resolution_path=None):
     return summary
 
 
-def sensitivity(results_path, out):
-    from analysis import analyze
-
-    bundle = read_json(results_path)
-    sessions = defaultdict(list)
-    for record in bundle["results"].values():
-        sessions[record["session_key"]].append(record)
-    dispositions, blocks = Counter(), []
-    for key in bundle["roster"]:
-        records = sessions[key]
-        if not records:
-            dispositions["no submitted unaided attempts"] += 1
-            continue
-        if any(record["status"] != "completed" or record["session_complete"] is False for record in records):
-            dispositions["incomplete sessions"] += 1
-            continue
-        if any(record["session_complete"] is None for record in records):
-            dispositions["missing protocol completeness"] += 1
-            continue
-        if any(record["adjudicated_score"] is None for record in records):
-            dispositions["sessions with unresolved judgments"] += 1
-            continue
-        conditions = defaultdict(list)
-        for record in records:
-            conditions[record["version"]].append(record)
-        if set(conditions) != set(analyze.VERSIONS) or any(
-            Counter(row["problem_id"].rsplit("_", 1)[-1] for row in group) != {"pre": 1, "post1": 1, "post2": 1}
-            for group in conditions.values()
-        ):
-            dispositions["sessions with incomplete unaided phases"] += 1
-            continue
-        dispositions["paired sessions"] += 1
-        for version, group in conditions.items():
-            pre = next(row for row in group if row["role"] == "pre")
-            post = [row for row in group if row["role"] == "post"]
-            post1 = next(row for row in post if row["problem_id"].endswith("post1"))
-            row = {"session_key": key, "version": version}
-            for source, field in (("automatic", "automatic_score"), ("adjudicated", "adjudicated_score")):
-                row[f"{source}_gain"] = sum(probe[field] for probe in post) / 2 - pre[field]
-                row[f"{source}_matched_gain"] = post1[field] - pre[field]
-            blocks.append(row)
-    out.mkdir(mode=0o700)
-    analyses = []
-    for source in ("automatic", "adjudicated"):
-        analysis_name = f"{bundle['cohort']} {source} learning gain sensitivity"
-        analyses.extend(analyze.omnibus_and_pairs(blocks, f"{source}_gain", analysis_name, central=True))
-        pair = analyze.CENTRAL_PAIR
-        matched = analyze.by_participant(blocks, f"{source}_matched_gain", pair)
-        analyses.append(analyze.wilcoxon_test(matched, *pair, f"{analysis_name}, matched post1 secondary"))
-    analyze.write_csv(out / "tests.csv", analyses)
-    columns = ("session_key", "version", "automatic_gain", "adjudicated_gain", "automatic_matched_gain", "adjudicated_matched_gain")
-    analyze.write_csv(out / "paired_blocks_PRIVATE.csv", blocks, columns)
-    write_json(out / "summary.json", {"cohort": bundle["cohort"], "source_sha256": bundle["source_sha256"],
-                                   "analysis_scope": "Shared complete-case sample. Both scoring methods are descriptive sensitivities.",
-                                   "sessions": dispositions})
-    return dispositions
+def reviewed_attempts(path, source, manifest, cohort, attempts, selected):
+    """Rejoin frozen review judgments to unaided attempts from exactly the same raw export."""
+    bundle = read_json(path)
+    if (bundle["source_sha256"] != digest(source) or bundle["release_id"] != release.canonical_hash(manifest)
+            or bundle["cohort"] != cohort or bundle["rubric_sha256"] != manifest["rubric"]["sha256"]
+            or bundle["rubric_version"] != manifest["rubric"]["version"]):
+        raise ValueError("Adjudication bundle differs from the selected source, cohort, release or rubric")
+    source_attempts = {a["id"]: a for a in attempts if a["role"] in ("pre", "post") and a["session_key"] in selected}
+    result = {}
+    for review_id, record in bundle["results"].items():
+        attempt_id = record["attempt_id"]
+        attempt = source_attempts.get(attempt_id)
+        if (attempt is None or attempt_id in result
+                or any(record[key] != attempt[key] for key in ("session_key", "step_index", "block_index", "role", "problem_id", "scorer_version"))
+                or record["automatic_score"] != attempt["score"] or record["automatic_steps"] != attempt["step_results"]
+                or record["answers_sha256"] != release.canonical_hash(attempt["answers"])):
+            raise ValueError(f"Invalid or duplicate adjudication for attempt {attempt_id}")
+        a, b = record["reviewer_a"], record["reviewer_b"]
+        if (a["review_id"] != review_id or b["review_id"] != review_id or not a["reviewer"].strip()
+                or not b["reviewer"].strip() or a["reviewer"].strip() == b["reviewer"].strip()):
+            raise ValueError(f"Missing independent judgments for attempt {attempt_id}")
+        resolved = record["resolutions"]
+        disputed = {step for step in STEPS if a[step] != b[step] or a[step] == "?"}
+        if any(value not in {"0", "1", "?"} for review in (a, b) for value in (review[step] for step in STEPS)):
+            raise ValueError(f"Invalid reviewer step for attempt {attempt_id}")
+        if any(step not in disputed or row["review_id"] != review_id or row["step"] != step
+               or row["resolver"].strip() in ("", a["reviewer"].strip(), b["reviewer"].strip())
+               or row["decision"] not in {"0", "1", "?"} or not row["reason"].strip() for step, row in resolved.items()):
+            raise ValueError(f"Invalid adjudicator resolution for attempt {attempt_id}")
+        steps = [resolved.get(step, {}).get("decision", "?") if step in disputed else a[step] for step in STEPS]
+        score = total_score(steps)
+        if record["adjudicated_steps"] != steps or record["adjudicated_score"] != score:
+            raise ValueError(f"Adjudicated steps or score disagree with the review record for attempt {attempt_id}")
+        result[attempt_id] = score
+    return result
 
 
 def main(argv=None):
@@ -303,28 +263,37 @@ def main(argv=None):
     prep.add_argument("--dump", type=Path, required=True)
     prep.add_argument("--cohort", choices=("real", "pilot", "synthetic"), required=True)
     prep.add_argument("--content", type=Path, default=CONTENT)
+    prep.add_argument("--texts", type=Path, default=TEXTS)
+    prep.add_argument("--rubric", type=Path, default=RUBRIC)
+    prep.add_argument("--release", type=Path)
+    prep.add_argument("--exclude-other-releases", action="store_true")
     merge = commands.add_parser("resolve")
     for name in ("key", "packet", "first", "second"):
         merge.add_argument(f"--{name}", type=Path, required=True)
     merge.add_argument("--resolutions", type=Path)
-    analyse = commands.add_parser("sensitivity")
-    analyse.add_argument("--results", type=Path, required=True)
-    for command in (prep, merge, analyse):
+    merge.add_argument("--rubric", type=Path, default=RUBRIC)
+    for command in (prep, merge):
         command.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "prepare":
-            key = prepare(args.dump, args.out, args.cohort, args.content)
+            if args.exclude_other_releases and args.release is None:
+                parser.error("--release is required for explicit release selection")
+            manifest = release.load_manifest(args.release) if args.release else None
+            key = prepare(args.dump, args.out, args.cohort, args.content, args.rubric, texts=args.texts,
+                          manifest=manifest, exclude_other_releases=args.exclude_other_releases)
             print(f"Prepared {len(key['entries'])} {args.cohort} cases. Inspect the blind packet before sharing.")
-        elif args.command == "resolve":
-            print(json.dumps(resolve(args.key, args.packet, args.first, args.second, args.out, args.resolutions)))
         else:
-            print(json.dumps(sensitivity(args.results, args.out)))
+            print(json.dumps(resolve(args.key, args.packet, args.first, args.second, args.out, args.resolutions,
+                                     rubric=args.rubric)))
+    except release.ReleaseError as error:
+        args.out.mkdir(mode=0o700)
+        write_json(args.out / "release_flow.json", error.flow)
+        parser.exit(1, f"Adjudication stopped. {error}\n")
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.exit(1, f"Adjudication stopped. {error}\n")
     return 0
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(ROOT))
     sys.exit(main())
