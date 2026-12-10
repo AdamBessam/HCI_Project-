@@ -65,7 +65,6 @@ def test_tables_store_and_load_json_columns(tmp_path):
 
         attempt = db.exec(select(Attempt)).one()
         assert attempt.step_results == [True, False, False, False]
-        assert attempt.override_score is None
         assert db.exec(select(StepResponse)).one().data["python_level"] == 2
         assert db.exec(select(Event)).one().payload == {"order": "A"}
 

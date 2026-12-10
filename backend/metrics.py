@@ -5,12 +5,11 @@ tested on a hand-made session without a database. `participant_block_rows()` and
 load the data from the database.
 
 Rules worth knowing when reading the CSV:
-- Scores use the experimenter's override_score when there is one.
 - A missing value (step skipped, session not finished) is left empty, never replaced by 0.
-- post_solved counts the post-test problems with a final score of 100. It is empty unless both
+- post_solved counts the post-test problems with a score of 100. It is empty unless both
   post-test problems were submitted, and gap = predicted - post_solved (both 0-2).
 - perceived_control reverses the items whose `reversed` flag is true in content/texts.json.
-- needs_review is true only for attempts that need review AND have no override yet.
+- needs_review is true when any attempt in the block has needs_review = true.
 - time_to_first_help_s starts at problem_shown (browser clock) when the browser sent it, otherwise at
   step_started (server clock); both ends use the browser clock when they both have it.
 
@@ -64,11 +63,6 @@ BLOCK_COLUMNS = [
     "screenshot_key_count", "paste_blocked_count", "fullscreen_exit_count",
     "needs_review",
 ]
-
-
-def final_score(attempt: Attempt) -> int:
-    """The score used in the analysis: the experimenter's override if set, otherwise the automatic score."""
-    return attempt.score if attempt.override_score is None else attempt.override_score
 
 
 def mean(values: list) -> float | None:
@@ -285,7 +279,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         block_attempts = [a for a in attempts if a.block_index == block_index]
 
         def scores(role):
-            return [final_score(a) for a in block_attempts if a.role == role]
+            return [a.score for a in block_attempts if a.role == role]
 
         def total_seconds(role):
             durations = [(a.submitted_at_ms - a.started_at_ms) / 1000 for a in block_attempts if a.role == role]
@@ -326,7 +320,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
             "time_train_s": total_seconds("train"),
             "time_post_s": total_seconds("post"),
             **integrity_metrics(training_steps, post_steps, block_events),
-            "needs_review": any(a.needs_review and a.override_score is None for a in block_attempts),
+            "needs_review": any(a.needs_review for a in block_attempts),
         }
         rows.append({column: row[column] for column in BLOCK_COLUMNS})
     return rows

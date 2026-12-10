@@ -65,8 +65,6 @@ export interface AttemptInfo {
   answers: string[];
   step_results: boolean[];
   score: number;
-  override_score: number | null;
-  final_score: number;
   full_program_passed: boolean;
   needs_review: boolean;
   submit_reason: string;
@@ -118,8 +116,7 @@ export const getSession = (code: string) => adminRequest<SessionDetail>(`/sessio
 export const skipStep = (code: string, stepIndex: number) =>
   adminRequest<SessionSummary>(`/sessions/${code}/skip`, { step_index: stepIndex });
 export const deleteSession = (code: string) => adminRequest<{ deleted: string }>(`/sessions/${code}`, undefined, "DELETE");
-export const setOverride = (attemptId: number, overrideScore: number | null) =>
-  adminRequest<AttemptInfo>(`/attempts/${attemptId}/override`, { override_score: overrideScore }, "PUT");
+export const deleteAllSessions = () => adminRequest<{ deleted: number }>("/sessions", undefined, "DELETE");
 
 export const getLlmStatus = () => adminRequest<LlmStatus>("/llm");
 export const testLlm = () => adminRequest<LlmTest>("/llm/test", {});

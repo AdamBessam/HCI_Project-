@@ -10,10 +10,11 @@ const ORDER_LETTERS = ["A", "B", "C", "D", "E", "F"];
 
 interface Props {
   llmDown: boolean; // the last LLM test failed: warn (a pilot session can still be created)
+  refreshKey: number; // incremented when sessions are deleted so the next code and preview update
   onCreated: (code: string) => void;
 }
 
-export default function NewSession({ llmDown, onCreated }: Props) {
+export default function NewSession({ llmDown, refreshKey, onCreated }: Props) {
   const [orderLetter, setOrderLetter] = useState<string | null>(null); // null = default for the number
   const [rotation, setRotation] = useState<number | null>(null);
   const [preview, setPreview] = useState<NextSession | null>(null);
@@ -22,10 +23,14 @@ export default function NewSession({ llmDown, onCreated }: Props) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    setCreated(null);
+  }, [refreshKey]);
+
+  useEffect(() => {
     previewNextSession(orderLetter, rotation)
       .then(setPreview)
       .catch(() => setPreview(null));
-  }, [orderLetter, rotation, created]);
+  }, [orderLetter, rotation, created, refreshKey]);
 
   async function create() {
     setBusy(true);

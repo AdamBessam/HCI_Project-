@@ -371,6 +371,22 @@ button.primary:hover:not(:disabled) {
   background: var(--color-accent-hover);
 }
 
+button.danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+button.danger:hover:not(:disabled) {
+  border-color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+button.small {
+  min-height: 30px;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
 /* Disabled buttons stay readable: they still have to say what they are (e.g. "Try this hint first"). */
 button:disabled {
   border-color: var(--color-border);

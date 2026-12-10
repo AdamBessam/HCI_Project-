@@ -11,7 +11,7 @@ import json
 from sqlmodel import Session, select
 
 from backend.db import now_ms
-from backend.metrics import BLOCK_COLUMNS, all_block_rows, final_score
+from backend.metrics import BLOCK_COLUMNS, all_block_rows
 from backend.models import Attempt, Event, Participant, StepResponse
 from backend.questionnaires import TECHNIQUES
 
@@ -29,7 +29,7 @@ ATTEMPT_COLUMNS = (
     ["participant_code", "attempt_id", "step_index", "block_index", "version", "subtopic", "problem_id", "role"]
     + [f"answer_{i}" for i in range(1, 5)]
     + [f"step_{i}_correct" for i in range(1, 5)]
-    + ["score", "override_score", "final_score", "full_program_passed", "needs_review", "submit_reason"]
+    + ["score", "full_program_passed", "needs_review", "submit_reason"]
     + ["started_at_ms", "submitted_at_ms", "duration_s"]
 )
 
@@ -92,8 +92,6 @@ def attempt_rows(db: Session) -> list[dict]:
             "problem_id": attempt.problem_id,
             "role": attempt.role,
             "score": attempt.score,
-            "override_score": attempt.override_score,
-            "final_score": final_score(attempt),
             "full_program_passed": attempt.full_program_passed,
             "needs_review": attempt.needs_review,
             "submit_reason": attempt.submit_reason,

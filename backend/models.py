@@ -45,7 +45,6 @@ class Attempt(SQLModel, table=True):
     score: int  # 0, 25, 50, 75 or 100
     full_program_passed: bool  # the participant's own complete program passes all tests
     needs_review: bool  # full program passes but score < 100
-    override_score: int | None = None  # set by the experimenter; exports use it when present
     submit_reason: str  # submit | timeout
     started_at_ms: int
     submitted_at_ms: int
