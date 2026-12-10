@@ -116,16 +116,27 @@ def run_function(code: str, function_name: str, args_list: list[list]) -> RunRes
         if lines and lines[-1].startswith(RESULT_MARKER):
             try:
                 data = json.loads(lines[-1][len(RESULT_MARKER):])
-                calls = [CallResult(**call) for call in data["calls"]]
-                if (isinstance(data["error"], str)
-                        and len(calls) == (0 if data["error"] else len(args_list))
-                        and all(type(call.ok) is bool for call in calls)):
-                    return RunResult(calls=calls, error=data["error"])
+                rows = data["calls"]
+                error = data["error"]
+                if (isinstance(error, str) and isinstance(rows, list)
+                        and len(rows) == (0 if error else len(args_list))
+                        and all(valid_call_result(row) for row in rows)):
+                    return RunResult(calls=[CallResult(**row) for row in rows], error=error)
             except (ValueError, KeyError, TypeError):
                 pass
 
     # Crashes, interrupted output and malformed envelopes have no usable judgment.
     raise RunnerUnavailable("The code runner did not return a complete result.")
+
+
+def valid_call_result(row) -> bool:
+    if not isinstance(row, dict) or not isinstance(row.get("stdout"), str):
+        return False
+    if row.get("ok") is True:
+        return set(row) == {"ok", "value", "value_repr", "stdout"} and isinstance(row["value_repr"], str)
+    return row.get("ok") is False and set(row) == {"ok", "error", "stdout"} and bool(
+        isinstance(row["error"], str) and row["error"]
+    )
 
 
 def truncate(text: str, limit: int = MAX_DISPLAY_CHARS) -> str:

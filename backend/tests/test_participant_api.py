@@ -301,9 +301,10 @@ def test_missing_frontend_build_is_explained(client, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("failed_batch", [1, 2], ids=["whole_program", "semantic_trace"])
-@pytest.mark.parametrize("failure", ["spawn", "partial_result"])
+@pytest.mark.parametrize("failure", ["spawn", "partial_result", "invalid_result"])
 def test_runner_failure_preserves_the_on_time_submission(client, engine, token, clock, monkeypatch, problems,
                                                         failed_batch, failure):
+    import json
     from subprocess import CompletedProcess
 
     from backend import runner
@@ -322,7 +323,10 @@ def test_runner_failure_preserves_the_on_time_submission(client, engine, token, 
             return run_local(request)
         if failure == "spawn":
             raise OSError("Synthetic launch failure")
-        return CompletedProcess([], 0, '@@RESULT@@{"calls": [', "")
+        if failure == "partial_result":
+            return CompletedProcess([], 0, '@@RESULT@@{"calls": [', "")
+        calls = [{"ok": False}] * len(json.loads(request)["args_list"])
+        return CompletedProcess([], 0, "@@RESULT@@" + json.dumps({"error": "", "calls": calls}), "")
 
     with monkeypatch.context() as outage:
         outage.setattr(runner, "run_local", interrupted)
