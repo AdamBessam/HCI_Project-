@@ -1,0 +1,61 @@
+"""Supported step contexts for the fixed study scaffolds."""
+
+PAIR_SUM = {"tp_pre", "tp_train1", "tp_post1"}
+PAIR_DATA = {"tp_pre": "prices", "tp_train1": "numbers", "tp_post1": "weights"}
+MIRROR = {"tp_train2": "word", "tp_post2": "numbers"}
+WINDOWS = {
+    "sw_pre": ("steps", "total", "best", "max"),
+    "sw_train1": ("visits", "window", "best", "max"),
+    "sw_train2": ("visits", "window", None, None),
+    "sw_post1": ("rain", "total", "best", "max"),
+    "sw_post2": ("usage", "total", "lowest", "min"),
+}
+PREFIX = {
+    "ps_pre": ("sales", "day", "i", "j"),
+    "ps_train1": ("expenses", "month", "a", "b"),
+    "ps_train2": ("scores", "pos", "i", "j"),
+    "ps_post1": ("rain", "day", "i", "j"),
+    "ps_post2": ("visitors", "day", "i", "j"),
+}
+
+
+def profiles(problem):
+    reference = problem.reference_blanks
+    options = [("reference", reference)]
+    key = problem.id
+    if key == "tutorial":
+        options.extend([
+            ("scan including the first index", [reference[0], "range(len(values))", *reference[2:]]),
+            ("negative infinity seed", ["float('-inf')", "range(len(values))", *reference[2:]]),
+        ])
+    elif key in PAIR_SUM:
+        data = PAIR_DATA[key]
+        options.append(("negative right index", ["left, right = 0, -1", f"left < len({data}) + right", *reference[2:]]))
+    elif key in MIRROR:
+        data = MIRROR[key]
+        options.extend([
+            ("compare the middle to itself", [reference[0], "left <= right", *reference[2:]]),
+            ("negative right index", ["left, right = 0, -1", f"left < len({data}) // 2", *reference[2:]]),
+        ])
+    elif key in WINDOWS:
+        data, window, result, aggregate = WINDOWS[key]
+        if result is None:
+            finish = "sum(1 for total in totals[k:] if total >= minimum)"
+        else:
+            finish = f"{aggregate}({result}, {window}) if i >= k - 1 else {result}"
+            if aggregate == "min":
+                finish = f"{window} if i == k - 1 else ({finish})"
+        options.extend([
+            ("outgoing index", [reference[0], f"range(len({data}) - k)",
+                                f"{window} + {data}[i + k] - {data}[i]", reference[3]]),
+            ("start with an empty window", ["0", f"range(len({data}))",
+                                            f"{window} + {data}[i] - ({data}[i - k] if i >= k else 0)", finish]),
+        ])
+    elif key in PREFIX:
+        data, position, first, last = PREFIX[key]
+        query = f"prefix[{last}] - (prefix[{first} - 1] if {first} else 0)"
+        if key == "ps_train2":
+            query = f"({query}) / ({last} - {first} + 1)"
+        options.append(("inclusive prefix indexed from zero", [reference[0], f"range(-1, len({data}) - 1)",
+                                                                f"prefix[{position}] + {data}[{position} + 1]", query]))
+    return options

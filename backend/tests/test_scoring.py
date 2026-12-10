@@ -1,8 +1,11 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from backend import scoring
-from backend.content import fill_skeleton
-from backend.scoring import ScoreResult, find_failures, score_answers, values_match
+from backend.content import Example, fill_skeleton
+from backend.scoring import ScoreResult, find_failures, score_answers, score_reference_substitution, values_match
 
 SW_REFERENCE = ["sum(steps[:k])", "range(k, len(steps))", "total + steps[i] - steps[i - k]", "max(best, total)"]
 
@@ -85,7 +88,8 @@ def test_each_wrong_blank_costs_25(problems, blank, wrong_answer):
     answers[blank] = wrong_answer
     result = score_answers(problems["sw_pre"], answers)
     expected_steps = [i != blank for i in range(4)]
-    assert result == ScoreResult(expected_steps, 75, False, False)
+    assert result.step_results == expected_steps
+    assert result.score == 75 and not result.full_program_passed
 
 
 def test_score_counts_correct_steps(problems):
@@ -110,16 +114,60 @@ def test_infinite_loop_in_a_blank_counts_as_wrong(problems):
     assert result.score == 50
 
 
-def test_different_valid_approach_is_flagged_for_review(problems):
-    # Start from an empty window and only count it once it has k values: valid, but not the reference steps.
-    answers = [
-        "0",
-        "range(len(steps))",
-        "total + steps[i] - (steps[i - k] if i >= k else 0)",
-        "max(best, total) if i >= k - 1 else best",
-    ]
-    result = score_answers(problems["sw_pre"], answers)
-    assert result == ScoreResult([False, False, True, True], 50, True, True)
+PINNED = Path(__file__).resolve().parents[2] / "analysis/grading_fixtures/pinned_hidden_tests.json"
+
+
+@pytest.mark.parametrize("problem_id,old_score,answers", [
+    ("sw_pre", 50, ["0", "range(len(steps))", "total + steps[i] - (steps[i-k] if i >= k else 0)",
+                    "max(best, total) if i >= k - 1 else best"]),
+    ("tp_train2", 75, ["left, right = 0, -1", "left < len(word) // 2", "word[left] != word[right]",
+                       "left, right = left + 1, right - 1"]),
+    ("ps_pre", 25, ["[0] * (len(sales) + 1)", "range(-1, len(sales) - 1)", "prefix[day] + sales[day + 1]",
+                    "prefix[j] - (prefix[i - 1] if i else 0)"]),
+])
+def test_coordinated_solutions_earn_credit_in_their_own_context(problems, problem_id, old_score, answers):
+    problem = problems[problem_id]
+    assert score_reference_substitution(problem, answers).score == old_score
+    assert score_answers(problem, answers) == ScoreResult([True] * 4, 100, True, False)
+
+
+def test_old_sliding_window_coverage_loophole_is_closed(problems):
+    problem = problems["sw_pre"]
+    old_tests = [Example.model_validate(row) for row in json.loads(PINNED.read_text())[problem.id]]
+    old_problem = problem.model_copy(update={"tests": old_tests})
+    answers = ["sum(steps[:k]) if k <= 3 else 0", *SW_REFERENCE[1:]]
+    assert score_reference_substitution(old_problem, answers) == ScoreResult([True] * 4, 100, True, False)
+    current = score_answers(problem, answers)
+    assert current.step_results == [False, True, True, True]
+    assert current.score == 75 and not current.full_program_passed
+
+
+def test_any_valid_pair_is_accepted_on_ambiguous_inputs(problems):
+    from backend.scoring import valid_output
+
+    problem = problems["tp_train1"]
+    test = Example(args=[[-3, 0, 2, 5], 2], expected=[-3, 5])
+    assert valid_output(problem, test, [0, 2])
+    assert not valid_output(problem, test, [2, 0])
+    assert not valid_output(problem, test, [-3, -3])
+    assert not valid_output(problem, Example(args=[[3], 6], expected=None), [3, 3])
+
+
+def test_correct_whole_program_can_violate_a_semantic_step(problems):
+    problem = problems["sw_post1"]
+    answers = list(problem.reference_blanks)
+    answers[2] = "sum(rain[i - k + 1:i + 1])"
+    result = score_answers(problem, answers)
+    assert result == ScoreResult([True, True, False, True], 75, True, False)
+
+
+def test_unmodelled_method_use_is_flagged(problems):
+    problem = problems["tp_post2"]
+    answers = list(problem.reference_blanks)
+    answers[2] = "numbers.__getitem__(left) != numbers.__getitem__(right)"
+    result = score_answers(problem, answers)
+    assert result.score == 75 and result.full_program_passed and result.needs_review
+    assert "unsupported syntax" in result.review_reasons
 
 
 def test_tutorial_wrong_start_value_fails_on_negative_numbers(problems):
@@ -135,6 +183,6 @@ def test_answers_must_have_four_items(problems):
 def test_find_failures_explains_what_went_wrong(problems):
     problem = problems["sw_pre"]
     code = fill_skeleton(problem.skeleton, SW_REFERENCE[:3] + ["total"])
-    failures = find_failures(code, problem)
+    failures = find_failures(code, problem, [problem.example])
     assert failures[0] == "args [[3, 8, 2, 9, 4, 1], 2]: expected 13, got 5"
     assert find_failures(fill_skeleton(problem.skeleton, SW_REFERENCE), problem) == []

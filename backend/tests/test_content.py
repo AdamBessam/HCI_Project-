@@ -182,8 +182,8 @@ def test_validator_catches_broken_problems(tmp_path, problems):
     assert result.returncode == 1
     out = result.stdout
     assert "sw_pre: reference solution fails a test" in out
-    # every substitution program is the broken reference itself, so all 4 steps fail
-    assert "sw_pre: scoring the reference blanks gives 0, expected 100" in out
+    # The incorrect aggregation leaves three observable steps.
+    assert "sw_pre: scoring the reference blanks gives 75, expected 100" in out
     assert "tutorial: skeleton must contain {{0}}..{{3}} exactly once each" in out
     assert 'sw_train1: train problems need 4 non-empty hints' in out
     assert "sw_post1: id 'sw_post1' needs subtopic='sliding_window' and role='post'" in out
@@ -212,3 +212,16 @@ def test_validator_checks_the_example_display(tmp_path, problems):
     assert "tp_pre: example_display.result shows (8, 5), but example.expected is [5, 8]" in out
     assert "ps_pre: example_display.call shows" in out
     assert "tp_post1: example_display is not valid Python values" in out
+
+
+def test_validator_rejects_repeated_and_public_hidden_inputs(tmp_path, problems):
+    items = [problem.model_dump() for problem in problems.values()]
+    exercise = next(item for item in items if item["id"] == "sw_pre")
+    exercise["tests"][0] = exercise["example"]
+    exercise["tests"][1] = exercise["tests"][2]
+    path = tmp_path / "problems.json"
+    path.write_text(json.dumps(items), encoding="utf-8")
+    result = run_validator("--file", str(path))
+    assert result.returncode == 1
+    assert "sw_pre: hidden tests must use inputs different from the public example" in result.stdout
+    assert "sw_pre: hidden tests contain duplicate inputs" in result.stdout
