@@ -5,6 +5,7 @@ import pytest
 
 from backend import scoring
 from backend.content import Example, fill_skeleton
+from backend.grading_profiles import PREFIX, WINDOWS
 from backend.scoring import ScoreResult, find_failures, score_answers, score_reference_substitution, values_match
 
 SW_REFERENCE = ["sum(steps[:k])", "range(k, len(steps))", "total + steps[i] - steps[i - k]", "max(best, total)"]
@@ -35,6 +36,7 @@ def test_floats_use_a_tolerance():
     assert values_match(0.1 + 0.2, 0.3)
     assert values_match(13.0, 13)
     assert not values_match(4.333, 4.33)
+    assert not values_match(10 ** 400, 0.1)
 
 
 def test_floats_are_rounded_when_the_problem_asks():
@@ -140,6 +142,60 @@ def test_old_sliding_window_coverage_loophole_is_closed(problems):
     current = score_answers(problem, answers)
     assert current.step_results == [False, True, True, True]
     assert current.score == 75 and not current.full_program_passed
+
+
+@pytest.mark.parametrize("problem_id", WINDOWS)
+def test_one_based_outgoing_loop_and_incomplete_finish(problems, problem_id):
+    problem = problems[problem_id]
+    data, register, _, _ = WINDOWS[problem_id]
+    seed, loop, _, finish = problem.reference_blanks
+    alternate = [seed, f"range(1, len({data}) - k + 1)",
+                 f"{register} - {data}[i-1] + {data}[i+k-1]", finish]
+    assert score_answers(problem, alternate) == ScoreResult([True] * 4, 100, True, False)
+    assert score_answers(problem, [*alternate[:3], ""]) == ScoreResult([True, True, True, False], 75, False, False)
+    wrong = [seed, loop, f"{register} + {data}[i]", ""]
+    assert score_answers(problem, wrong) == ScoreResult([True, True, False, False], 50, False, False)
+
+
+@pytest.mark.parametrize("problem_id", PREFIX)
+def test_prefilled_prefix_table_and_incomplete_query(problems, problem_id):
+    problem = problems[problem_id]
+    data, *_ = PREFIX[problem_id]
+    alternate = [f"[0] + {data}[:1] + [0] * max(0, len({data})-1)", f"range(1, len({data}))",
+                 *problem.reference_blanks[2:]]
+    assert score_answers(problem, alternate) == ScoreResult([True] * 4, 100, True, False)
+    assert score_answers(problem, [*alternate[:3], ""]) == ScoreResult([True, True, True, False], 75, False, False)
+
+
+@pytest.mark.parametrize("problem_id", ["sw_pre", "sw_train1", "sw_post1"])
+def test_window_update_cannot_cap_valid_inputs_at_one_hundred(problems, problem_id):
+    problem = problems[problem_id]
+    data, register, _, _ = WINDOWS[problem_id]
+    answers = list(problem.reference_blanks)
+    answers[2] = f"{register} + min({data}[i], 100) - {data}[i-k]"
+    result = score_answers(problem, answers)
+    assert result == ScoreResult([True, True, False, True], 75, False, True)
+
+
+def test_window_seed_cannot_cap_a_valid_total_at_one_hundred(problems):
+    answers = ["min(sum(steps[:k]), 100)", *SW_REFERENCE[1:]]
+    assert score_answers(problems["sw_pre"], answers) == ScoreResult([False, True, True, True], 75, False, False)
+
+
+def test_mirror_comparison_allows_one_element_slices(problems):
+    problem = problems["tp_train2"]
+    answers = list(problem.reference_blanks)
+    answers[2] = "word[left:left+1] != word[right:right+1]"
+    assert score_answers(problem, answers) == ScoreResult([True] * 4, 100, True, False)
+    answers[2] = "word[left:right+1] != word[left:right+1][::-1]"
+    assert score_answers(problem, answers) == ScoreResult([True, True, False, True], 75, True, False)
+
+
+def test_participant_runtime_error_does_not_invalidate_the_other_observations(problems):
+    answers = [*SW_REFERENCE[:3], "best / 0"]
+    result = score_answers(problems["sw_pre"], answers)
+    assert result == ScoreResult([True, True, True, False], 75, False, True)
+    assert result.review_reasons == ("some steps required reference context",)
 
 
 def test_any_valid_pair_is_accepted_on_ambiguous_inputs(problems):

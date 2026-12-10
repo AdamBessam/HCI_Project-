@@ -41,3 +41,8 @@ def get_session():
     """FastAPI dependency: one database session per request."""
     with Session(engine) as session:
         yield session
+
+
+def begin_write(db: Session) -> None:
+    """Reserve SQLite's writer before reading state used to decide a transition."""
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")

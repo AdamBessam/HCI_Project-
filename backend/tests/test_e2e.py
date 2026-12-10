@@ -35,6 +35,7 @@ from backend.content import load_problems, load_texts
 from backend.counterbalance import blocks_for
 from backend.metrics import BLOCK_COLUMNS
 from backend.plan import build_plan
+from backend.scoring import SCORER_VERSION
 
 playwright_api = pytest.importorskip("playwright.sync_api")
 expect = playwright_api.expect
@@ -217,6 +218,9 @@ def test_full_session_in_a_real_browser(server, browser):
             expect(page.locator(".tutor")).to_have_count(0)
             snap(step)
             pre_answers = problem.reference_blanks
+            if problem.id == "sw_pre":
+                pre_answers = [pre_answers[0], "range(1, len(steps) - k + 1)",
+                               "total - steps[i-1] + steps[i+k-1]", pre_answers[3]]
             if problem.id == "ps_pre":
                 pre_answers = ["[0] * (len(sales) + 1)", "range(-1, len(sales) - 1)", "prefix[day] + sales[day + 1]",
                                "prefix[j] - (prefix[i - 1] if i else 0)"]
@@ -395,12 +399,27 @@ def test_full_session_in_a_real_browser(server, browser):
         ("sw_pre", "100", "submit"), ("ps_pre", "100", "submit"),
     ]
     assert (attempts[0]["problem_id"], attempts[0]["submit_reason"], attempts[0]["score"]) == ("tutorial", "timeout", "100")
-    assert {attempt["scorer_version"] for attempt in attempts} == {"semantic-context-v1"}
+    assert {attempt["scorer_version"] for attempt in attempts} == {SCORER_VERSION}
+    one_based = next(attempt for attempt in attempts if attempt["problem_id"] == "sw_pre")
+    assert one_based["grading_context"] == "one-based outgoing index"
     inclusive = next(attempt for attempt in attempts if attempt["problem_id"] == "ps_pre")
     assert inclusive["grading_context"] == "inclusive prefix indexed from zero"
     provisional = next(attempt for attempt in attempts if attempt["problem_id"] == "tp_train2")
     assert (provisional["score"], provisional["full_program_passed"], provisional["score_provisional"]) == ("75", "True", "True")
     assert "unsupported syntax" in json.loads(provisional["review_reasons"])
+
+    accepted = {event["step_index"]: event for event in events if event["type"] == "problem_submission_pending"}
+    assert sum(event["type"] == "problem_submission_pending" for event in events) == len(accepted) == len(attempts)
+    for attempt in attempts:
+        event = accepted[attempt["step_index"]]
+        assert json.loads(event["payload"]) == {
+            "answers": [attempt[f"answer_{i}"] for i in range(1, 5)],
+            "reason": attempt["submit_reason"],
+            "submitted_at_ms": int(attempt["submitted_at_ms"]),
+        }
+        assert int(event["ts_server"]) >= int(attempt["submitted_at_ms"])
+        if attempt["submit_reason"] == "submit":
+            assert event["ts_server"] == attempt["submitted_at_ms"]
 
     _, participants = read_csv(admin_context, f"{server}/api/admin/export/participants.csv")
     assert (participants[0]["status"], participants[0]["years_programming"]) == ("completed", "2.5")

@@ -6,9 +6,12 @@ import json
 
 import pytest
 
+from backend import sessions
 from backend.counterbalance import blocks_for
 from backend.metrics import BLOCK_COLUMNS
 from backend.models import Attempt, Event, Participant, StepResponse
+from backend.runner import RunnerUnavailable
+from backend.scoring import SCORER_VERSION
 from backend.tests.api_helpers import go_to_step, query, state, submit
 
 PIN = "test-pin"  # set in conftest.py
@@ -155,7 +158,7 @@ def test_needs_review_is_flagged_and_override_endpoint_is_removed(admin):
 
     [attempt] = admin.get("/api/admin/sessions/P01").json()["attempts"]
     assert (attempt["score"], attempt["full_program_passed"], attempt["needs_review"]) == (75, True, True)
-    assert attempt["score_provisional"] and attempt["scorer_version"] == "semantic-context-v1"
+    assert attempt["score_provisional"] and attempt["scorer_version"] == SCORER_VERSION
     assert attempt["grading_context"] == "scan including the first index"
     assert "unmodelled solution context" in attempt["review_reasons"]
     _, exported = read_csv(admin, "attempts.csv")
@@ -189,6 +192,27 @@ def test_skip_current_step(admin, engine):
     assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 0}).status_code == 409  # already skipped
     go_to_step(admin, token, "done")
     assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 29}).status_code == 409
+
+
+def test_pilot_cannot_skip_an_accepted_submission(admin, engine, problems, monkeypatch):
+    token = token_of(create(admin, is_pilot=True))
+    index = go_to_step(admin, token, "tutorial")["step"]["index"]
+    answers = problems["tutorial"].reference_blanks
+
+    def unavailable(*args):
+        raise RunnerUnavailable("Synthetic runner outage")
+
+    with monkeypatch.context() as outage:
+        outage.setattr(sessions, "score_answers", unavailable)
+        assert submit(admin, token, index, answers=answers).status_code == 503
+        response = admin.post("/api/admin/sessions/P01/skip", json={"step_index": index})
+        assert response.status_code == 409
+        assert query(engine, Event, type="admin_override", step_index=index) == []
+        assert query(engine, Participant)[0].current_step == index
+
+    assert state(admin, token)["step"]["index"] == index + 1
+    [attempt] = query(engine, Attempt, step_index=index)
+    assert attempt.answers == answers and attempt.score == 100
 
 
 # --- exports -------------------------------------------------------------------------------------------

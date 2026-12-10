@@ -1,8 +1,16 @@
 """Participant flow through the HTTP API, with a fake clock so timers can be tested instantly."""
 
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
+from threading import Barrier, Event as ThreadEvent
+
 import pytest
 
-from backend import content, main
+from backend import content, main, runner, sessions
 from backend.counterbalance import assign
 from backend.models import Attempt, Event, Participant, StepResponse
 from backend.tests.api_helpers import START_MS, go_to_step, new_participant, query, state, submit, url
@@ -184,7 +192,9 @@ def test_late_submission_scores_only_the_pre_deadline_draft(client, engine, toke
     assert attempt.answers == [answers[0], "", "", ""]
     assert attempt.score == 25
     assert attempt.submitted_at_ms - attempt.started_at_ms == 120_000
-    assert submit(client, token, i, answers=answers).status_code == 409
+    retry = submit(client, token, i, answers=answers)
+    assert retry.status_code == 200 and retry.json()["submit_reason"] == "timeout"
+    assert len(query(engine, Attempt, role="pre")) == 1
 
 
 def test_server_forces_timeout_at_deadline_when_browser_never_submits(client, engine, token, clock):
@@ -204,6 +214,10 @@ def test_server_forces_timeout_at_deadline_when_browser_never_submits(client, en
     assert attempt.answers == ["values[0]", "", "values[i] > best", ""]
     assert attempt.submit_reason == "timeout"
     assert attempt.step_results == [True, False, True, False]
+    [accepted] = query(engine, Event, type="problem_submission_pending")
+    assert accepted.payload == {"answers": attempt.answers, "reason": "timeout",
+                                "submitted_at_ms": START_MS + 120_000}
+    assert accepted.ts_server == START_MS + 120_000
 
 
 def test_break_and_untimed_steps_are_never_forced(client, token, clock):
@@ -304,11 +318,6 @@ def test_missing_frontend_build_is_explained(client, tmp_path, monkeypatch):
 @pytest.mark.parametrize("failure", ["spawn", "partial_result", "invalid_result"])
 def test_runner_failure_preserves_the_on_time_submission(client, engine, token, clock, monkeypatch, problems,
                                                         failed_batch, failure):
-    import json
-    from subprocess import CompletedProcess
-
-    from backend import runner
-
     i = go_to_step(client, token, "pre_test")["step"]["index"]
     answers = problems["tp_pre"].reference_blanks
     clock.advance(100)
@@ -324,9 +333,9 @@ def test_runner_failure_preserves_the_on_time_submission(client, engine, token, 
         if failure == "spawn":
             raise OSError("Synthetic launch failure")
         if failure == "partial_result":
-            return CompletedProcess([], 0, '@@RESULT@@{"calls": [', "")
+            return subprocess.CompletedProcess([], 0, '@@RESULT@@{"calls": [', "")
         calls = [{"ok": False}] * len(json.loads(request)["args_list"])
-        return CompletedProcess([], 0, "@@RESULT@@" + json.dumps({"error": "", "calls": calls}), "")
+        return subprocess.CompletedProcess([], 0, "@@RESULT@@" + json.dumps({"error": "", "calls": calls}), "")
 
     with monkeypatch.context() as outage:
         outage.setattr(runner, "run_local", interrupted)
@@ -334,8 +343,7 @@ def test_runner_failure_preserves_the_on_time_submission(client, engine, token, 
         assert response.status_code == 503
         assert query(engine, Attempt, role="pre") == []
         assert query(engine, Event, type="attempt_graded", problem_id="tp_pre") == []
-        [pending] = query(engine, Event, type="problem_submission_pending")
-        assert pending.payload["answers"] == answers
+        assert_accepted(engine, i, answers, START_MS + 100_000)
         assert client.post(url(token, "run"), json={"step_index": i, "answers": answers}).status_code == 409
         clock.advance(40)
 
@@ -344,6 +352,204 @@ def test_runner_failure_preserves_the_on_time_submission(client, engine, token, 
     assert attempt.answers == answers and attempt.score == 100
     assert attempt.submit_reason == "submit"
     assert attempt.submitted_at_ms - attempt.started_at_ms == 100_000
+
+
+def assert_accepted(engine, index, answers, received_at):
+    [accepted] = query(engine, Event, type="problem_submission_pending", step_index=index)
+    assert accepted.payload == {"answers": answers, "reason": "submit", "submitted_at_ms": received_at}
+    assert accepted.ts_server == received_at
+
+
+@pytest.mark.parametrize("fault", ["empty_trace", "missing_site", "wrong_observation_type",
+                                  "missing_reference_observation", "unexpected_exception"])
+def test_corrupt_grading_preserves_accepted_submission(client, engine, token, clock, monkeypatch, problems, fault):
+    i = go_to_step(client, token, "pre_test")["step"]["index"]
+    answers = [f" {answer} " for answer in problems["tp_pre"].reference_blanks]
+    clock.advance(100)
+    received_at = clock.now
+    run_local = runner.run_local
+    latest = {"type": "blank_changed", "step_index": i, "payload": {"index": 0, "value": "older draft"}}
+    assert client.post(url(token, "events"), json={"events": [latest]}).json() == {"stored": 1}
+
+    def corrupt_trace(request):
+        process = run_local(request)
+        if json.loads(request)["function_name"] != "_trace":
+            return process
+        lines = process.stdout.splitlines()
+        data = json.loads(lines[-1].removeprefix(runner.RESULT_MARKER))
+        value = data["calls"][0]["value"]
+        if fault == "empty_trace":
+            data["calls"][0]["value"] = []
+        elif fault == "missing_site":
+            value[0][1].pop()
+        elif fault == "wrong_observation_type":
+            value[0][1][0][0] = ["left", 0]
+        else:
+            value[0][1][0].clear()
+        return subprocess.CompletedProcess(process.args, 0, runner.RESULT_MARKER + json.dumps(data), "")
+
+    def unexpected_failure(problem, submitted):
+        assert_accepted(engine, i, answers, received_at)
+        submitted[0] = "changed in grader"
+        raise IndexError("Synthetic grading bug")
+
+    with monkeypatch.context() as outage:
+        if fault == "unexpected_exception":
+            outage.setattr(sessions, "score_answers", unexpected_failure)
+        else:
+            outage.setattr(runner, "run_local", corrupt_trace)
+        assert submit(client, token, i, answers=answers).status_code == 503
+        assert_accepted(engine, i, answers, received_at)
+        assert client.get(url(token, "state")).status_code == 503  # Refresh before the deadline.
+        latest["payload"]["value"] = "replacement"
+        assert client.post(url(token, "events"), json={"events": [latest]}).json() == {"stored": 0}
+        assert submit(client, token, i, answers=[""] * 4).status_code == 503
+        clock.advance(21)
+        assert client.get(url(token, "state")).status_code == 503  # Refresh after the deadline.
+        assert query(engine, Participant)[0].current_step == i
+        assert query(engine, Attempt, step_index=i) == []
+        assert query(engine, Event, type="attempt_graded", step_index=i) == []
+        assert_accepted(engine, i, answers, received_at)
+
+    retry = submit(client, token, i, reason="timeout")
+    assert retry.json()["step"]["index"] == i + 1 and retry.json()["submit_reason"] == "submit"
+    [attempt] = query(engine, Attempt, step_index=i)
+    assert (attempt.answers, attempt.submitted_at_ms, attempt.submit_reason, attempt.score) == (
+        answers, received_at, "submit", 100,
+    )
+    assert len(query(engine, Event, type="attempt_graded", step_index=i)) == 1
+    assert_accepted(engine, i, answers, received_at)
+
+
+def test_pending_submission_survives_restart(client, engine, token, clock, monkeypatch, problems):
+    i = go_to_step(client, token, "pre_test")["step"]["index"]
+    answers = problems["tp_pre"].reference_blanks
+    clock.advance(100)
+    received_at = clock.now
+    with monkeypatch.context() as outage:
+        def unavailable(*args):
+            raise runner.RunnerUnavailable("Synthetic startup failure")
+
+        outage.setattr(sessions, "score_answers", unavailable)
+        assert submit(client, token, i, answers=answers).status_code == 503
+    assert_accepted(engine, i, answers, received_at)
+    clock.advance(21)
+
+    # Start a separate server process with the same disposable database and no grading fault.
+    code = """
+import sys
+from fastapi.testclient import TestClient
+from backend import main, sessions
+token, now = sys.argv[1:]
+sessions.now_ms = lambda: int(now)
+with TestClient(main.app) as client:
+    response = client.get(f"/api/session/{token}/state")
+    assert response.status_code == 200, response.text
+    print(response.json()["step"]["index"])
+"""
+    restarted = subprocess.run(
+        [sys.executable, "-c", code, token, str(clock.now)],
+        env={**os.environ, "DB_PATH": engine.url.database},
+        capture_output=True, text=True, timeout=20,
+    )
+    assert restarted.returncode == 0, restarted.stderr
+    assert restarted.stdout.strip() == str(i + 1)
+    [attempt] = query(engine, Attempt, step_index=i)
+    assert (attempt.answers, attempt.submitted_at_ms, attempt.submit_reason, attempt.score) == (
+        answers, received_at, "submit", 100,
+    )
+    assert_accepted(engine, i, answers, received_at)
+
+
+def test_receipt_precedes_waiting_for_the_session_lock(client, engine, token, clock, monkeypatch, problems):
+    i = go_to_step(client, token, "pre_test")["step"]["index"]
+    answers = problems["tp_pre"].reference_blanks
+    lock = sessions.session_lock(token)
+    waiting = ThreadEvent()
+    clock.advance(119)
+    received_at = clock.now
+
+    def about_to_wait(_token):
+        waiting.set()
+        return lock
+
+    monkeypatch.setattr(sessions, "session_lock", about_to_wait)
+    with ThreadPoolExecutor(1) as pool:
+        with lock:
+            request = pool.submit(submit, client, token, i, answers=answers)
+            assert waiting.wait(5)
+            clock.advance(2)
+        assert request.result(timeout=10).json()["submit_reason"] == "submit"
+    assert_accepted(engine, i, answers, received_at)
+    [attempt] = query(engine, Attempt, step_index=i)
+    assert attempt.submitted_at_ms == received_at
+
+
+def test_concurrent_retries_finalize_once(client, engine, token, clock, monkeypatch, problems):
+    i = go_to_step(client, token, "pre_test")["step"]["index"]
+    answers = problems["tp_pre"].reference_blanks
+    clock.advance(100)
+    received_at = clock.now
+    score = sessions.score_answers
+    first_accepted = ThreadEvent()
+    both_grading = Barrier(2)
+
+    def grade(problem, submitted):
+        assert_accepted(engine, i, answers, received_at)
+        assert submitted == answers
+        first_accepted.set()
+        both_grading.wait(timeout=10)
+        return score(problem, submitted)
+
+    # Two independent worker processes would not share the in-process session lock.
+    monkeypatch.setattr(sessions, "session_lock", lambda _token: nullcontext())
+    monkeypatch.setattr(sessions, "score_answers", grade)
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(submit, client, token, i, answers=answers)
+        assert first_accepted.wait(10)
+        clock.advance(25)
+        second = pool.submit(submit, client, token, i, answers=[""] * 4)
+        for request in (first, second):
+            response = request.result(timeout=15)
+            assert response.status_code == 200
+            assert response.json()["step"]["index"] == i + 1 and response.json()["submit_reason"] == "submit"
+
+    duplicate = submit(client, token, i)
+    assert duplicate.status_code == 200 and duplicate.json()["submit_reason"] == "submit"
+    [attempt] = query(engine, Attempt, step_index=i)
+    assert (attempt.answers, attempt.submitted_at_ms, attempt.score) == (answers, received_at, 100)
+    assert_accepted(engine, i, answers, received_at)
+    [graded] = query(engine, Event, type="attempt_graded", step_index=i)
+    assert graded.payload["attempt_id"] == attempt.id
+    assert len(query(engine, Event, type="problem_submitted", step_index=i)) == 1
+    assert len(query(engine, Event, type="step_started", step_index=i + 1)) == 1
+    assert query(engine, Participant)[0].current_step == i + 1
+
+
+def test_finalization_rolls_back_as_one_transition(client, engine, token, clock, monkeypatch, problems):
+    i = go_to_step(client, token, "pre_test")["step"]["index"]
+    answers = problems["tp_pre"].reference_blanks
+    received_at = clock.now
+    advance = sessions.advance
+
+    def abort_after_advance(db, participant):
+        advance(db, participant)
+        db.flush()
+        raise RuntimeError("Synthetic finalization failure")
+
+    with monkeypatch.context() as outage:
+        outage.setattr(sessions, "advance", abort_after_advance)
+        with pytest.raises(RuntimeError, match="Synthetic finalization failure"):
+            submit(client, token, i, answers=answers)
+    assert_accepted(engine, i, answers, received_at)
+    assert query(engine, Attempt, step_index=i) == []
+    assert query(engine, Event, type="attempt_graded", step_index=i) == []
+    assert query(engine, Event, type="problem_submitted", step_index=i) == []
+    assert query(engine, Event, type="step_started", step_index=i + 1) == []
+    assert query(engine, Participant)[0].current_step == i
+    assert state(client, token)["step"]["index"] == i + 1
+    [attempt] = query(engine, Attempt, step_index=i)
+    assert (attempt.answers, attempt.submitted_at_ms, attempt.score) == (answers, received_at, 100)
 
 
 def test_unversioned_record_keeps_its_instrument_and_cannot_resume(client, engine):

@@ -59,6 +59,10 @@ def probe_inputs(problem_id, seed):
         elif problem_id in PREFIX:
             yield [data, [[first, last], [size - 1, size - 1], [0, size - 1], [first, last]]]
 
+    if problem_id in WINDOWS:
+        for data, width in (([1, 200], 1), ([60, 70], 2)):
+            yield [data, width, 150] if problem_id == "sw_train2" else [data, width]
+
 
 def oracle_cases(problem_id, seed=PROBE_SEED):
     tests = []

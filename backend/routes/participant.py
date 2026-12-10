@@ -16,7 +16,7 @@ from sqlmodel import Session
 
 from backend import config, sessions
 from backend.content import Problem, get_problems, study_texts
-from backend.db import get_session
+from backend.db import begin_write, get_session
 from backend.models import Participant
 from backend.provenance import session_provenance
 from backend.runner import run_example
@@ -83,25 +83,36 @@ def get_state(
     problems: dict[str, Problem] = Depends(get_problems),
 ):
     with sessions.session_lock(token):
+        begin_write(db)
         participant = find_participant(db, token)
         sessions.ensure_started(db, participant)
-        sessions.recover_problem_submission(db, participant, problems)
+        try:
+            sessions.recover_problem_submission(db, participant, problems)
+        except sessions.StepConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
         db.commit()
         return sessions.build_state(db, participant, problems)
+
+
+async def submission_received_at() -> int:
+    # Capture receipt before the synchronous handler can wait for a worker or session lock.
+    return sessions.now_ms()
 
 
 @router.post("/session/{token}/submit")
 def submit_step(
     token: str,
     body: SubmitRequest,
+    received_at_ms: Annotated[int, Depends(submission_received_at)],
     db: Session = Depends(get_session),
     problems: dict[str, Problem] = Depends(get_problems),
 ):
     with sessions.session_lock(token):
+        begin_write(db)
         participant = find_participant(db, token)
         try:
             reason = sessions.submit(db, participant, problems, body.step_index, body.answers, body.data,
-                                     timer_elapsed=body.reason == "timeout")
+                                     received_at_ms=received_at_ms, timer_elapsed=body.reason == "timeout")
         except sessions.StepConflict as exc:
             raise HTTPException(status_code=409, detail=str(exc))
         except ValueError as exc:
@@ -113,6 +124,7 @@ def submit_step(
 @router.post("/session/{token}/events")
 def post_events(token: str, body: EventsRequest, db: Session = Depends(get_session)):
     with sessions.session_lock(token):
+        begin_write(db)
         participant = find_participant(db, token)
         stored = sessions.store_client_events(db, participant, [event.model_dump() for event in body.events])
         db.commit()
@@ -148,6 +160,7 @@ def ask_for_help(
     problems: dict[str, Problem] = Depends(get_problems),
 ):
     with sessions.session_lock(token):
+        begin_write(db)
         participant = find_participant(db, token)
         try:
             revealed = sessions.request_help(

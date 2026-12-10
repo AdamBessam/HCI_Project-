@@ -48,6 +48,8 @@ def profiles(problem):
         options.extend([
             ("outgoing index", [reference[0], f"range(len({data}) - k)",
                                 f"{window} + {data}[i + k] - {data}[i]", reference[3]]),
+            ("one-based outgoing index", [reference[0], f"range(1, len({data}) - k + 1)",
+                                          f"{window} - {data}[i - 1] + {data}[i + k - 1]", reference[3]]),
             ("start with an empty window", ["0", f"range(len({data}))",
                                             f"{window} + {data}[i] - ({data}[i - k] if i >= k else 0)", finish]),
         ])
@@ -58,4 +60,6 @@ def profiles(problem):
             query = f"({query}) / ({last} - {first} + 1)"
         options.append(("inclusive prefix indexed from zero", [reference[0], f"range(-1, len({data}) - 1)",
                                                                 f"prefix[{position}] + {data}[{position} + 1]", query]))
+        options.append(("prefill first prefix", [f"[0] + {data}[:1] + [0] * max(0, len({data}) - 1)",
+                                                 f"range(1, len({data}))", *reference[2:]]))
     return options

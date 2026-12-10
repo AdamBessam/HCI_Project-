@@ -6,11 +6,11 @@ from dataclasses import dataclass, field
 from backend.content import NUM_BLANKS, Example, Problem, clean_answer, fill_skeleton
 from backend.grading_oracles import expected_output, oracle_cases
 from backend.grading_profiles import PAIR_SUM
-from backend.runner import run_function
+from backend.runner import RunnerUnavailable, run_function
 from backend.semantic_grading import assess_steps
 
 FLOAT_TOLERANCE = 1e-6
-SCORER_VERSION = "semantic-context-v1"
+SCORER_VERSION = "semantic-context-v2"
 
 
 @dataclass
@@ -39,7 +39,10 @@ def values_match(actual, expected, round_decimals=None) -> bool:
         if isinstance(actual, float) or isinstance(expected, float):
             if round_decimals is not None:
                 actual = round(actual, round_decimals)
-            return math.isclose(actual, expected, rel_tol=0, abs_tol=FLOAT_TOLERANCE)
+            try:
+                return math.isclose(actual, expected, rel_tol=0, abs_tol=FLOAT_TOLERANCE)
+            except OverflowError:
+                return False
         return actual == expected
 
     if isinstance(actual, (list, tuple)) and isinstance(expected, (list, tuple)):
@@ -76,7 +79,7 @@ def find_failures(code: str, problem: Problem, tests: list[Example] | None = Non
         return [result.error]
 
     if len(result.calls) != len(tests):
-        return [f"Expected {len(tests)} test results, received {len(result.calls)}."]
+        raise RunnerUnavailable("The code runner did not return every test result.")
 
     failures = []
     for test, call in zip(tests, result.calls):

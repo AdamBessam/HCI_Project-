@@ -118,7 +118,8 @@ def run_function(code: str, function_name: str, args_list: list[list]) -> RunRes
                 data = json.loads(lines[-1][len(RESULT_MARKER):])
                 rows = data["calls"]
                 error = data["error"]
-                if (isinstance(error, str) and isinstance(rows, list)
+                if (type(data) is dict and set(data) == {"calls", "error"}
+                        and isinstance(error, str) and isinstance(rows, list)
                         and len(rows) == (0 if error else len(args_list))
                         and all(valid_call_result(row) for row in rows)):
                     return RunResult(calls=[CallResult(**row) for row in rows], error=error)
