@@ -44,7 +44,7 @@ python scripts/validate_content.py
 python analysis/audit_scoring.py
 python analysis/grade_benchmark.py --out /tmp/grade-benchmark
 python -m pytest -q backend/tests/test_scoring.py backend/tests/test_grading_oracles.py backend/tests/test_content.py analysis
-python analysis/adjudication_demo.py --out /tmp/scoring-demo
+python analysis/adjudication_demo.py --release /restricted/release.json --out /tmp/scoring-demo
 ```
 
 The candidate static suites hold 173 rows with no copy of a public example. A disposable overlay on integration commit `7a85f2d` ran `pytest -q --tb=short` with the local runner and the integrated frontend build: 309 tests passed, including the browser flow. The sole failure was the historic admin review fixture described below. The recommended replacement passed that test in a disposable copy. Development and independent challenge cases are checked in with synthetic data only. The oracle tests also use a second fixed seed to check supported contexts. The 18-session review demo covers 162 attempts, two sets of four-step judgments, 23 injected disagreements, a separate resolution file and the same 18 paired sessions in the two scoring sensitivities.

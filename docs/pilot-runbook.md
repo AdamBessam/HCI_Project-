@@ -63,17 +63,22 @@ $env:TIME_SCALE = "1"
    use `--host 0.0.0.0` on an isolated local study network. Open the **Participant URL** shown on the
    dashboard from that laptop. Keep the dashboard and exports on the server laptop.
 4. After the pilot, verify the session is marked completed. In its provenance, check
-   `paper-aligned-v1`, the build commit, and `semantic-context-v1` with its module and content hashes.
+   `paper-aligned-v1`, the build commit, and `semantic-context-v2` with its module and content hashes.
    Check the attempt rows for provisional scores and recorded review reasons.
 
 ## Export and analyse
 
 When the sessions are finished, use the dashboard's **Export** section. Save the six files together
 in approved restricted storage. Freeze the raw `dump.json` with the matching checkout and built
-frontend. Keep earlier scoring releases in separate datasets.
+frontend. Select the matching manifest for every pilot or recorded-cohort analysis and blind review.
+The manifest is a separate artifact because it records the exact application commit. Freeze it
+from a clean full-duration rehearsal on the study machine and archive it outside the checkout.
+Host OS, architecture, Python version and frontend artifact are part of the release fingerprint.
+[Freeze and verify a release](integration-verification.md)
 
 ```sh
-.venv/bin/python analysis/analyze.py --data /restricted/pilot --out /restricted/pilot-analysis --cohort pilot
+.venv/bin/python analysis/analyze.py --data /restricted/pilot --cohort pilot \
+  --release /restricted/release.json --score-mode automatic --out /restricted/pilot-automatic
 ```
 
 On Windows use `.venv\Scripts\python.exe` and paths under the approved directory.
@@ -83,17 +88,27 @@ On Windows use `.venv\Scripts\python.exe` and paths under the approved directory
 First run the synthetic demonstration in a new directory:
 
 ```sh
-.venv/bin/python analysis/adjudication_demo.py --out /path/to/disposable-demo
+.venv/bin/python analysis/adjudication_demo.py --release /restricted/release.json --out /path/to/disposable-demo
 ```
 
 For an approved pilot, the custodian can prepare the unaided pre-test and post-test packet:
 
 ```sh
 .venv/bin/python analysis/adjudicate.py prepare --dump /restricted/pilot/dump.json \
-  --cohort pilot --out /restricted/pilot-review
+  --cohort pilot --release /restricted/release.json --out /restricted/pilot-review
 ```
 
 Check the packet for identifying text before releasing it. Give the two reviewers the blind packet
 and the frozen manual. Keep the custody key, original answers, automatic scores and review reasons
 restricted. Follow the [adjudication instructions](../analysis/ADJUDICATION.md) to resolve disputed
-steps and run the paired automatic-versus-adjudicated sensitivity.
+steps. Use the same private results bundle for the two runs so they compare the same fully reviewed
+sessions. Adjudicated unaided scoring is the proposed primary policy, pending team approval.
+
+```sh
+.venv/bin/python analysis/analyze.py --data /restricted/pilot --cohort pilot \
+  --release /restricted/release.json --score-mode adjudicated \
+  --judgments /restricted/resolved/results_PRIVATE.json --out /restricted/pilot-adjudicated
+.venv/bin/python analysis/analyze.py --data /restricted/pilot --cohort pilot \
+  --release /restricted/release.json --score-mode automatic \
+  --judgments /restricted/resolved/results_PRIVATE.json --out /restricted/pilot-automatic-matched
+```

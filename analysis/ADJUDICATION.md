@@ -50,7 +50,7 @@ Reviewing every unaided submission is feasible if the team reserves two half-day
 ## Generated demonstration
 
 ```sh
-CODE_RUNNER=local python analysis/adjudication_demo.py --out /tmp/scoring-demo
+CODE_RUNNER=local python analysis/adjudication_demo.py --release /restricted/release.json --out /tmp/scoring-demo
 ```
 
 The demonstration produces 162 invented attempts and 648 jointly rated steps. Two generated reviewers agree on 625 steps and disagree on 23 intentionally altered judgments. The generated resolver clears the 23 disagreements and each analysis retains 18 matched sessions. Use the human pilot to measure review time and agreement.

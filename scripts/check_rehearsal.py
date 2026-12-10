@@ -268,6 +268,22 @@ def check_rehearsal(directory, frontend, expected_scale):
     assert len(submissions) == len(dump["attempts"]) == 16
     for attempt in dump["attempts"]:
         assert submissions[attempt["step_index"]] == {"answers": attempt["answers"], "reason": attempt["submit_reason"]}
+    if scorer_version == "semantic-context-v2":
+        accepted = [event for event in events if event["type"] == "problem_submission_pending"]
+        by_step = {event["step_index"]: event for event in accepted}
+        assert len(accepted) == len(by_step) == len(dump["attempts"])
+        for attempt in dump["attempts"]:
+            event = by_step[attempt["step_index"]]
+            assert event["problem_id"] == attempt["problem_id"]
+            assert event["payload"] == {
+                **submissions[attempt["step_index"]], "submitted_at_ms": attempt["submitted_at_ms"],
+            }
+            if attempt["submit_reason"] == "submit":
+                assert event["ts_server"] == attempt["submitted_at_ms"]
+            else:
+                step = session["plan"][attempt["step_index"]]
+                deadline = attempt["started_at_ms"] + round(step["time_limit_s"] * 1000)
+                assert event["ts_server"] >= attempt["submitted_at_ms"] == deadline
     for kind in ("prediction", "questionnaire"):
         for event in (e for e in events if e["type"] == f"{kind}_submitted"):
             assert event["payload"] == responses[event["block_index"], kind]

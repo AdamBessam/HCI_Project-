@@ -1,6 +1,6 @@
 # Experimental release and score provenance
 
-[`release_manifest.json`](release_manifest.json) is a candidate frozen from the pinned PR #7 full-duration automated rehearsal at commit `062c7570a7609befa19b0b767e16df751f123b64`. It is suitable for checking that rehearsal and the synthetic fixtures. Freeze a new release after the submission and grading updates and after the team settles the tasks, materials and rubric.
+[`release_manifest.json`](release_manifest.json) is the historical `semantic-context-v1` manifest from the PR #7 rehearsal at commit `062c7570a7609befa19b0b767e16df751f123b64`. It remains the default fixture for synthetic data. Use the separately archived `semantic-context-v2` manifest for the integrated rehearsal and matching pilot data.
 
 | Frozen component | Required match |
 | --- | --- |
@@ -21,11 +21,11 @@ python analysis/release.py --dump /restricted/rehearsal/dump.json \
   --session-key "$REHEARSAL_KEY" --out /restricted/release.json
 ```
 
-The command prints the canonical SHA-256 release ID. Archive the manifest, application commit, participant materials and scoring manual. Have the team sign off on that release ID and scoring policy before using them for collection. A deliberate measurement change merits a new release and separate reporting. Export-time hashes describe the exporter. The checker uses the provenance written when the session was created.
+The command prints the canonical SHA-256 release ID. Archive the manifest outside the application checkout alongside the application commit, participant materials and scoring manual. A commit containing its own manifest would change the build fingerprint named in the manifest. The runtime fingerprint includes the host OS, architecture, Python version and frontend artifact. Rehearse and freeze on the intended study machine before using the release there. Have the team sign off on that release ID and scoring policy before collection. A deliberate measurement change merits a new release and separate reporting. Export-time hashes describe the exporter. The checker uses the provenance written when the session was created.
 
 ## Select and analyse
 
-Keep one unedited `dump.json` in the input directory. Use the same file for adjudication and analysis. Select an explicit `--release` for recorded or pilot data. Synthetic runs can use the checked-in candidate by default. Keep each run in a new output directory.
+Keep one unedited `dump.json` in the input directory. Use the same file for adjudication and analysis. Select an explicit `--release` for recorded or pilot data. The generic synthetic fixtures can use the checked-in historical manifest. The adjudication demonstration runs the current scorer and requires its matching manifest. Keep each run in a new output directory.
 
 Both tools fail the run by default when the selected cohort includes another release, absent or malformed session provenance, or incompatible attempt evidence. They report the session key and reason. Use `--release FILE --exclude-other-releases` only when intentionally splitting a mixed export into separately documented analyses. This option excludes only sessions that describe a different internally consistent release. Missing, malformed or conflicting evidence still stops the run. There is no majority-release fallback. See `session_flow.csv` for analysis and the restricted custody key or `release_flow.json` for preparation.
 
@@ -38,12 +38,12 @@ Confirm the pinned application hashes and consent text with the team, agree on t
 ```sh
 CODE_RUNNER=local python -m pytest -q analysis
 CODE_RUNNER=local python -m pytest -q -m 'not e2e'
-CODE_RUNNER=local python analysis/adjudication_demo.py --out /tmp/research-release-demo
+CODE_RUNNER=local python analysis/adjudication_demo.py --release /restricted/release.json --out /tmp/research-release-demo
 ```
 
 In a generated three-session replay, the pinned analyzer pooled the two scorer versions and included a third session carrying a provenance status label with no provenance object. The new analyzer stopped and listed both failures. The tests vary scorer, module, task, hidden test, hint, questionnaire, participant-text and timing fingerprints independently, then check explicit selection and refusal of missing or conflicting evidence. A homogeneous synthetic cohort passed with 18 distinct plans across all six orders and three rotations. The actual pinned technical rehearsal passed release validation and produced nine blind unaided records.
 
-Both scoring modes below use the same 18 generated sessions after resolving 23 injected disputes across 162 unaided submissions. The values illustrate how rescoring propagates. They describe synthetic data.
+The historical demonstration below used the same 18 generated sessions in both scoring modes after resolving 23 injected disputes across 162 unaided submissions. These values illustrate the data path for the earlier release.
 
 | Output | Automatic | Adjudicated |
 | --- | ---: | ---: |

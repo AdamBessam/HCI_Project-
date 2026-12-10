@@ -6,15 +6,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from analysis import analyze, simulate  # noqa: E402
+from analysis import analyze, release, simulate  # noqa: E402
 from analysis.adjudicate import RATING_FIELDS, RESOLUTION_FIELDS, prepare, resolve, write_json, write_table  # noqa: E402
 from backend.content import load_problems  # noqa: E402
-from backend.scoring import score_answers  # noqa: E402
+from backend.scoring import SCORER_VERSION, score_answers  # noqa: E402
 
 
-def demo_source():
+def demo_source(manifest):
     participants, blocks = simulate.simulate(18, seed=64)
-    dump = simulate.snapshot(participants, blocks)
+    dump = simulate.snapshot(participants, blocks, manifest)
     problems = load_problems()
     alternate = {
         "sw_pre": ("sum(steps[:k])", "range(1, len(steps) - k + 1)", "total - steps[i-1] + steps[i+k-1]", ""),
@@ -54,14 +54,18 @@ def demo_source():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--release", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    manifest = release.load_manifest(args.release)
+    if manifest["experiment"]["build"]["scoring_implementation"] != SCORER_VERSION:
+        parser.error(f"The release must match the running scorer ({SCORER_VERSION}).")
     args.out.mkdir(mode=0o700)
     dump = args.out / "dump.json"
-    data, labels = demo_source()
+    data, labels = demo_source(manifest)
     write_json(dump, data)
     bundle = args.out / "packet"
-    key = prepare(dump, bundle, "synthetic")
+    key = prepare(dump, bundle, "synthetic", manifest=manifest)
     paths = [args.out / "reviewer_a.csv", args.out / "reviewer_b.csv"]
     disputed = []
     inject_disagreement = set(sorted(labels)[6::7])
@@ -85,6 +89,7 @@ def main():
     print(resolve(*arguments, args.out / "completed_review", resolutions))
     for mode in ("automatic", "adjudicated"):
         code = analyze.main(["--data", str(args.out), "--out", str(args.out / mode), "--cohort", "synthetic",
+                             "--release", str(args.release),
                              "--score-mode", mode, "--judgments", str(args.out / "completed_review/results_PRIVATE.json")])
         if code:
             return code

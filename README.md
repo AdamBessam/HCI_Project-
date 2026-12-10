@@ -138,11 +138,20 @@ review reasons. Flagged automatic scores are provisional. The event log keeps ra
 records the level shown on every successful help reveal. Session metadata is available in the admin API,
 `session_created` events and the dump's participant records.
 
+The server saves the accepted answers and receipt timestamp in `problem_submission_pending` before
+grading. The restricted export retains this record after grading so it can be checked against the
+final attempt.
+
 The session UUID is the join key in every export. `participants.csv` and `dump.json` include the captured
 session provenance. `dump.json` also contains the saved plan. `responses.csv`, `attempts.csv` and `events.csv`
 carry the raw records. `blocks.csv` contains the derived measures. Exports require an experimenter login on
 the server laptop. Historical provenance is marked `legacy-unversioned`. Archival join keys only link files
 within the same archive.
+
+Pilot and recorded-cohort analysis and blind packet preparation require an explicit frozen
+`--release` manifest. The documented workflow uses resolved blind judgments for unaided scores and
+the automatic scores for comparison. [Pilot runbook](docs/pilot-runbook.md) ·
+[Release validation](analysis/RESEARCH_RELEASE.md) · [Blind review](analysis/ADJUDICATION.md)
 
 ## Everyday commands
 
