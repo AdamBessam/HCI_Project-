@@ -112,6 +112,50 @@
     }
   },
 
+  "guide": {
+    "_review": "DRAFT: check the wording of the session guide with the team.",
+    "_note": "Shown once, after the 'About you' questions and before the practice problem. The same for every participant: never describe the three tutor versions here (the version_intro screens do that), and stay neutral about using the tutor. The times match backend/plan.py TIME_LIMITS at TIME_SCALE=1.",
+    "title": "How this session works",
+    "intro": "Here is what to expect before you start. The session takes about 50 minutes.",
+    "sections": [
+      {
+        "heading": "Three parts",
+        "paragraphs": [
+          "The session has three parts. Each part is about a different programming technique, and they all follow the same steps. There is a short break before the last part."
+        ]
+      },
+      {
+        "heading": "In each part",
+        "steps": [
+          "A short test, on your own, without the tutor (2 minutes).",
+          "A screen that explains how the tutor works in this part.",
+          "Two practice problems. The tutor is there if you want to use it (3 minutes each).",
+          "You predict your score on the next test.",
+          "Two tests, on your own, without the tutor (2 minutes each).",
+          "A few questions about the tutor in this part."
+        ]
+      },
+      {
+        "heading": "Solving a problem",
+        "items": [
+          "Each problem is a short piece of Python code with 4 blanks to fill in. Tab moves to the next blank.",
+          "Run (or Ctrl+Enter) tries your code on the example, as often as you like.",
+          "Press Submit when you are done. When the timer reaches 0, your answers are submitted automatically.",
+          "Your score is the share of steps you complete correctly. Nobody is expected to solve everything: just do your best."
+        ]
+      },
+      {
+        "heading": "While you work",
+        "items": [
+          "Stay in this window, in full screen.",
+          "Pasting is disabled. Please do not take screenshots, photos or copies of the exercises."
+        ]
+      }
+    ],
+    "next": "Next comes a practice problem that does not count, to get used to the screen. If anything is unclear, ask the experimenter now.",
+    "button": "Start the practice problem"
+  },
+
   "version_intro": {
     "answer_first": "During practice, you can ask the tutor to show the full solution. You can also work independently.",
     "system": "During practice, each request shows the next hint, from a small hint to the full solution in order. You can also work independently.",

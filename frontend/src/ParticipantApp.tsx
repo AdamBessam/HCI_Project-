@@ -114,7 +114,7 @@ export default function ParticipantApp({ token, logger }: Props) {
         return <ConsentStep key={key} texts={currentTexts.consent} onSubmit={submitAnswers}
           participantCode={currentState.participant_code} sessionKey={currentState.session_key} />;
       case "background":
-        return <BackgroundStep key={key} texts={currentTexts.background} ui={ui} onSubmit={submitAnswers} />;
+        return <BackgroundStep key={key} texts={currentTexts.background} guide={currentTexts.guide} ui={ui} onSubmit={submitAnswers} />;
       case "tutorial":
       case "pre_test":
       case "training":

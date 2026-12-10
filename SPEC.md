@@ -63,6 +63,10 @@ block 3: same
 debrief → done
 ```
 
+After the background answers, the background step shows a "How this session works" guide (`guide` in
+`content/texts.json`), the same for every participant. The answers are sent when the participant leaves the guide,
+so the guide is not a step of its own and the tutorial timer starts after it.
+
 The backend stores the 30-step plan on creation. Each attempt stores the problem role `tutorial`,
 `pre`, `train` or `post`. The tutorial, pre-test and each post-test problem last 120 seconds. Each training
 problem lasts 180 seconds. The 120-second break is advisory. `TIME_SCALE` scales these durations.
