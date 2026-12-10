@@ -137,6 +137,10 @@ def take(page, out: Path) -> int:
             page.get_by_role("radio", name=background["ai_use_options"]["weekly"], exact=True).check()
             shoot("background")
             button(ui["continue_button"]).click()
+            # The "How this session works" guide, still part of the background step.
+            wait_for(page.get_by_role("heading", name=texts["guide"]["title"]))
+            shoot("guide")
+            button(texts["guide"]["button"]).click()
 
         elif kind == "tutorial":
             fill_blanks(problem.reference_blanks)

@@ -39,7 +39,7 @@ from backend.questionnaires import AI_USE_VALUES, FAMILIARITY_VALUES, TECHNIQUES
 from backend.scoring import find_failures, score_answers, values_match  # noqa: E402
 
 REQUIRED_TEXT_SECTIONS = [
-    "ui", "header", "protection", "consent", "background", "version_intro", "tutor", "prediction", "questionnaire",
+    "ui", "header", "protection", "consent", "background", "guide", "version_intro", "tutor", "prediction", "questionnaire",
     "break", "debrief", "done",
 ]
 ITEM_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")  # e.g. imi_pc_1: the key under which the answer is stored
@@ -54,6 +54,7 @@ UI_TEXT_KEYS = {
     ],
     "prediction": ["question", "unit_instruction", "input_label"],
     "header": ["part", "start", "end", "progress", "progress_value"],
+    "guide": ["title", "intro", "next", "button"],
     "tutor": ["level", "shown", "all_shown", "solution_shown", "illustration", "empty.answer_first", "empty.system", "empty.learner"],
 }
 STEP_TYPES = [
@@ -203,6 +204,7 @@ def check_texts(texts: dict) -> tuple[list[str], list[str]]:
     if missing_protection:
         errors.append(f"protection needs a non-empty text for: {', '.join(missing_protection)}")
     errors += check_ui_texts(texts)
+    errors += check_guide_sections(texts["guide"].get("sections"))
 
     warnings = [
         f"texts.json {name}: {section['_review']}"
@@ -210,6 +212,25 @@ def check_texts(texts: dict) -> tuple[list[str], list[str]]:
         if isinstance(section, dict) and "_review" in section
     ]
     return errors, warnings
+
+
+def check_guide_sections(sections) -> list[str]:
+    """guide.sections: each one a heading and at least one list of texts (paragraphs, steps or items)."""
+    if not isinstance(sections, list) or not sections:
+        return ["guide.sections must be a non-empty list"]
+    errors = []
+    for number, section in enumerate(sections, start=1):
+        if not isinstance(section, dict) or not str(section.get("heading", "")).strip():
+            errors.append(f"guide.sections #{number} needs a non-empty heading")
+            continue
+        lists = [section[key] for key in ("paragraphs", "steps", "items") if key in section]
+        valid = [
+            isinstance(texts, list) and texts and all(isinstance(text, str) and text.strip() for text in texts)
+            for texts in lists
+        ]
+        if not lists or not all(valid):
+            errors.append(f"guide.sections #{number} needs non-empty texts in 'paragraphs', 'steps' or 'items'")
+    return errors
 
 
 def text_at(texts: dict, path: str) -> str:

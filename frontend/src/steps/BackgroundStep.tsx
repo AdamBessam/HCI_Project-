@@ -1,8 +1,9 @@
 // Background questions (SPEC §9). No identifying data. All answers required (marked with *).
 
-import { useState } from "react";
-import type { BackgroundTexts, SubmitAnswers, UiTexts } from "../types";
+import { useEffect, useState } from "react";
+import type { BackgroundTexts, GuideTexts, SubmitAnswers, UiTexts } from "../types";
 import { ChoiceButtons, FormActions, Question } from "./form";
+import GuideStep from "./GuideStep";
 
 const MAX_YEARS = 60;
 
@@ -15,17 +16,23 @@ function parseYears(text: string): number | null {
 
 interface Props {
   texts: BackgroundTexts;
+  guide: GuideTexts;
   ui: UiTexts;
   onSubmit: SubmitAnswers;
 }
 
-export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
+export default function BackgroundStep({ texts, guide, ui, onSubmit }: Props) {
   const [years, setYears] = useState("");
   const [pythonLevel, setPythonLevel] = useState<number | null>(null);
   const [known, setKnown] = useState<Partial<Record<string, string>>>({}); // technique -> familiarity
   const [aiUse, setAiUse] = useState<string | null>(null);
   const [showMissing, setShowMissing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [guideFor, setGuideFor] = useState<Record<string, unknown> | null>(null); // answers waiting for the guide
+
+  // The guide replaces the (long) form: start reading it from the top.
+  useEffect(() => {
+    if (guideFor) window.scrollTo(0, 0);
+  }, [guideFor]);
 
   const techniques = Object.entries(texts.techniques); // [key, name]
   const yearsValue = parseYears(years);
@@ -45,8 +52,11 @@ export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
     }
     const answers: Record<string, unknown> = { years_programming: yearsValue, python_level: pythonLevel, ai_use: aiUse };
     for (const [key] of techniques) answers[`know_${key}`] = known[key];
-    setBusy(true);
-    void onSubmit(answers);
+    setGuideFor(answers); // the answers are sent when the participant leaves the guide
+  }
+
+  if (guideFor) {
+    return <GuideStep texts={guide} onContinue={() => void onSubmit(guideFor)} />;
   }
 
   return (
@@ -115,7 +125,7 @@ export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
 
       <FormActions
         buttonLabel={ui.continue_button}
-        busy={busy}
+        busy={false}
         warning={showMissing && !complete ? ui.answer_all : null}
         onClick={submit}
       />
