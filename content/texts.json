@@ -4,11 +4,12 @@
   "ui": {
     "problem_headings": {
       "tutorial": "Practice problem (does not count)",
-      "training": "Practice with the AI tutor",
-      "post_test": "Test"
+      "pre_test": "Pre-test",
+      "training": "Practice with the tutor",
+      "post_test": "Post-test"
     },
-    "tutorial_note": "This problem is only here to get used to the screen. Fill in the blanks (Tab moves to the next blank), press Run (or Ctrl+Enter) to try your code on the example, then press Submit. The timer at the top shows how much time is left; when it reaches 0, your answers are submitted automatically.",
-    "no_help": "No help in this part",
+    "tutorial_note": "This problem is only here to get used to the screen. Fill in the blanks (Tab moves to the next blank), press Run (or Ctrl+Enter) to try your code on the example, then press Submit. The timer at the top shows how much time is left; when it reaches 0, your saved answers are submitted automatically.",
+    "no_help": "Complete this problem without the tutor",
     "example_label": "Example",
     "time_left": "Time left",
     "timer_warning": "Less than 30 s",
@@ -49,10 +50,11 @@
       "consent": "Consent",
       "background": "About you",
       "tutorial": "Practice problem",
+      "pre_test": "Pre-test",
       "version_intro": "Introduction",
       "training": "Practice",
       "prediction": "Questions",
-      "post_test": "Test",
+      "post_test": "Post-test",
       "questionnaire": "Questions",
       "break": "Short break",
       "debrief": "Debriefing",
@@ -73,13 +75,12 @@
     "_review": "DRAFT: replace with the consent text approved for the study.",
     "title": "Information and consent",
     "paragraphs": [
-      "You are invited to take part in a study about how students learn programming techniques with an AI tutor. The session takes about 45 minutes.",
-      "You will solve short Python problems by filling in blanks in code, sometimes with help from a tutor, and answer a few short questions. Some problems are timed.",
-      "Please do not take screenshots, photos or copies of the exercises or the tutor's help, and stay in this window until the end of the session.",
-      "In one part of the study, the AI tutor uses OpenAI's GPT-4o mini. The messages you type in its chat are sent to OpenAI and recorded for the study. Please do not write any personal information (such as your name or e-mail address) in the chat.",
-      "Taking part is voluntary. You can stop at any time, without giving a reason, by telling the experimenter.",
-      "We do not record your name or any information that identifies you. Your answers and your actions in this application are stored under a participant code (for example P07) and are used only for research.",
-      "If you have any question, please ask the experimenter. If you do not wish to take part, please tell the experimenter now."
+      "You are invited to take part in a study about how students learn programming techniques with a tutor. We expect the session to take about 50 minutes.",
+      "In each of the three parts, you will complete a timed pre-test without the tutor, practise with optional tutor help, predict your post-test score and take a timed post-test without the tutor. You will answer questions about your programming background and the tutor.",
+      "The app saves your answers and comments, scores, timing, tutor requests and logs of actions such as leaving the study window, attempting to paste or pressing PrintScreen. These records are linked to a study code and session identifier. The app does not ask for your name. Please leave names and contact details out of your answers and comments.",
+      "Taking part is voluntary. You can stop at any time without giving a reason. Tell the experimenter if you want to stop or request withdrawal of your data. Keep the study code and session identifier if you want the team to locate your records later.",
+      "[Pending approval: who can access the records, where records and exports are stored, how long they are kept, who to contact for withdrawal and the deadline for withdrawing identifiable records.]",
+      "Please stay in this window while you work and do not take or share screenshots, photos or copies of the exercises. Ask the experimenter if you have any questions before you decide whether to take part."
     ],
     "button": "I agree"
   },
@@ -112,30 +113,26 @@
   },
 
   "version_intro": {
-    "answer_first": "In this part, you can chat with the AI tutor and ask it anything, as you would with ChatGPT.",
-    "system": "In this part, each time you ask the tutor for help, it shows the next hint, from a small hint to the full solution, in order.",
-    "learner": "In this part, you can open any of the 4 help levels, from a small hint to the full solution, whenever you want."
+    "answer_first": "During practice, you can ask the tutor to show the full solution. You can also work independently.",
+    "system": "During practice, each request shows the next hint, from a small hint to the full solution in order. You can also work independently.",
+    "learner": "During practice, you can choose any of the four help levels, from a small hint to the full solution. You can also work independently."
   },
 
   "tutor": {
-    "title": "AI Tutor",
+    "title": "Tutor",
     "ask_button": "Ask the tutor",
     "level": "Level {n}",
     "shown": "Shown",
     "all_shown": "All hints are shown.",
-    "illustration": "How the AI Tutor panel works in this part",
+    "solution_shown": "The full solution is shown.",
+    "illustration": "How the tutor panel works during practice",
     "_empty_note": "Shown in the tutor panel before any help, one sentence per version. Keep them neutral: they must not push towards using the tutor more or less.",
     "empty": {
-      "answer_first": "Ask the tutor anything about this problem.",
+      "answer_first": "Ask the tutor to see the full solution.",
       "system": "Ask the tutor when you need help. Each time, it shows the next hint.",
       "learner": "Open any of the 4 help levels when you need help."
     },
     "level_labels": {"1": "Small hint", "2": "Hint", "3": "Detailed hint", "4": "Full solution"},
-    "_lock_note": "System-controlled version only: after each hint the button is locked until the participant tries it or waits (SPEC §6.1.1). {time} is replaced by the countdown, e.g. 0:24. locked_help_no_run is used when HINT_UNLOCK_REQUIRES_RUN=false.",
-    "locked_button": "Try this hint first",
-    "locked_help": "Change your code and click Run to unlock the next hint, or wait {time}.",
-    "locked_help_no_run": "Change your code to unlock the next hint, or wait {time}.",
-    "unlocked": "Next hint available",
     "chat": {
       "_note": "Version 1 (answer_first): the chat with the GPT-4o mini chatbot.",
       "placeholder": "Ask the AI tutor anything...",
@@ -148,7 +145,9 @@
   },
 
   "prediction": {
-    "question": "On the next test there are 2 new problems on the same technique, without the tutor. How many of them do you think you will solve completely?"
+    "question": "What score do you expect on the upcoming post-test?",
+    "unit_instruction": "You will solve two new problems without the tutor. Enter a whole number from 0 to 100. Your score is the average percentage of steps completed correctly on each problem.",
+    "input_label": "Predicted score (%)"
   },
 
   "questionnaire": {
@@ -158,9 +157,13 @@
     "scale_max_label": "very true",
     "_items_note": "Perceived-control statements, shown in this order. 'id' is the key of the stored answer: never change it (or 'reversed') once real sessions have started. 'reversed': true means the item is scored as 8 - x. You can add items.",
     "items": [
-      {"id": "pc_1", "text": "I felt I could choose how much help I received.", "reversed": false},
-      {"id": "pc_2", "text": "I felt I had to accept the help the tutor gave me.", "reversed": true},
-      {"id": "pc_3", "text": "I decided how to use the tutor's help.", "reversed": false}
+      {"id": "imi_pc_1", "text": "I believe I had some choice about using the tutor’s help.", "reversed": false},
+      {"id": "imi_pc_2", "text": "I felt like it was not my own choice to use the tutor this way.", "reversed": true},
+      {"id": "imi_pc_3", "text": "I didn’t really have a choice about how I used the tutor.", "reversed": true},
+      {"id": "imi_pc_4", "text": "I felt like I had to use the tutor this way.", "reversed": true},
+      {"id": "imi_pc_5", "text": "I used the tutor this way because I had no choice.", "reversed": true},
+      {"id": "imi_pc_6", "text": "I used the tutor this way because I wanted to.", "reversed": false},
+      {"id": "imi_pc_7", "text": "I used the tutor this way because I had to.", "reversed": true}
     ],
     "manip_check": {
       "question": "How much did the tutor let you decide what to do next?",
@@ -179,9 +182,10 @@
     "_review": "DRAFT: check the wording of the debriefing with the team.",
     "title": "Thank you!",
     "paragraphs": [
-      "This study compares three kinds of AI tutor. In one part, the tutor was a general chatbot (OpenAI's GPT-4o mini) that you could ask anything. In the two other parts, the tutor showed hints prepared in advance, from a small hint to the full solution: in one part it showed them one level at a time in a fixed order, and in the other you chose the level yourself. These hints were the same for every participant.",
-      "We want to find out how the kind of help, and who controls it, affects what students can do afterwards without the tutor, and how well they can predict their own test results.",
-      "Please do not share the details of the study with other students until it is finished, so that their results are not influenced."
+      "The study compares three ways of offering help. In one part, the first request revealed the full solution. In another, each request showed the next hint. In the third, you could choose any of the four levels. The tutor showed prepared material for each problem.",
+      "We compare pre-test and post-test scores to see what students learn with each way of receiving help. We also compare predicted and actual scores and examine how students used the tutor.",
+      "If you want to request withdrawal of your records, keep your study code and session identifier and contact the study team. [Pending approval: contact details, withdrawal deadlines, access to the records and retention period.]",
+      "Please wait until the study is finished before sharing the exercises or details of the tutor with other students."
     ],
     "comment_label": "Do you have any comments about the study? (optional)",
     "button": "Finish"

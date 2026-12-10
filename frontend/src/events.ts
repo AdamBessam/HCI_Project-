@@ -5,11 +5,11 @@ import { postEvents, sessionUrl } from "./api";
 import type { ClientEvent } from "./types";
 
 const FLUSH_EVERY_MS = 2000;
-const MAX_BATCH = 200;
+const MAX_BATCH = 15; // Keep an event batch within the browser’s keepalive limit.
 
 export class EventLogger {
   private queue: ClientEvent[] = [];
-  private sending = false;
+  private sending = 0;
   private beforeLeaveHooks = new Set<() => void>();
 
   constructor(private token: string) {
@@ -31,26 +31,28 @@ export class EventLogger {
 
   async flush(): Promise<void> {
     if (this.sending || this.queue.length === 0) return;
-    this.sending = true;
     const batch = this.queue.slice(0, MAX_BATCH);
+    this.sending = batch.length;
     try {
       await postEvents(this.token, batch);
       this.queue.splice(0, batch.length);
     } catch {
       // Keep the events: they are sent again at the next tick.
+      return;
     } finally {
-      this.sending = false;
+      this.sending = 0;
     }
+    void this.flush();
   }
 
   /** On refresh/close there is no time for fetch(): sendBeacon delivers the last events. */
   private sendBeforeLeaving(): void {
     this.beforeLeaveHooks.forEach((hook) => hook());
-    if (this.queue.length === 0) return;
-    const batch = this.queue.slice(0, MAX_BATCH);
+    const batch = this.queue.slice(this.sending, this.sending + MAX_BATCH);
+    if (batch.length === 0) return;
     const blob = new Blob([JSON.stringify({ events: batch })], { type: "application/json" });
     if (navigator.sendBeacon(sessionUrl(this.token, "events"), blob)) {
-      this.queue.splice(0, batch.length);
+      this.queue.splice(this.sending, batch.length);
     }
   }
 }

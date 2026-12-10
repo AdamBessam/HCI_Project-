@@ -6,7 +6,14 @@ import { FormActions } from "./form";
 
 const MAX_COMMENT_LENGTH = 2000; // same limit as the server
 
-export default function DebriefStep({ texts, onSubmit }: { texts: DebriefTexts; onSubmit: SubmitAnswers }) {
+interface Props {
+  texts: DebriefTexts;
+  onSubmit: SubmitAnswers;
+  participantCode: string;
+  sessionKey: string;
+}
+
+export default function DebriefStep({ texts, onSubmit, participantCode, sessionKey }: Props) {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -16,6 +23,7 @@ export default function DebriefStep({ texts, onSubmit }: { texts: DebriefTexts; 
       {texts.paragraphs.map((paragraph, i) => (
         <p key={i}>{paragraph}</p>
       ))}
+      <p>Withdrawal reference <strong>{participantCode}</strong> · <code>{sessionKey}</code></p>
       <label className="question-label" htmlFor="comment">
         {texts.comment_label}
       </label>

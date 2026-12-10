@@ -1,6 +1,6 @@
 """The version 1 chatbot during training (SPEC §6.2): checks, prompt, streaming, logging.
 
-POST /api/session/{token}/chat (routes/participant.py) calls prepare_turn() under the session lock, then
+The historical chat route called prepare_turn() under the session lock, then
 streams stream_turn() to the browser as server-sent events, one JSON object per event:
     {"type": "delta", "text": "..."}          the next piece of the reply
     {"type": "done", "limit_reached": bool}   the reply is complete
@@ -13,7 +13,7 @@ version, the latency, the token counts, the error, `cancelled` and `contains_sol
 logs `llm_error` (the admin page flags the session); reaching the question limit logs `llm_limit_reached`.
 
 `contains_solution` is True if one of the reply's Python code blocks passes all the problem's hidden tests
-in the sandbox. It is computed in a background thread after the reply, so it never slows the chat; until
+in the code runner. It is computed in a background thread after the reply, so it never slows the chat; until
 then the event says null.
 """
 
@@ -142,7 +142,7 @@ async def stream_turn(turn: ChatTurn):
                     yield sse({"type": "delta", "text": chunk.text})
                 if chunk.tokens_in is not None or chunk.tokens_out is not None:
                     tokens = (chunk.tokens_in, chunk.tokens_out)
-                if turn.deadline_ms is not None and sessions.now_ms() > turn.deadline_ms + sessions.GRACE_MS:
+                if turn.deadline_ms is not None and sessions.now_ms() > turn.deadline_ms:
                     break  # the problem's time is over: stop here (logged as cancelled)
             else:
                 finished = True
@@ -200,7 +200,7 @@ def code_blocks(text: str) -> list[str]:
 
 
 def contains_solution(reply: str, problem: Problem) -> bool:
-    """True if one of the reply's code blocks passes all the problem's hidden tests (run in the sandbox)."""
+    """True if one of the reply's code blocks passes all the problem's hidden tests (run in the code runner)."""
     return any(passes_all_tests(block, problem) for block in code_blocks(reply))
 
 

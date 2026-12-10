@@ -1,4 +1,4 @@
-"""Check content/problems.json (SPEC §7.3), content/texts.json, content/llm_prompts.json and the hint-lock setting.
+"""Check content/problems.json (SPEC §7.3), content/texts.json, content/llm_prompts.json.
 
 Usage, from the repo root:
     python scripts/validate_content.py
@@ -19,7 +19,6 @@ sys.path.insert(0, str(ROOT))
 
 from pydantic import ValidationError  # noqa: E402
 
-from backend import config  # noqa: E402
 from backend.content import (  # noqa: E402
     BLANK_PATTERN,
     EXPECTED_PROBLEM_IDS,
@@ -36,18 +35,16 @@ from backend.content import (  # noqa: E402
     load_texts,
 )
 from backend.counterbalance import VERSIONS  # noqa: E402
-from backend.plan import TIME_LIMITS  # noqa: E402
 from backend.questionnaires import AI_USE_VALUES, FAMILIARITY_VALUES, TECHNIQUES  # noqa: E402
+from backend.runner import RunnerUnavailable  # noqa: E402
 from backend.scoring import find_failures, score_answers, values_match  # noqa: E402
 
 REQUIRED_TEXT_SECTIONS = [
     "ui", "header", "protection", "consent", "background", "version_intro", "tutor", "prediction", "questionnaire",
     "break", "debrief", "done",
 ]
-ITEM_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")  # e.g. pc_1: the key under which the answer is stored
+ITEM_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")  # e.g. imi_pc_1: the key under which the answer is stored
 CHAT_TEXT_KEYS = ["placeholder", "send_button", "you", "typing", "unavailable", "limit_reached"]  # tutor.chat
-LOCK_TEXT_KEYS = ["locked_button", "locked_help", "locked_help_no_run", "unlocked"]  # tutor: system tutor's lock
-COUNTDOWN_TEXT_KEYS = ["locked_help", "locked_help_no_run"]  # must contain {time} (the live countdown)
 PROTECTION_TEXT_KEYS = ["paste_blocked", "window_inactive", "screenshot", "fullscreen_banner", "fullscreen_button"]
 # The v3 interface (SPEC §3.2): texts that must exist and not be empty, per section ("a.b" = key b inside a).
 UI_TEXT_KEYS = {
@@ -56,11 +53,12 @@ UI_TEXT_KEYS = {
         "run_shortcut", "run_error_title", "confirm_one", "confirm_many", "confirm_submit", "confirm_cancel",
         "submitted", "timeout_submitted", "required_note", "missing_answer",
     ],
+    "prediction": ["question", "unit_instruction", "input_label"],
     "header": ["part", "start", "end", "progress", "progress_value"],
-    "tutor": ["level", "shown", "all_shown", "illustration", "empty.answer_first", "empty.system", "empty.learner"],
+    "tutor": ["level", "shown", "all_shown", "solution_shown", "illustration", "empty.answer_first", "empty.system", "empty.learner"],
 }
 STEP_TYPES = [
-    "consent", "background", "tutorial", "version_intro", "training", "prediction", "post_test", "questionnaire",
+    "consent", "background", "tutorial", "pre_test", "version_intro", "training", "prediction", "post_test", "questionnaire",
     "break", "debrief", "done",
 ]
 # Placeholders the app fills in: they must stay in the text.
@@ -111,25 +109,33 @@ def check_problem(problem: Problem) -> list[str]:
             errors.append(f"id '{problem.id}' needs subtopic={subtopic!r} and role={role!r}")
     if f"def {problem.function_name}(" not in problem.skeleton:
         errors.append(f"skeleton does not define function '{problem.function_name}'")
-    if not 4 <= len(problem.tests) <= 6:
-        errors.append(f"needs 4 to 6 tests (has {len(problem.tests)})")
+    if not 8 <= len(problem.tests) <= 16:
+        errors.append(f"needs 8 to 16 tests (has {len(problem.tests)})")
+    if any(test.args == problem.example.args for test in problem.tests):
+        errors.append("hidden tests must use inputs different from the public example")
+    test_inputs = [json.dumps(test.args, sort_keys=True) for test in problem.tests]
+    if len(test_inputs) != len(set(test_inputs)):
+        errors.append("hidden tests contain duplicate inputs")
     if problem.example_display is not None:
         errors += check_example_display(problem)
 
     # 3. The reference solution passes the example and all tests.
     reference_code = fill_skeleton(problem.skeleton, problem.reference_blanks)
-    for failure in find_failures(reference_code, problem, [problem.example]):
-        errors.append(f"reference solution fails the example: {failure}")
-    for failure in find_failures(reference_code, problem):
-        errors.append(f"reference solution fails a test: {failure}")
+    try:
+        for failure in find_failures(reference_code, problem, [problem.example]):
+            errors.append(f"reference solution fails the example: {failure}")
+        for failure in find_failures(reference_code, problem):
+            errors.append(f"reference solution fails a test: {failure}")
 
-    # 4. Scoring: reference = 100, empty = 0.
-    reference_score = score_answers(problem, problem.reference_blanks).score
-    if reference_score != 100:
-        errors.append(f"scoring the reference blanks gives {reference_score}, expected 100")
-    empty_score = score_answers(problem, [""] * NUM_BLANKS).score
-    if empty_score != 0:
-        errors.append(f"scoring 4 empty blanks gives {empty_score}, expected 0")
+        # 4. Scoring: reference = 100, empty = 0.
+        reference_score = score_answers(problem, problem.reference_blanks).score
+        if reference_score != 100:
+            errors.append(f"scoring the reference blanks gives {reference_score}, expected 100")
+        empty_score = score_answers(problem, [""] * NUM_BLANKS).score
+        if empty_score != 0:
+            errors.append(f"scoring 4 empty blanks gives {empty_score}, expected 0")
+    except RunnerUnavailable as exc:
+        errors.append(f"could not validate reference execution: {exc}")
 
     # 5. Hints: only for train problems; level 4 is the completed reference code.
     if problem.role == "train":
@@ -145,7 +151,7 @@ def check_problem(problem: Problem) -> list[str]:
 
 
 def check_control_items(items) -> list[str]:
-    """The perceived-control statements: [{"id": "pc_1", "text": "...", "reversed": false}, ...] (SPEC §9)."""
+    """The perceived-control statements: [{"id": "imi_pc_1", "text": "...", "reversed": false}, ...] (SPEC §9)."""
     if not isinstance(items, list) or not items:
         return ["questionnaire.items must be a non-empty list of statements"]
     errors = []
@@ -160,11 +166,16 @@ def check_control_items(items) -> list[str]:
             errors.append(f"{name}: id {item_id!r} must be lowercase letters, digits or _ (and not manip_check)")
         elif item_id in seen:
             errors.append(f"{name}: id {item_id!r} is used twice")
-        seen.add(item_id)
+        if isinstance(item_id, str):
+            seen.add(item_id)
         if not isinstance(item["text"], str) or not item["text"].strip():
             errors.append(f"{name}: text must not be empty")
-        if not isinstance(item["reversed"], bool):
-            errors.append(f"{name}: reversed must be true or false")
+        if item_id != f"imi_pc_{number}":
+            errors.append(f"{name}: expected id imi_pc_{number}")
+        if item["reversed"] is not (number in {2, 3, 4, 5, 7}):
+            errors.append(f"{name}: reversed must be {str(number in {2, 3, 4, 5, 7}).lower()}")
+    if len(items) != 7:
+        errors.append("questionnaire.items must contain all seven Perceived Choice statements")
     return errors
 
 
@@ -191,13 +202,6 @@ def check_texts(texts: dict) -> tuple[list[str], list[str]]:
     missing_chat = [key for key in CHAT_TEXT_KEYS if not str(chat_texts.get(key, "")).strip()]
     if missing_chat:
         errors.append(f"tutor.chat needs a non-empty text for: {', '.join(missing_chat)}")
-    tutor = texts["tutor"]
-    missing_lock = [key for key in LOCK_TEXT_KEYS if not str(tutor.get(key, "")).strip()]
-    if missing_lock:
-        errors.append(f"tutor needs a non-empty text for: {', '.join(missing_lock)}")
-    for key in COUNTDOWN_TEXT_KEYS:
-        if key not in missing_lock and "{time}" not in tutor[key]:
-            errors.append(f"tutor.{key} must contain {{time}} (where the countdown goes)")
     protection = texts["protection"]
     missing_protection = [key for key in PROTECTION_TEXT_KEYS if not str(protection.get(key, "")).strip()]
     if missing_protection:
@@ -251,21 +255,6 @@ def check_prompts(prompts: dict) -> list[str]:
         if missing:
             errors.append(f"system_prompt must contain {', '.join(missing)}")
     return errors
-
-
-def check_settings() -> list[str]:
-    """The system tutor's lock (SPEC §6.1.1): level 4 must stay reachable within a training problem's time limit.
-
-    Worst case: 3 locks (after levels 1, 2, 3) that each open only with the timer. Both durations follow
-    TIME_SCALE, so the check does not depend on it.
-    """
-    seconds, limit = config.HINT_UNLOCK_SECONDS, TIME_LIMITS["training"]
-    if seconds < 0:
-        return [f"HINT_UNLOCK_SECONDS must not be negative (it is {seconds:g})"]
-    if 3 * seconds >= limit:
-        return [f"3 x HINT_UNLOCK_SECONDS = {3 * seconds:g} s must be shorter than a training problem ({limit} s), "
-                "or the system tutor's full solution can be out of reach"]
-    return []
 
 
 def main() -> int:
@@ -342,15 +331,8 @@ def main() -> int:
         print("OK       llm_prompts.json")
     error_count += len(prompt_errors)
 
-    setting_errors = check_settings()
-    for error in setting_errors:
-        print(f"ERROR    settings: {error}")
-    if not setting_errors:
-        print("OK       settings (HINT_UNLOCK_SECONDS)")
-    error_count += len(setting_errors)
-
     print(
-        f"\n{len(raw_items)} problem(s), texts, prompts and settings checked: "
+        f"\n{len(raw_items)} problem(s), texts and prompts checked: "
         f"{error_count} error(s), {warning_count} warning(s)."
     )
     return 1 if error_count else 0

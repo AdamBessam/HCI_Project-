@@ -68,19 +68,13 @@ interface Props {
   selected: string | null;
   onSelect: (code: string) => void;
   onDelete: (session: SessionSummary) => void;
-  onDeleteAll: () => void;
 }
 
-export default function SessionList({ sessions, selected, onSelect, onDelete, onDeleteAll }: Props) {
+export default function SessionList({ sessions, selected, onSelect, onDelete }: Props) {
   return (
     <section className="card">
       <header className="admin-header">
         <h2>Sessions</h2>
-        {sessions.length > 0 && (
-          <button type="button" className="danger" onClick={onDeleteAll}>
-            Delete all sessions
-          </button>
-        )}
       </header>
       {sessions.length === 0 ? (
         <p className="muted">No session yet.</p>
@@ -108,7 +102,7 @@ export default function SessionList({ sessions, selected, onSelect, onDelete, on
               >
                 <td>
                   <strong>{session.code}</strong>
-                  {session.time_scale !== 1 && <span className="pill pilot">pilot</span>}
+                  {session.is_pilot === true && <span className="pill pilot">pilot</span>}
                 </td>
                 <td>
                   <StatusPill status={session.status} />
@@ -127,7 +121,7 @@ export default function SessionList({ sessions, selected, onSelect, onDelete, on
                   <span className="muted">{integrityText(session.integrity)}</span> <AwayWarning integrity={session.integrity} />
                 </td>
                 <td>
-                  <button
+                  {session.is_pilot === true && <button
                     type="button"
                     className="danger small"
                     aria-label={`Delete session ${session.code}`}
@@ -136,8 +130,8 @@ export default function SessionList({ sessions, selected, onSelect, onDelete, on
                       onDelete(session);
                     }}
                   >
-                    Delete
-                  </button>
+                    Delete pilot
+                  </button>}
                 </td>
               </tr>
             ))}

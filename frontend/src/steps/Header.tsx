@@ -6,7 +6,7 @@ import type { HeaderTexts, SessionState, UiTexts } from "../types";
 import { Timer } from "./Timer";
 
 const PARTS = 3; // one part (block) per tutor version (SPEC §5)
-const PROBLEM_STEPS = ["tutorial", "training", "post_test"];
+const PROBLEM_STEPS = ["tutorial", "pre_test", "training", "post_test"];
 
 function fill(text: string, n: number, total: number): string {
   return text.replace("{n}", String(n)).replace("{total}", String(total));

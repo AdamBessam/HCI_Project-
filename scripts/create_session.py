@@ -22,22 +22,27 @@ from backend.sessions import create_participant  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Create a participant session")
-    parser.add_argument("--number", type=int, help="participant number (default: next free number)")
+    parser.add_argument("--number", type=int, help="participant number (default: next unused number)")
     parser.add_argument("--order", choices=sorted(ORDERS), help="override the version order (A-F)")
     parser.add_argument("--rotation", type=int, choices=[0, 1, 2], help="override the subtopic rotation")
+    parser.add_argument("--pilot", action="store_true", help="mark the session as a pilot, including at full duration")
     args = parser.parse_args()
 
     create_tables()
     with Session(engine) as db:
-        participant = create_participant(db, number=args.number, order_letter=args.order, rotation=args.rotation)
+        try:
+            participant = create_participant(
+                db, number=args.number, order_letter=args.order, rotation=args.rotation, is_pilot=args.pilot
+            )
+        except ValueError as error:
+            parser.error(str(error))
         db.commit()
         db.refresh(participant)
 
         print(f"Participant {participant.code}: order {participant.order_letter}, rotation {participant.rotation}")
         for block_index, (version, subtopic) in enumerate(participant.blocks, start=1):
             print(f"  block {block_index}: {version:<13} {subtopic}")
-        if participant.time_scale != 1:
-            print(f"  TIME_SCALE = {participant.time_scale}: timers are shortened (pilot mode)")
+        print(f"  {participant.protocol_version}, pilot={participant.is_pilot}, TIME_SCALE={participant.time_scale}")
         print()
         print(f"Participant's laptop (run.py):  http://{lan_ip()}:8000/s/{participant.token}")
         print(f"This laptop (run.py):           http://localhost:8000/s/{participant.token}")

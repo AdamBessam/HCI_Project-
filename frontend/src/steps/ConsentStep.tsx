@@ -5,7 +5,14 @@ import { requestFullscreen } from "../protection";
 import type { ConsentTexts, SubmitAnswers } from "../types";
 import { FormActions } from "./form";
 
-export default function ConsentStep({ texts, onSubmit }: { texts: ConsentTexts; onSubmit: SubmitAnswers }) {
+interface Props {
+  texts: ConsentTexts;
+  onSubmit: SubmitAnswers;
+  participantCode: string;
+  sessionKey: string;
+}
+
+export default function ConsentStep({ texts, onSubmit, participantCode, sessionKey }: Props) {
   const [busy, setBusy] = useState(false);
 
   return (
@@ -14,6 +21,7 @@ export default function ConsentStep({ texts, onSubmit }: { texts: ConsentTexts; 
       {texts.paragraphs.map((paragraph, i) => (
         <p key={i}>{paragraph}</p>
       ))}
+      <p>Withdrawal reference <strong>{participantCode}</strong> · <code>{sessionKey}</code></p>
       <FormActions
         buttonLabel={texts.button}
         busy={busy}

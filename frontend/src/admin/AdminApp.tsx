@@ -5,19 +5,14 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Message } from "../steps/SimpleSteps";
 import {
   EXPORT_FILES,
-  deleteAllSessions,
   deleteSession,
   exportUrl,
-  getLlmStatus,
   getMe,
   listSessions,
   login,
   logout,
-  testLlm,
-  type LlmStatus,
   type SessionSummary,
 } from "./adminApi";
-import LlmStatusBox from "./LlmStatusBox";
 import NewSession from "./NewSession";
 import SessionDetailView from "./SessionDetail";
 import SessionList from "./SessionList";
@@ -100,22 +95,6 @@ function Dashboard({ timeScale }: { timeScale: number }) {
     return () => window.clearInterval(interval);
   }, [refresh]);
 
-  // LLM status: tested once when the page opens, then with the "Test LLM" button.
-  const [llmStatus, setLlmStatus] = useState<LlmStatus | null>(null);
-  const [testingLlm, setTestingLlm] = useState(false);
-  const runLlmTest = useCallback(() => {
-    setTestingLlm(true);
-    testLlm()
-      .catch(() => {})
-      .then(getLlmStatus)
-      .then(setLlmStatus)
-      .catch(() => {})
-      .finally(() => setTestingLlm(false));
-  }, []);
-  useEffect(runLlmTest, [runLlmTest]);
-  const llmDown = llmStatus?.last_test ? !llmStatus.last_test.reachable : false;
-  const totalCostUsd = sessions.reduce((total, session) => total + session.llm_cost_usd, 0);
-
   async function handleDeleteSession(session: SessionSummary) {
     const message =
       session.status === "created"
@@ -124,15 +103,6 @@ function Dashboard({ timeScale }: { timeScale: number }) {
     if (!window.confirm(message)) return;
     await deleteSession(session.code);
     if (selected === session.code) setSelected(null);
-    setSessionsVersion((v) => v + 1);
-    refresh();
-  }
-
-  async function handleDeleteAll() {
-    const message = `Delete all ${sessions.length} session(s)? All participant data, attempts, questionnaire answers, and events will be permanently deleted.`;
-    if (!window.confirm(message)) return;
-    await deleteAllSessions();
-    setSelected(null);
     setSessionsVersion((v) => v + 1);
     refresh();
   }
@@ -152,9 +122,8 @@ function Dashboard({ timeScale }: { timeScale: number }) {
         </button>
       </header>
 
-      <LlmStatusBox status={llmStatus} testing={testingLlm} totalCostUsd={totalCostUsd} onTest={runLlmTest} />
       <NewSession
-        llmDown={llmDown}
+        scaledTimers={timeScale !== 1}
         refreshKey={sessionsVersion}
         onCreated={(code) => {
           refresh();
@@ -166,7 +135,6 @@ function Dashboard({ timeScale }: { timeScale: number }) {
         selected={selected}
         onSelect={setSelected}
         onDelete={handleDeleteSession}
-        onDeleteAll={handleDeleteAll}
       />
       {selected && (
         <SessionDetailView
@@ -183,7 +151,7 @@ function Dashboard({ timeScale }: { timeScale: number }) {
 
       <section className="card">
         <h2>Export</h2>
-        <p className="muted">Downloads the data of every session (see README, "Exports").</p>
+        <p className="muted">Restricted research files. Store them in the approved study location.</p>
         <div className="export-links">
           {EXPORT_FILES.map((fileName) => (
             <a key={fileName} className="button" href={exportUrl(fileName)} download>

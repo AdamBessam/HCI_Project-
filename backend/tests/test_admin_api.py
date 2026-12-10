@@ -6,14 +6,17 @@ import json
 
 import pytest
 
+from backend import sessions
 from backend.counterbalance import blocks_for
 from backend.metrics import BLOCK_COLUMNS
 from backend.models import Attempt, Event, Participant, StepResponse
+from backend.runner import RunnerUnavailable
+from backend.scoring import SCORER_VERSION
 from backend.tests.api_helpers import go_to_step, query, state, submit
 
 PIN = "test-pin"  # set in conftest.py
-# Tutorial answers that work as a whole program (max(values), no loop) but not step by step -> needs_review
-DIFFERENT_APPROACH = ["max(values)", "range(0)", "False", "0"]
+# Reverse traversal works as a full program, while the supported contexts scan forward.
+DIFFERENT_APPROACH = ["values[0]", "range(len(values)-1, -1, -1)", "values[i] > best", "values[i]"]
 
 
 @pytest.fixture
@@ -93,45 +96,48 @@ def test_invalid_override_is_rejected(admin, body):
     assert admin.post("/api/admin/sessions", json=body).status_code == 422
 
 
-def test_sessions_can_be_deleted_at_any_status(admin, engine):
-    # Unstarted session
-    create(admin)
+def test_pilots_can_be_deleted_at_any_status_without_reusing_codes(admin, engine):
+    create(admin, is_pilot=True)
     assert admin.delete("/api/admin/sessions/P01").status_code == 200
     assert admin.get("/api/admin/sessions").json() == []
-    assert admin.get("/api/admin/next-session").json()["number"] == 1  # the number is free again
+    assert admin.get("/api/admin/next-session").json()["number"] == 2
 
-    # In-progress session with responses, attempts and events, plus a second completed session
-    p1 = create(admin)
-    p2 = create(admin)
-    go_to_step(admin, token_of(p1), "version_intro")  # consent + background + tutorial attempt
-    go_to_step(admin, token_of(p2), "done")  # completed session
+    active = create(admin, is_pilot=True)
+    completed = create(admin, is_pilot=True)
+    assert (active["code"], completed["code"]) == ("P02", "P03")
+    go_to_step(admin, token_of(active), "version_intro")
+    go_to_step(admin, token_of(completed), "done")
 
-    assert admin.delete("/api/admin/sessions/P01").json() == {"deleted": "P01"}
-    assert [row["code"] for row in admin.get("/api/admin/sessions").json()] == ["P02"]
-    [remaining] = query(engine, Participant)
-    assert remaining.code == "P02"
-    assert query(engine, Attempt) and all(a.participant_id == remaining.id for a in query(engine, Attempt))
-    assert query(engine, StepResponse) and all(r.participant_id == remaining.id for r in query(engine, StepResponse))
-    assert query(engine, Event) and all(e.participant_id == remaining.id for e in query(engine, Event))
-
-    # Completed session can be deleted too
     assert admin.delete("/api/admin/sessions/P02").json() == {"deleted": "P02"}
-    assert admin.get("/api/admin/sessions").json() == []
+    [remaining] = query(engine, Participant)
+    assert remaining.code == "P03"
+    for table in (Attempt, StepResponse, Event):
+        rows = query(engine, table)
+        assert rows and all(row.participant_id == remaining.id for row in rows)
+    assert admin.delete("/api/admin/sessions/P03").json() == {"deleted": "P03"}
+    assert create(admin, is_pilot=True)["code"] == "P04"
     assert admin.delete("/api/admin/sessions/P99").status_code == 404
 
 
-def test_delete_all_sessions(admin, engine):
-    p1 = create(admin)
-    create(admin)
-    go_to_step(admin, token_of(p1), "version_intro")
-
-    assert admin.delete("/api/admin/sessions").json() == {"deleted": 2}
-    assert admin.get("/api/admin/sessions").json() == []
-    assert admin.get("/api/admin/next-session").json()["number"] == 1
-    assert query(engine, Participant) == []
+def test_study_data_requires_confirmed_individual_withdrawal(admin, engine):
+    first = create(admin)
+    pilot = create(admin, is_pilot=True)
+    go_to_step(admin, token_of(first), "version_intro")
+    assert admin.delete("/api/admin/sessions").status_code == 405
+    assert admin.delete("/api/admin/sessions/P01").status_code == 403
+    assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 4}).status_code == 403
+    endpoint = "/api/admin/sessions/P01/withdraw"
+    assert admin.post(endpoint, json={"pin": PIN, "session_key": pilot["session_key"]}).status_code == 409
+    assert admin.post(endpoint, json={"pin": "wrong", "session_key": first["session_key"]}).status_code == 403
+    assert len(query(engine, Participant)) == 2
+    assert admin.post(endpoint, json={"pin": PIN, "session_key": first["session_key"]}).json() == {"deleted": "P01"}
+    assert admin.get(f"/api/session/{token_of(first)}/state").status_code == 404
+    [remaining] = query(engine, Participant)
+    assert remaining.code == "P02"
     assert query(engine, Attempt) == []
     assert query(engine, StepResponse) == []
-    assert query(engine, Event) == []
+    assert all(event.participant_id == remaining.id for event in query(engine, Event))
+    assert create(admin)["code"] == "P03"
 
 
 # --- following a session -----------------------------------------------------------------------------
@@ -142,7 +148,7 @@ def test_sessions_list_shows_progress(admin):
     state(admin, token)
     submit(admin, token, 0, data={"agreed": True})
     [row] = admin.get("/api/admin/sessions").json()
-    assert (row["status"], row["current_step"], row["step_type"], row["total_steps"]) == ("in_progress", 1, "background", 27)
+    assert (row["status"], row["current_step"], row["step_type"], row["total_steps"]) == ("in_progress", 1, "background", 30)
 
 
 def test_needs_review_is_flagged_and_override_endpoint_is_removed(admin):
@@ -151,7 +157,13 @@ def test_needs_review_is_flagged_and_override_endpoint_is_removed(admin):
     submit(admin, token, current["step"]["index"], answers=DIFFERENT_APPROACH)
 
     [attempt] = admin.get("/api/admin/sessions/P01").json()["attempts"]
-    assert (attempt["score"], attempt["needs_review"]) == (25, True)
+    assert (attempt["score"], attempt["full_program_passed"], attempt["needs_review"]) == (75, True, True)
+    assert attempt["score_provisional"] and attempt["scorer_version"] == SCORER_VERSION
+    assert attempt["grading_context"] == "scan including the first index"
+    assert "unmodelled solution context" in attempt["review_reasons"]
+    _, exported = read_csv(admin, "attempts.csv")
+    assert exported[0]["score_provisional"] == "True"
+    assert json.loads(exported[0]["review_reasons"]) == attempt["review_reasons"]
     assert "override_score" not in attempt and "final_score" not in attempt
     assert admin.get("/api/admin/sessions").json()[0]["needs_review_count"] == 1
     assert admin.put(f"/api/admin/attempts/{attempt['id']}/override", json={"override_score": 100}).status_code == 405
@@ -163,13 +175,13 @@ def test_session_detail(admin):
     detail = admin.get("/api/admin/sessions/P01").json()
     assert detail["step_type"] == "version_intro"
     assert [r["step_type"] for r in detail["responses"]] == ["consent", "background"]
-    assert len(detail["attempts"]) == 1  # the tutorial
+    assert [a["role"] for a in detail["attempts"]] == ["tutorial", "pre"]
     assert [row["block_index"] for row in detail["block_metrics"]] == [1, 2, 3]
     assert admin.get("/api/admin/sessions/P99").status_code == 404
 
 
 def test_skip_current_step(admin, engine):
-    token = token_of(create(admin))
+    token = token_of(create(admin, is_pilot=True))
     state(admin, token)
     response = admin.post("/api/admin/sessions/P01/skip", json={"step_index": 0})
     assert response.json()["step_type"] == "background"
@@ -179,7 +191,28 @@ def test_skip_current_step(admin, engine):
 
     assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 0}).status_code == 409  # already skipped
     go_to_step(admin, token, "done")
-    assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 26}).status_code == 409
+    assert admin.post("/api/admin/sessions/P01/skip", json={"step_index": 29}).status_code == 409
+
+
+def test_pilot_cannot_skip_an_accepted_submission(admin, engine, problems, monkeypatch):
+    token = token_of(create(admin, is_pilot=True))
+    index = go_to_step(admin, token, "tutorial")["step"]["index"]
+    answers = problems["tutorial"].reference_blanks
+
+    def unavailable(*args):
+        raise RunnerUnavailable("Synthetic runner outage")
+
+    with monkeypatch.context() as outage:
+        outage.setattr(sessions, "score_answers", unavailable)
+        assert submit(admin, token, index, answers=answers).status_code == 503
+        response = admin.post("/api/admin/sessions/P01/skip", json={"step_index": index})
+        assert response.status_code == 409
+        assert query(engine, Event, type="admin_override", step_index=index) == []
+        assert query(engine, Participant)[0].current_step == index
+
+    assert state(admin, token)["step"]["index"] == index + 1
+    [attempt] = query(engine, Attempt, step_index=index)
+    assert attempt.answers == answers and attempt.score == 100
 
 
 # --- exports -------------------------------------------------------------------------------------------
@@ -195,9 +228,7 @@ def test_exports_after_a_full_session(admin):
     assert [(row["participant_code"], row["block_index"], row["version"]) for row in blocks] == [
         ("P01", "1", "answer_first"), ("P01", "2", "system"), ("P01", "3", "learner"),
     ]
-    # empty answers solve nothing: predicted 1, post_solved 0, so gap = 1
-    assert (blocks[0]["predicted"], blocks[0]["post_solved"], blocks[0]["gap"]) == ("1", "0", "1")
-    assert (blocks[0]["perceived_control"], blocks[0]["manip_check"]) == ("4.0", "5")
+    assert (blocks[0]["predicted"], blocks[0]["post_score"], blocks[0]["manip_check"]) == ("1", "0.0", "5")
 
     _, participants = read_csv(admin, "participants.csv")
     assert [p["participant_code"] for p in participants] == ["P01", "P02"]
@@ -206,14 +237,62 @@ def test_exports_after_a_full_session(admin):
     assert participants[1]["years_programming"] == ""  # P02 has no answers yet
 
     _, attempts = read_csv(admin, "attempts.csv")
-    assert len(attempts) == 13  # tutorial + 3 x (2 train + 2 post)
+    assert len(attempts) == 16  # tutorial + 3 x (1 pre + 2 train + 2 post)
     assert attempts[0]["problem_id"] == "tutorial" and attempts[0]["answer_1"] == ""
 
     _, events = read_csv(admin, "events.csv")
     assert {"session_created", "step_started", "problem_submitted", "session_completed"} <= {e["type"] for e in events}
 
     dump = admin.get("/api/admin/export/dump.json").json()
-    assert (len(dump["participants"]), len(dump["attempts"]), len(dump["blocks"])) == (2, 13, 3)
+    assert (len(dump["participants"]), len(dump["attempts"]), len(dump["blocks"])) == (2, 16, 3)
     assert json.loads(events[0]["payload"])["order_letter"] == "A"
 
     assert admin.get("/api/admin/export/secrets.txt").status_code == 404
+
+
+def test_full_duration_pilot_has_explicit_metadata(admin, engine):
+    result = create(admin, is_pilot=True)
+    assert (result["protocol_version"], result["is_pilot"], result["time_scale"]) == ("paper-aligned-v1", True, 1)
+    assert admin.get("/api/admin/sessions").json()[0]["is_pilot"] is True
+    assert state(admin, token_of(result))["is_pilot"] is True
+    [event] = query(engine, Event, type="session_created")
+    assert (event.payload["protocol_version"], event.payload["is_pilot"]) == ("paper-aligned-v1", True)
+
+
+def test_scaled_session_is_always_a_pilot(admin, monkeypatch):
+    monkeypatch.setattr("backend.config.TIME_SCALE", 0.1)
+    result = create(admin, is_pilot=False)
+    assert (result["is_pilot"], result["time_scale"]) == (True, 0.1)
+
+
+def test_corrected_block_metrics_use_percentage_gain_and_seven_items(admin, problems):
+    from backend.tests.api_helpers import VALID_ANSWERS
+
+    token = token_of(create(admin))
+    current = state(admin, token)
+    while current["step"]["type"] != "done":
+        step = current["step"]
+        if current["problem"]:
+            problem = problems[current["problem"]["id"]]
+            blanks = {"pre": 1, "post": 4 if problem.id.endswith("1") else 3}.get(problem.role, 0)
+            body = {"answers": problem.reference_blanks[:blanks] + [""] * (4 - blanks)}
+        elif step["type"] == "prediction":
+            body = {"data": {"predicted": 60}}
+        elif step["type"] == "questionnaire":
+            values = [6, 7, 5, 4, 3, 7, 2]
+            body = {"data": {**{f"imi_pc_{i}": value for i, value in enumerate(values, 1)}, "manip_check": 2}}
+        else:
+            body = {"data": VALID_ANSWERS.get(step["type"], {})}
+        response = submit(admin, token, step["index"], **body)
+        assert response.status_code == 200, response.text
+        current = response.json()
+
+    _, blocks = read_csv(admin, "blocks.csv")
+    assert len(blocks) == 3
+    for row in blocks:
+        assert float(row["pre_score"]) == 25
+        assert float(row["post_score"]) == 87.5
+        assert float(row["learning_gain"]) == 62.5
+        assert float(row["gap"]) == -27.5
+        assert float(row["perceived_control"]) == pytest.approx(32 / 7, abs=0.001)
+        assert int(row["manip_check"]) == 2

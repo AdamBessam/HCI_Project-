@@ -1,0 +1,105 @@
+"""Provenance of the running study, captured before a session opens."""
+
+import json
+import platform
+import subprocess
+from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path
+
+from backend import config, runner
+from backend.content import get_problems, study_texts
+from backend.plan import TIME_LIMITS
+from backend.scoring import SCORER_VERSION
+
+SCORING_MODULES = ("scoring", "semantic_grading", "grading_profiles", "grading_oracles")
+SCHEMA_VERSION = "session-provenance-v1"
+
+
+def canonical_hash(value) -> str:
+    payload = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return sha256(payload.encode("utf-8")).hexdigest()
+
+
+def git_output(*args: str) -> str | None:
+    try:
+        return subprocess.check_output(
+            ["git", "-C", str(config.ROOT), *args], text=True, stderr=subprocess.DEVNULL, timeout=3
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def frontend_build(path: Path) -> dict | None:
+    manifest_path = path / "build-info.json"
+    if not manifest_path.is_file():
+        return None
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    files = {file.relative_to(path).as_posix(): sha256(file.read_bytes()).hexdigest()
+             for file in sorted(path.rglob("*")) if file.is_file()}
+    return {**manifest, "artifact_sha256": canonical_hash(files)}
+
+
+@lru_cache(maxsize=1)
+def build_snapshot() -> dict:
+    checkout = git_output("rev-parse", "--show-toplevel")
+    commit = git_output("rev-parse", "--verify", "HEAD") if checkout and Path(checkout).resolve() == config.ROOT else None
+    if config.APP_BUILD_COMMIT and commit and config.APP_BUILD_COMMIT != commit:
+        raise RuntimeError("APP_BUILD_COMMIT differs from the checked-out commit.")
+    status = git_output("status", "--porcelain", "--untracked-files=no") if commit else None
+    return {
+        "commit": commit or config.APP_BUILD_COMMIT,
+        "checkout_dirty": bool(status) if status is not None else None,
+        "frontend": frontend_build(config.ROOT / "frontend" / "dist"),
+        "scoring_implementation": SCORER_VERSION,
+        **{f"{name}_sha256": sha256((config.ROOT / "backend" / f"{name}.py").read_bytes()).hexdigest()
+           for name in SCORING_MODULES},
+        "runner_sha256": sha256(Path(runner.__file__).read_bytes()).hexdigest(),
+        "harness_sha256": sha256(runner.HARNESS_SOURCE.encode("utf-8")).hexdigest(),
+    }
+
+
+@lru_cache(maxsize=1)
+def content_snapshot() -> dict:
+    problems, hints, hidden_tests = {}, {}, {}
+    for problem_id, problem in get_problems().items():
+        problems[problem_id] = problem.model_dump(mode="json", exclude={"hints", "tests"})
+        hints[problem_id] = problem.hints
+        hidden_tests[problem_id] = [test.model_dump(mode="json") for test in problem.tests]
+    texts = study_texts()
+    return {
+        "problems_sha256": canonical_hash(problems),
+        "hints_sha256": canonical_hash(hints),
+        "hidden_tests_sha256": canonical_hash(hidden_tests),
+        "questionnaire_sha256": canonical_hash({key: texts[key] for key in ("prediction", "questionnaire")}),
+        "participant_texts_sha256": canonical_hash(texts),
+    }
+
+
+def session_provenance(plan: list, time_scale: float, is_pilot: bool) -> dict:
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "protocol_version": config.PROTOCOL_VERSION,
+        "is_pilot": is_pilot,
+        "build": build_snapshot(),
+        "content": content_snapshot(),
+        "runtime": {
+            "time_scale": time_scale,
+            "base_time_limits_s": dict(TIME_LIMITS),
+            "effective_time_limits_s": {step["type"]: step["time_limit_s"] for step in plan},
+            "integrity_away_limit_s": config.INTEGRITY_AWAY_LIMIT_S,
+            "manipulation_check": True,
+            "external_tutor": False,
+            "allow_remote_admin": config.ALLOW_REMOTE_ADMIN,
+            "python": platform.python_version(),
+            "host_system": platform.system(),
+            "host_architecture": platform.machine(),
+            "code_runner": config.CODE_RUNNER,
+            "code_runner_image": config.CODE_RUNNER_IMAGE if config.CODE_RUNNER == "docker" else None,
+            "execution_timeout_s": runner.TIMEOUT_S,
+            "runner_response_timeout_s": runner.DOCKER_TIMEOUT_S if config.CODE_RUNNER == "docker" else None,
+            "docker_limits": {**runner.DOCKER_LIMITS, "ulimits": list(runner.DOCKER_ULIMITS)}
+            if config.CODE_RUNNER == "docker" else None,
+        },
+        "plan_sha256": canonical_hash(plan),
+    }

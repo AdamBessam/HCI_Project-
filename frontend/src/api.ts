@@ -1,6 +1,6 @@
 // Calls to the backend API (backend/routes/participant.py).
 
-import type { ChatEvent, ClientEvent, HintLock, RevealedHint, RunResult, SessionState, Texts } from "./types";
+import type { ChatEvent, ClientEvent, RevealedHint, RunResult, SessionState, Texts } from "./types";
 
 const RETRY_DELAY_MS = 2000;
 
@@ -15,8 +15,9 @@ export class HttpError extends Error {
 }
 
 /** JSON request. Without a body it is a GET, with a body a POST (unless `method` says otherwise). */
-export async function request<T>(path: string, body?: unknown, method?: string): Promise<T> {
+export async function request<T>(path: string, body?: unknown, method?: string, keepalive?: boolean): Promise<T> {
   const response = await fetch(path, {
+    keepalive,
     method: method ?? (body === undefined ? "GET" : "POST"),
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -65,30 +66,19 @@ export const runCode = (token: string, stepIndex: number, answers: string[]) =>
   request<RunResult>(sessionUrl(token, "run"), { step_index: stepIndex, answers });
 
 export const postEvents = (token: string, events: ClientEvent[]) =>
-  request<{ stored: number }>(sessionUrl(token, "events"), { events });
+  request<{ stored: number }>(sessionUrl(token, "events"), { events }, "POST", true);
 
 /**
  * Ask the tutor for one hint level, sending the current blanks. The server checks the block's mode and
- * returns every hint shown so far, plus the system tutor's lock (null when not locked).
+ * returns every hint shown so far.
  */
 export const requestHelp = (token: string, stepIndex: number, level: number, answers: string[]) =>
-  request<{ revealed: RevealedHint[]; lock: HintLock | null }>(sessionUrl(token, "help"), {
+  request<{ revealed: RevealedHint[] }>(sessionUrl(token, "help"), {
     step_index: stepIndex,
     level,
     answers,
     ts_client: Date.now(),
   });
-
-/** The lock sent with a 409 "HINT_LOCKED" refusal (the next hint is still locked), or null for any other error. */
-export function lockFromError(error: unknown): HintLock | null {
-  if (!(error instanceof HttpError) || error.status !== 409) return null;
-  try {
-    const detail = JSON.parse(error.message).detail;
-    return detail?.code === "HINT_LOCKED" ? (detail.lock as HintLock) : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Send a chat message to the version 1 chatbot and read the streamed reply (server-sent events).

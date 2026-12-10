@@ -50,8 +50,19 @@ def test_texts_file():
     texts = load_texts()
     assert set(texts["version_intro"]) == {"answer_first", "system", "learner"}
     items = texts["questionnaire"]["items"]  # the paper's perceived-control statements (SPEC §9)
-    assert [(item["id"], item["reversed"]) for item in items] == [("pc_1", False), ("pc_2", True), ("pc_3", False)]
-    assert texts["tutor"]["title"] == "AI Tutor"
+    assert [(item["id"], item["reversed"]) for item in items] == [
+        (f"imi_pc_{i}", i in {2, 3, 4, 5, 7}) for i in range(1, 8)
+    ]
+    assert [item["text"] for item in items] == [
+        "I believe I had some choice about using the tutor’s help.",
+        "I felt like it was not my own choice to use the tutor this way.",
+        "I didn’t really have a choice about how I used the tutor.",
+        "I felt like I had to use the tutor this way.",
+        "I used the tutor this way because I had no choice.",
+        "I used the tutor this way because I wanted to.",
+        "I used the tutor this way because I had to.",
+    ]
+    assert texts["tutor"]["title"] == "Tutor"
     assert texts["consent"]["button"] == "I agree"
     assert texts["done"] == "Thank you, please call the experimenter."
 
@@ -70,7 +81,7 @@ def test_validator_checks_the_texts(tmp_path):
     texts = load_texts()
     texts["background"]["ai_use_options"] = {"never": "Never", "sometimes": "Sometimes"}
     items = texts["questionnaire"]["items"]
-    items[1]["id"] = "pc_1"  # used twice
+    items[1]["id"] = "imi_pc_1"  # used twice
     items[2]["reversed"] = "yes"
     items.append({"id": "Bad id", "text": " ", "reversed": False})
     items.append({"text": "no id"})
@@ -78,26 +89,26 @@ def test_validator_checks_the_texts(tmp_path):
     result = run_validator("--texts", str(path))
     assert result.returncode == 1
     assert "background.ai_use_options must have exactly the keys" in result.stdout
-    assert "questionnaire.items #2: id 'pc_1' is used twice" in result.stdout
-    assert "questionnaire.items #3: reversed must be true or false" in result.stdout
-    assert "questionnaire.items #4: id 'Bad id' must be lowercase letters" in result.stdout
-    assert "questionnaire.items #4: text must not be empty" in result.stdout
-    assert 'questionnaire.items #5 must have exactly the keys "id", "text" and "reversed"' in result.stdout
+    assert "questionnaire.items #2: id 'imi_pc_1' is used twice" in result.stdout
+    assert "questionnaire.items #3: reversed must be true" in result.stdout
+    assert "questionnaire.items #8: id 'Bad id' must be lowercase letters" in result.stdout
+    assert "questionnaire.items #8: text must not be empty" in result.stdout
+    assert 'questionnaire.items #9 must have exactly the keys "id", "text" and "reversed"' in result.stdout
 
     texts["questionnaire"]["items"] = []
     path.write_text(json.dumps(texts), encoding="utf-8")
     assert "questionnaire.items must be a non-empty list" in run_validator("--texts", str(path)).stdout
 
 
-def test_validator_checks_the_hint_lock_texts(tmp_path):
+def test_validator_requires_seven_items_and_a_percentage_label(tmp_path):
     texts = load_texts()
-    del texts["tutor"]["unlocked"]
-    texts["tutor"]["locked_help"] = "Change your code and click Run to unlock the next hint."  # no {time}
+    texts["questionnaire"]["items"].pop()
+    del texts["prediction"]["input_label"]
     path = tmp_path / "texts.json"
     path.write_text(json.dumps(texts), encoding="utf-8")
     out = run_validator("--texts", str(path)).stdout
-    assert "tutor needs a non-empty text for: unlocked" in out
-    assert "tutor.locked_help must contain {time}" in out
+    assert "questionnaire.items must contain all seven Perceived Choice statements" in out
+    assert "prediction needs a non-empty text for: input_label" in out
 
 
 def test_validator_checks_the_protection_texts(tmp_path):
@@ -136,13 +147,6 @@ def test_validator_checks_the_interface_texts(tmp_path):
     assert "missing sections: header" in run_validator("--texts", str(path)).stdout
 
 
-def test_validator_checks_that_level_4_stays_reachable():
-    assert "OK       settings (HINT_UNLOCK_SECONDS)" in run_validator().stdout
-    result = run_validator(env={"HINT_UNLOCK_SECONDS": "60"})  # 3 x 60 s = the whole 180-second problem
-    assert result.returncode == 1
-    assert "settings: 3 x HINT_UNLOCK_SECONDS = 180 s must be shorter than a training problem (180 s)" in result.stdout
-
-
 def test_validator_passes_on_the_real_content():
     result = run_validator()
     assert result.returncode == 0, result.stdout + result.stderr
@@ -178,9 +182,10 @@ def test_validator_catches_broken_problems(tmp_path, problems):
     assert result.returncode == 1
     out = result.stdout
     assert "sw_pre: reference solution fails a test" in out
-    # every substitution program is the broken reference itself, so all 4 steps fail
-    assert "sw_pre: scoring the reference blanks gives 0, expected 100" in out
+    # The incorrect aggregation leaves three observable steps.
+    assert "sw_pre: scoring the reference blanks gives 75, expected 100" in out
     assert "tutorial: skeleton must contain {{0}}..{{3}} exactly once each" in out
+    assert "sw_train1: could not validate reference execution" in out
     assert 'sw_train1: train problems need 4 non-empty hints' in out
     assert "sw_post1: id 'sw_post1' needs subtopic='sliding_window' and role='post'" in out
     assert "schema: statment" in out
@@ -208,3 +213,16 @@ def test_validator_checks_the_example_display(tmp_path, problems):
     assert "tp_pre: example_display.result shows (8, 5), but example.expected is [5, 8]" in out
     assert "ps_pre: example_display.call shows" in out
     assert "tp_post1: example_display is not valid Python values" in out
+
+
+def test_validator_rejects_repeated_and_public_hidden_inputs(tmp_path, problems):
+    items = [problem.model_dump() for problem in problems.values()]
+    exercise = next(item for item in items if item["id"] == "sw_pre")
+    exercise["tests"][0] = exercise["example"]
+    exercise["tests"][1] = exercise["tests"][2]
+    path = tmp_path / "problems.json"
+    path.write_text(json.dumps(items), encoding="utf-8")
+    result = run_validator("--file", str(path))
+    assert result.returncode == 1
+    assert "sw_pre: hidden tests must use inputs different from the public example" in result.stdout
+    assert "sw_pre: hidden tests contain duplicate inputs" in result.stdout

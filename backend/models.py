@@ -22,6 +22,10 @@ class Participant(SQLModel, table=True):
     rotation: int  # 0, 1 or 2
     blocks: list[Any] = Field(sa_column=Column(JSON, nullable=False))  # [[version, subtopic], x3]
     plan: list[Any] = Field(sa_column=Column(JSON, nullable=False))  # list of steps, see plan.py
+    session_key: str | None = Field(default=None, unique=True, index=True)
+    provenance: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON(none_as_null=True)))
+    protocol_version: str | None = None  # NULL for records without protocol metadata
+    is_pilot: bool | None = None  # NULL when historical pilot status is unknown
     time_scale: float = 1.0  # TIME_SCALE used to build the plan
     status: str = "created"  # created | in_progress | completed
     current_step: int = 0  # index into plan
@@ -30,6 +34,12 @@ class Participant(SQLModel, table=True):
     started_at_ms: int | None = None
     completed_at_ms: int | None = None
 
+
+class ParticipantNumber(SQLModel, table=True):
+    """High-water mark for display numbers. Contains no session keys or answers."""
+
+    id: int = Field(default=1, primary_key=True)
+    last_number: int
 
 class Attempt(SQLModel, table=True):
     """One submitted problem (tutorial, pre-test, training or post-test)."""
@@ -44,7 +54,7 @@ class Attempt(SQLModel, table=True):
     step_results: list[Any] = Field(sa_column=Column(JSON, nullable=False))  # 4 booleans
     score: int  # 0, 25, 50, 75 or 100
     full_program_passed: bool  # the participant's own complete program passes all tests
-    needs_review: bool  # full program passes but score < 100
+    needs_review: bool  # automatic grading evidence requires human review
     submit_reason: str  # submit | timeout
     started_at_ms: int
     submitted_at_ms: int

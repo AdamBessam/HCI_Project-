@@ -1,5 +1,7 @@
 # SPEC changes v2 – final paper + GPT-4o mini chatbot for version 1 + local network
 
+> **Historical.** Changes 1–4, 6 and 7 are superseded where they conflict with the agreed paper. The paper requires an unaided pre-test, a percentage prediction, seven Perceived Choice items and a stored full-solution baseline. The local-network setup is carried forward. See [SPEC.md](SPEC.md) for the current protocol.
+
 This file updates `SPEC.md`. Where it conflicts with `SPEC.md`, **this file wins**.
 Everything not mentioned here stays exactly as it is now: counterbalancing, blank-substitution scoring,
 the `system` and `learner` tutors (stored hints, buttons), timers, isolated execution of participant code,

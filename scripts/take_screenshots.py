@@ -1,14 +1,14 @@
 """Screenshots of every participant screen, for DESIGN.md and for checking the layout (SPEC §3.2).
 
-It starts the real app (built frontend, real timers, the fake chatbot, a throw-away database), creates one session
-(order A: chat, system tutor, learner tutor, so every version appears) and clicks through it in a headless browser.
+It starts the real app (built frontend, real timers, the local code runner, a throw-away database), creates one session
+(order A, so every tutor version appears) and clicks through it in a headless browser.
 Each screen is saved at both study screen sizes, as a full-page PNG:
 
-    docs/screenshots/1366x768/NN_name.png
-    docs/screenshots/1920x1080/NN_name.png
+    docs/screenshots/paper-aligned-v1/1366x768/NN_name.png
+    docs/screenshots/paper-aligned-v1/1920x1080/NN_name.png
 
 Usage, from the repo root (after `make build`, and again after any change to the frontend):
-    python scripts/take_screenshots.py                 # into docs/screenshots/
+    python scripts/take_screenshots.py                 # into docs/screenshots/paper-aligned-v1/
     python scripts/take_screenshots.py --out some/dir  # elsewhere
 Browser: Microsoft Edge on Windows, Google Chrome elsewhere; E2E_BROWSER_CHANNEL works as in the e2e test.
 Takes about a minute. Nothing is sent outside this computer.
@@ -52,8 +52,7 @@ def start_server(db_path: Path) -> tuple[subprocess.Popen, str]:
         "DB_PATH": str(db_path),
         "TIME_SCALE": "1",  # real timers, so the clock shows the real times
         "ADMIN_PIN": PIN,
-        "LLM_PROVIDER": "fake",  # canned chatbot replies, no network
-        "ASK_MANIP_CHECK": "true",
+        "CODE_RUNNER": "local",
         "ALLOW_REMOTE_ADMIN": "false",
     }
     env.pop("LLM_API_KEY", None)
@@ -146,6 +145,12 @@ def take(page, out: Path) -> int:
             shoot("tutorial_run_output")
             button(ui["submit_button"]).click()
 
+        elif kind == "pre_test":
+            if block == 1:
+                shoot("pre_test")
+            fill_blanks(problem.reference_blanks)
+            button(ui["submit_button"]).click()
+
         elif kind == "version_intro":
             wait_for(page.get_by_text(texts["version_intro"][step["version"]]))
             shoot(f"intro_{step['version']}")
@@ -157,29 +162,19 @@ def take(page, out: Path) -> int:
             if first:
                 shoot(f"training_{version}_start")
             if first and version == "answer_first":
-                chat = tutor["chat"]
-                for question in ["How should I start?", "Give me the full solution code"]:
-                    page.get_by_label(chat["placeholder"]).fill(question)
-                    button(chat["send_button"]).click()
-                    wait_for(page.locator(".chat-message.user", has_text=question))
-                    expect(page.get_by_text(chat["typing"])).to_have_count(0, timeout=WAIT_MS)  # reply complete
-                shoot("training_answer_first_chat")
+                button(tutor["ask_button"]).click()
+                expect(page.locator(".hint")).to_have_count(1)
+                shoot("training_answer_first_solution")
             elif first and version == "system":
                 button(tutor["ask_button"]).click()
                 expect(page.locator(".hint")).to_have_count(1)
-                expect(button(tutor["locked_button"])).to_be_disabled()
-                shoot("training_system_locked")
-                fill_blanks(problem.reference_blanks)
-                button(ui["run_button"]).click()  # an attempt unlocks the next level
                 button(tutor["ask_button"]).click()
                 expect(page.locator(".hint")).to_have_count(2)
                 shoot("training_system_two_hints")
             elif first and version == "learner":
-                button(tutor["level_labels"]["1"]).click()
-                expect(page.locator(".hint")).to_have_count(1)
                 button(tutor["level_labels"]["3"]).click()
-                expect(page.locator(".hint")).to_have_count(2)
-                shoot("training_learner_two_hints")
+                expect(page.locator(".hint")).to_have_count(1)
+                shoot("training_learner_level_three")
             fill_blanks(problem.reference_blanks)
             button(ui["submit_button"]).click()
 
@@ -214,9 +209,9 @@ def take(page, out: Path) -> int:
 
         elif kind == "prediction":
             wait_for(page.get_by_text(texts["prediction"]["question"]))
-            page.get_by_role("radio", name="2", exact=True).check()
             if block == 1:
                 shoot("prediction")
+            page.get_by_role("spinbutton", name=texts["prediction"]["input_label"]).fill("75")
             button(ui["continue_button"]).click()
 
         elif kind == "questionnaire":
@@ -248,7 +243,7 @@ def take(page, out: Path) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Screenshots of every participant screen")
-    parser.add_argument("--out", default=str(ROOT / "docs" / "screenshots"), help="output folder")
+    parser.add_argument("--out", default=str(ROOT / "docs" / "screenshots" / "paper-aligned-v1"), help="output folder")
     args = parser.parse_args()
     if not (ROOT / "frontend" / "dist" / "index.html").exists():
         print("The frontend is not built: run `make build` first.")

@@ -3,15 +3,13 @@ import tempfile
 
 import pytest
 
-# Use a throw-away database, real timers, a known PIN and the fake LLM (never the network).
+# Use a throw-away database, real timers, a known PIN and a local runner for trusted inputs.
 # This must run before backend.config is imported; it also overrides any value of a local .env file.
 os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="hci_test_"), "test.db")
 os.environ["TIME_SCALE"] = "1.0"
 os.environ["ADMIN_PIN"] = "test-pin"
-os.environ["ASK_MANIP_CHECK"] = "true"
+os.environ["CODE_RUNNER"] = "local"
 os.environ["ALLOW_REMOTE_ADMIN"] = "false"
-os.environ["HINT_UNLOCK_SECONDS"] = "30"
-os.environ["HINT_UNLOCK_REQUIRES_RUN"] = "true"
 os.environ["LLM_PROVIDER"] = "fake"
 os.environ["LLM_MAX_MESSAGES_PER_STUDENT"] = "10"
 os.environ["LLM_PRICE_INPUT_PER_M"] = "0.15"

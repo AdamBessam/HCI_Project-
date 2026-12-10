@@ -1,7 +1,7 @@
 """End-to-end test (SPEC §14, Milestone 6): one complete participant session in a real browser.
 
-It starts the real server (built frontend, TIME_SCALE = 0.05), creates the session on the experimenter
-page, clicks through all 27 steps as the participant, then downloads the exports.
+It starts the real server with a built frontend, creates the session on the experimenter
+page, clicks through all 30 steps as the participant, then downloads the exports.
 On the way it tries the protection (SPEC §4.1): a right-click, PrintScreen and full screen in the tutorial, and
 leaving the window and pasting in a post-test problem.
 
@@ -13,7 +13,9 @@ Needs (the test is SKIPPED otherwise):
     after `python -m playwright install chromium`.
 
 Only this test: pytest -m e2e        Everything else: pytest -m "not e2e"
-Set E2E_SCREENSHOT_DIR=<folder> to save a screenshot of every step.
+Set E2E_SCREENSHOT_DIR=<folder> to save screenshots.
+Set E2E_FULL_DURATION=1 for a full-duration technical rehearsal, including four natural timeouts.
+Set E2E_EXPORT_DIR=<folder> to save the six authenticated exports from the disposable session.
 """
 
 import csv
@@ -33,15 +35,17 @@ from backend.content import load_problems, load_texts
 from backend.counterbalance import blocks_for
 from backend.metrics import BLOCK_COLUMNS
 from backend.plan import build_plan
+from backend.scoring import SCORER_VERSION
 
 playwright_api = pytest.importorskip("playwright.sync_api")
 expect = playwright_api.expect
 
 pytestmark = pytest.mark.e2e
 
-TIME_SCALE = 0.05
+FULL_DURATION = os.environ.get("E2E_FULL_DURATION") == "1"
+TIME_SCALE = 1.0 if FULL_DURATION else 0.1
 PIN = "e2e-pin"
-WAIT_MS = 20_000  # longest wait for a screen (the tutorial waits for its 6-second timer)
+WAIT_MS = 200_000 if FULL_DURATION else 20_000
 INDEX_HTML = ROOT / "frontend" / "dist" / "index.html"
 
 
@@ -62,18 +66,13 @@ def server(tmp_path):
         "DB_PATH": str(tmp_path / "e2e.db"),
         "TIME_SCALE": str(TIME_SCALE),
         "ADMIN_PIN": PIN,
-        "LLM_PROVIDER": "fake",  # canned chatbot replies, no network
-        "ASK_MANIP_CHECK": "true",
+        "CODE_RUNNER": os.environ.get("E2E_CODE_RUNNER", "local"),
         "ALLOW_REMOTE_ADMIN": "false",
-        # 50 s x 0.05 = a 2.5-second lock: enough time to try the hint (fill + Run) before the timer opens it,
-        # and the timer still opens the second lock well before the 9-second training problem ends.
-        "HINT_UNLOCK_SECONDS": "50",
-        "HINT_UNLOCK_REQUIRES_RUN": "true",
     }
     env.pop("LLM_API_KEY", None)
     process = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--port", str(port)],
-        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        cwd=ROOT, env=env,
     )
     base_url = f"http://127.0.0.1:{port}"
     try:
@@ -115,6 +114,7 @@ def test_full_session_in_a_real_browser(server, browser):
     protection = texts["protection"]
     problems = load_problems()
     screenshot_dir = os.environ.get("E2E_SCREENSHOT_DIR")
+    rehearsal_start = time.monotonic()
 
     # --- 1. Experimenter: log in and create P01 (default assignment: order A, rotation 0) ---
     admin_context = browser.new_context()
@@ -122,11 +122,15 @@ def test_full_session_in_a_real_browser(server, browser):
     admin.goto(f"{server}/admin")
     admin.get_by_label("PIN").fill(PIN)
     admin.get_by_role("button", name="Log in").click()
-    expect(admin.get_by_text("Pilot mode: TIME_SCALE = 0.05")).to_be_visible()
+    if FULL_DURATION:
+        expect(admin.get_by_role("checkbox", name="Pilot session")).to_be_checked()
+        expect(admin.get_by_text("Pilot mode: TIME_SCALE", exact=False)).to_have_count(0)
+    else:
+        expect(admin.get_by_text("Pilot mode: TIME_SCALE = 0.1")).to_be_visible()
     admin.get_by_role("button", name="Create session P01").click()
     participant_link = admin.locator(".created-session a")
     expect(participant_link).to_be_visible()
-    expect(admin.get_by_text("reachable (test prompt answered in")).to_be_visible()  # LLM status box, fake provider
+    expect(admin.get_by_text("paper-aligned-v1, pilot", exact=False)).to_be_visible()
     if screenshot_dir:
         admin.screenshot(path=os.path.join(screenshot_dir, "admin_start.png"), full_page=True)
 
@@ -137,7 +141,6 @@ def test_full_session_in_a_real_browser(server, browser):
     page = browser.new_context(permissions=["clipboard-read", "clipboard-write"]).new_page()
     page.goto(server + "/s/" + participant_url.split("/s/")[1])
     fullscreen_entered = False
-    chat_texts = tutor["chat"]
 
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
@@ -154,7 +157,7 @@ def test_full_session_in_a_real_browser(server, browser):
 
     def snap(step):
         if screenshot_dir:
-            page.screenshot(path=os.path.join(screenshot_dir, f"{step['index']:02d}_{step['type']}.png"), full_page=True)
+            page.screenshot(path=os.path.join(screenshot_dir, f"{step['index']:02d}_{step['type']}.png"), full_page=True, animations="disabled")
 
     for step in build_plan(blocks_for("A", 0), TIME_SCALE):
         kind = step["type"]
@@ -164,6 +167,7 @@ def test_full_session_in_a_real_browser(server, browser):
 
         if kind == "consent":
             wait_for(heading(texts["consent"]["title"]))
+            expect(page.get_by_text("Withdrawal reference", exact=False)).to_be_visible()
             snap(step)
             button(texts["consent"]["button"]).click()  # also asks for full screen (the browser may refuse)
             wait_for(heading(texts["background"]["title"]))
@@ -205,8 +209,32 @@ def test_full_session_in_a_real_browser(server, browser):
             # PrintScreen hides the screen for 2 seconds (last: the cover would catch the clicks above).
             page.keyboard.press("PrintScreen")
             expect(page.locator(".cover", has_text=protection["screenshot"])).to_be_visible()
-            # No Submit: the 6-second timer submits automatically (reason "timeout"), and a toast says so.
+            # No Submit: the 12-second timer submits automatically (reason "timeout"), and a toast says so.
             wait_for(page.get_by_text(ui["timeout_submitted"]))
+
+        elif kind == "pre_test":
+            expect(page.get_by_text(ui["no_help"])).to_be_visible()
+            expect(page.get_by_role("timer")).to_be_visible()
+            expect(page.locator(".tutor")).to_have_count(0)
+            snap(step)
+            pre_answers = problem.reference_blanks
+            if problem.id == "sw_pre":
+                pre_answers = [pre_answers[0], "range(1, len(steps) - k + 1)",
+                               "total - steps[i-1] + steps[i+k-1]", pre_answers[3]]
+            if problem.id == "ps_pre":
+                pre_answers = ["[0] * (len(sales) + 1)", "range(-1, len(sales) - 1)", "prefix[day] + sales[day + 1]",
+                               "prefix[j] - (prefix[i - 1] if i else 0)"]
+            if FULL_DURATION and step["block_index"] == 1:
+                pre_answers = pre_answers[:1] + ["", "", ""]
+            fill_blanks(pre_answers)
+            if step["block_index"] == 1:
+                page.reload()
+                wait_for(heading(problem.title))
+                expect(page.get_by_label("Blank 1")).to_have_value(problem.reference_blanks[0])
+            if FULL_DURATION and step["block_index"] == 1:
+                wait_for(page.get_by_text(ui["timeout_submitted"]))
+            else:
+                button(ui["submit_button"]).click()
 
         elif kind == "version_intro":
             wait_for(page.get_by_text(texts["version_intro"][step["version"]]))
@@ -218,34 +246,32 @@ def test_full_session_in_a_real_browser(server, browser):
         elif kind == "training":
             first_problem = problem.id.endswith("train1")
             hints = page.locator(".hint")
-            if step["version"] == "answer_first":  # the chatbot (fake provider): one question per problem
-                question = "How should I start?" if first_problem else "Give me the full solution code"
-                page.get_by_label(chat_texts["placeholder"]).fill(question)
-                button(chat_texts["send_button"]).click()
-                expected = "fake tutor" if first_problem else problem.reference_blanks[0]
-                wait_for(page.locator(".chat-message.assistant", has_text=expected))
-                expect(page.get_by_text(chat_texts["typing"])).to_have_count(0)  # the reply is complete
-            elif step["version"] == "system" and first_problem:  # levels 1 and 2, with both kinds of unlock
-                ask_button, locked_button = button(tutor["ask_button"]), button(tutor["locked_button"])
-                ask_button.click()
+            expect(page.get_by_role("complementary", name=tutor["title"])).to_be_visible()
+            expect(hints).to_have_count(0)
+            if step["version"] == "answer_first" and first_problem:
+                button(tutor["ask_button"]).click()
                 expect(hints).to_have_count(1)
-                expect(locked_button).to_be_disabled()  # try this hint first (SPEC §6.1.1)
-                expect(page.locator(".hint-lock")).to_contain_text("click Run to unlock the next hint, or wait 0:0")
-                fill_blanks(problem.reference_blanks)
-                button(ui["run_button"]).click()
-                expect(ask_button).to_be_enabled()  # unlocked by the attempt: blanks changed + Run
-                ask_button.click()
-                expect(hints).to_have_count(2)
-                expect(locked_button).to_be_disabled()
-                if screenshot_dir:  # the locked state (waiting for the timer, so the screenshot's time does not matter)
-                    page.screenshot(path=os.path.join(screenshot_dir, f"{step['index']:02d}_training_locked.png"))
-                expect(ask_button).to_be_enabled(timeout=WAIT_MS)  # unlocked by the timer (2.5 s)
-            elif step["version"] == "learner" and first_problem:  # opens the detailed hint directly
+                expect(hints.locator("pre")).to_contain_text(problem.reference_blanks[0])
+                expect(button(tutor["ask_button"])).to_be_disabled()
+            elif step["version"] == "system" and first_problem:
+                for level in range(1, 5):
+                    button(tutor["ask_button"]).click()
+                    expect(hints).to_have_count(level)
+                expect(button(tutor["ask_button"])).to_be_disabled()
+            elif step["version"] == "learner" and first_problem:
                 button(tutor["level_labels"]["3"]).click()
                 wait_for(page.locator(".hint h3", has_text=tutor["level_labels"]["3"]))
-            fill_blanks(problem.reference_blanks)
+                expect(hints).to_have_count(1)
+            training_answers = problem.reference_blanks
+            if problem.id == "tp_train2":
+                training_answers = [*training_answers[:2], "word.__getitem__(left) != word.__getitem__(right)",
+                                    training_answers[3]]
+            fill_blanks(training_answers)
             snap(step)
-            button(ui["submit_button"]).click()
+            if FULL_DURATION and problem.id == "sw_train2":
+                wait_for(page.get_by_text(ui["timeout_submitted"]))
+            else:
+                button(ui["submit_button"]).click()
 
         elif kind == "post_test":
             answers = list(problem.reference_blanks)
@@ -266,12 +292,15 @@ def test_full_session_in_a_real_browser(server, browser):
                 # Pasting in a blank does nothing: participants type their answers.
                 page.evaluate("navigator.clipboard.writeText('copied text')")
                 page.get_by_label("Blank 1").focus()
-                page.keyboard.press("Control+V")
+                page.keyboard.press("Meta+V" if sys.platform == "darwin" else "Control+V")
                 expect(page.get_by_text(protection["paste_blocked"])).to_be_visible()
                 expect(page.get_by_label("Blank 1")).to_have_value("")
             fill_blanks(answers)
             snap(step)
-            button(ui["submit_button"]).click()
+            if FULL_DURATION and problem.id == "ps_post1":
+                wait_for(page.get_by_text(ui["timeout_submitted"]))
+            else:
+                button(ui["submit_button"]).click()
             if "" in answers:  # an empty blank: Submit asks first (error prevention), in the page, not a pop-up
                 wait_for(page.get_by_role("alertdialog", name=ui["confirm_one"]))
                 if screenshot_dir:
@@ -281,7 +310,14 @@ def test_full_session_in_a_real_browser(server, browser):
         elif kind == "prediction":
             wait_for(page.get_by_text(texts["prediction"]["question"]))
             expect(button(ui["continue_button"])).to_be_disabled()  # nothing is pre-selected
-            page.get_by_role("radio", name="2", exact=True).check()
+            estimate = page.get_by_role("spinbutton", name=texts["prediction"]["input_label"])
+            expect(estimate).to_have_value("")
+            estimate.fill("101")
+            expect(button(ui["continue_button"])).to_be_disabled()
+            if step["block_index"] == 1:
+                estimate.fill("0")
+                expect(button(ui["continue_button"])).to_be_enabled()
+            estimate.fill("90")
             expect(button(ui["continue_button"])).to_be_enabled()
             snap(step)
             button(ui["continue_button"]).click()
@@ -292,8 +328,9 @@ def test_full_session_in_a_real_browser(server, browser):
             button(ui["continue_button"]).click()  # nothing answered yet: warning
             wait_for(page.get_by_text(ui["answer_all"]))
             statements = [item["text"] for item in questionnaire["items"]] + [questionnaire["manip_check"]["question"]]
-            for statement in statements:
-                page.get_by_role("radio", name=f"{statement}: 4", exact=True).check()
+            values = [6, 7, 5, 4, 3, 7, 2, 4] if FULL_DURATION else [4] * 8
+            for statement, value in zip(statements, values):
+                page.get_by_role("radio", name=f"{statement}: {value}", exact=True).check()
             snap(step)
             button(ui["continue_button"]).click()
 
@@ -313,10 +350,10 @@ def test_full_session_in_a_real_browser(server, browser):
             wait_for(page.get_by_text(texts["done"]))
             snap(step)
 
-    # --- 3. Experimenter: the sessions list shows the chat use, and the exports contain the session ---
+    # --- 3. Experimenter: inspect the completed session and raw exports ---
     admin.reload()
     sessions_table = admin.locator(".admin-table.clickable")
-    expect(sessions_table.get_by_text("2 ($")).to_be_visible()  # 2 chat messages (cost)
+    expect(sessions_table.get_by_text("pilot", exact=True)).to_be_visible()
     expect(sessions_table.get_by_text("left the window 1× (")).to_be_visible()  # protection counters
     expect(sessions_table.get_by_text("paste blocked 1×")).to_be_visible()
     if screenshot_dir:
@@ -330,22 +367,8 @@ def test_full_session_in_a_real_browser(server, browser):
         ("3", "learner", "prefix_sums"),
     ]
     assert [float(row["post_score"]) for row in blocks] == [100.0, 100.0, 87.5]
-    assert [(row["predicted"], row["post_solved"], row["gap"]) for row in blocks] == [
-        ("2", "2", "0"), ("2", "2", "0"), ("2", "1", "1"),  # block 3: one post-test problem not solved
-    ]
-    # Block 1 (answer_first): help measures from the chat. Problem 1 got a hint, problem 2 the full solution at once.
-    chat_block = blocks[0]
-    assert (chat_block["full_solution_share"], chat_block["jumped_to_solution_count"]) == ("0.5", "1")
-    assert (chat_block["help_requests"], chat_block["llm_messages"], chat_block["highest_level_max"]) == ("2", "2", "")
-    assert float(chat_block["llm_cost_usd"]) > 0 and float(chat_block["llm_mean_latency_ms"]) >= 0
-    assert (blocks[1]["highest_level_max"], blocks[1]["help_requests"], blocks[1]["llm_messages"]) == ("2", "2", "")
-    # Block 2 (system): level 1's lock opened by the attempt, level 2's by the timer (logged at the submission).
-    assert (blocks[1]["unlock_by_attempt_count"], blocks[1]["unlock_by_timer_count"]) == ("1", "1")
-    assert float(blocks[1]["mean_time_between_hints_s"]) > 0
-    assert (blocks[2]["highest_level_max"], blocks[2]["help_requests"]) == ("3", "1")
-    assert (blocks[2]["unlock_by_attempt_count"], blocks[2]["mean_time_between_hints_s"]) == ("0", "")  # learner
-    assert all(blocks[0][column] == "" for column in ["unlock_by_attempt_count", "mean_time_between_hints_s"])
-    assert all(row["perceived_control"] == "4.0" and row["manip_check"] == "4" for row in blocks)
+    assert [int(row["predicted"]) for row in blocks] == [90, 90, 90]
+    assert [int(row["manip_check"]) for row in blocks] == [4, 4, 4]
     # Protection (SPEC §4.1): block 1's post-test had one absence and one blocked paste; the tutorial's PrintScreen
     # and full-screen exit are not in a block (they are in events.csv).
     assert (blocks[0]["focus_lost_count_post"], blocks[0]["paste_blocked_count"]) == ("1", "1")
@@ -355,19 +378,71 @@ def test_full_session_in_a_real_browser(server, browser):
     assert [(row["focus_lost_count_post"], row["paste_blocked_count"]) for row in blocks[1:]] == [("0", "0"), ("0", "0")]
 
     _, events = read_csv(admin_context, f"{server}/api/admin/export/events.csv")
-    chat_log = [json.loads(e["payload"]) for e in events if e["type"] == "llm_message"]
-    assert [m["participant_text"] for m in chat_log] == ["How should I start?", "Give me the full solution code"]
-    assert [m["contains_solution"] for m in chat_log] == [False, True]  # the second reply has the full code
-    assert all(m["error"] is None and m["cancelled"] is False and m["prompt_version"] for m in chat_log)
+    types = {e["type"] for e in events}
+    assert types.isdisjoint({"llm_message", "hint_locked", "hint_unlocked", "help_request_blocked"})
+    helps = [json.loads(e["payload"]) for e in events if e["type"] == "help_requested"]
+    assert [(h["mode"], h["level_shown"]) for h in helps] == [
+        ("answer_first", 4), *[("system", i) for i in range(1, 5)], ("learner", 3)
+    ]
+    questionnaires = [json.loads(e["payload"]) for e in events if e["type"] == "questionnaire_submitted"]
+    raw_imi = [6, 7, 5, 4, 3, 7, 2] if FULL_DURATION else [4] * 7
+    assert questionnaires == [{**{f"imi_pc_{i}": v for i, v in enumerate(raw_imi, 1)}, "manip_check": 4}] * 3
     protection_log = [(e["type"], json.loads(e["payload"])) for e in events if e["step_index"] == "2"]  # the tutorial
     assert ("copy_attempt", {"action": "context_menu", "area": "problem"}) in protection_log
     assert ("screenshot_key", {}) in protection_log
     assert protection_log.count(("fullscreen_exit", {})) == (2 if fullscreen_entered else 0)
 
     _, attempts = read_csv(admin_context, f"{server}/api/admin/export/attempts.csv")
-    assert len(attempts) == 13  # tutorial + 3 x (2 train + 2 post)
+    assert len(attempts) == 16  # tutorial + 3 x (1 pre + 2 train + 2 post)
+    assert [(a["problem_id"], a["score"], a["submit_reason"]) for a in attempts if a["role"] == "pre"] == [
+        ("tp_pre", "25", "timeout") if FULL_DURATION else ("tp_pre", "100", "submit"),
+        ("sw_pre", "100", "submit"), ("ps_pre", "100", "submit"),
+    ]
     assert (attempts[0]["problem_id"], attempts[0]["submit_reason"], attempts[0]["score"]) == ("tutorial", "timeout", "100")
+    assert {attempt["scorer_version"] for attempt in attempts} == {SCORER_VERSION}
+    one_based = next(attempt for attempt in attempts if attempt["problem_id"] == "sw_pre")
+    assert one_based["grading_context"] == "one-based outgoing index"
+    inclusive = next(attempt for attempt in attempts if attempt["problem_id"] == "ps_pre")
+    assert inclusive["grading_context"] == "inclusive prefix indexed from zero"
+    provisional = next(attempt for attempt in attempts if attempt["problem_id"] == "tp_train2")
+    assert (provisional["score"], provisional["full_program_passed"], provisional["score_provisional"]) == ("75", "True", "True")
+    assert "unsupported syntax" in json.loads(provisional["review_reasons"])
+
+    accepted = {event["step_index"]: event for event in events if event["type"] == "problem_submission_pending"}
+    assert sum(event["type"] == "problem_submission_pending" for event in events) == len(accepted) == len(attempts)
+    for attempt in attempts:
+        event = accepted[attempt["step_index"]]
+        assert json.loads(event["payload"]) == {
+            "answers": [attempt[f"answer_{i}"] for i in range(1, 5)],
+            "reason": attempt["submit_reason"],
+            "submitted_at_ms": int(attempt["submitted_at_ms"]),
+        }
+        assert int(event["ts_server"]) >= int(attempt["submitted_at_ms"])
+        if attempt["submit_reason"] == "submit":
+            assert event["ts_server"] == attempt["submitted_at_ms"]
 
     _, participants = read_csv(admin_context, f"{server}/api/admin/export/participants.csv")
     assert (participants[0]["status"], participants[0]["years_programming"]) == ("completed", "2.5")
     assert participants[0]["debrief_comment"] == "Automatic end-to-end test."
+
+
+    assert participants[0]["is_pilot"] == "True"
+    assert float(participants[0]["time_scale"]) == TIME_SCALE
+    export_names = ["participants.csv", "blocks.csv", "attempts.csv", "events.csv", "responses.csv", "dump.json"]
+    export_dir = os.environ.get("E2E_EXPORT_DIR")
+    for filename in export_names:
+        link = admin.get_by_role("link", name=filename, exact=True)
+        expect(link).to_be_visible()
+        endpoint = link.get_attribute("href")
+        assert endpoint == f"/api/admin/export/{filename}"
+        response = admin_context.request.get(f"{server}{endpoint}")
+        assert response.ok and response.headers["cache-control"] == "no-store"
+        assert participant_url.split("/s/")[1] not in response.text()
+        if export_dir:
+            from pathlib import Path
+
+            (Path(export_dir) / filename).write_bytes(response.body())
+    if FULL_DURATION:
+        durations = {row["problem_id"]: float(row["duration_s"]) for row in attempts if row["submit_reason"] == "timeout"}
+        assert durations == {"tutorial": 120, "tp_pre": 120, "sw_train2": 180, "ps_post1": 120}
+        assert time.monotonic() - rehearsal_start >= sum(durations.values())

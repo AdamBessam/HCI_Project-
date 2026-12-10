@@ -1,5 +1,7 @@
 # Design of the participant interface
 
+> **Historical.** This file and its original screenshots describe the earlier interface. See [SPEC.md](SPEC.md) for the corrected participant flow and [README.md](README.md) for updated captures.
+
 This file explains why the participant screens look the way they do (SPEC §3.2, v3 Change 3). Each choice is linked
 to an HCI principle, mostly Nielsen's ten usability heuristics, written **H1–H10** below:
 

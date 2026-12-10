@@ -9,6 +9,7 @@ Each call is {"ok", "value", "value_repr", "error", "stdout"} (see runner.CallRe
 import contextlib
 import io
 import json
+import os
 import sys
 import traceback
 
@@ -49,6 +50,15 @@ def call_function(func, args) -> dict:
 
 
 def main() -> None:
+    if "--local-limits" in sys.argv and os.name == "posix":
+        import resource
+
+        resource.setrlimit(resource.RLIMIT_CPU, (3, 3))
+        try:
+            memory = 512 * 1024 * 1024
+            resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+        except (ValueError, OSError):
+            pass  # macOS does not support RLIMIT_AS.
     request = json.loads(sys.stdin.read())
     output = {"error": "", "calls": []}
 

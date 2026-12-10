@@ -9,10 +9,8 @@ reply as they arrive, then one last Chunk with the token counts. It raises LLMEr
 `solution_code` is only used by the fake provider (so that one of its replies is a real full solution);
 the real provider never sends it.
 
-The API key lives in memory only. run.py calls set_api_key(); otherwise LLM_API_KEY is taken from the
-environment, and removed from it at once so that child processes (the sandbox that runs participant code)
-can never read it. The key is never written to disk, logged, sent to the browser or exported.
-Requests contain only the prompt and the chat text: never the participant code (P07) or any identifier.
+The API key lives in memory only. LLM_API_KEY is taken from the environment and removed from it at once. The key is never written to disk, logged, sent to the browser or exported.
+Requests contain only the prompt and the chat text: with no participant identifier.
 """
 
 import asyncio

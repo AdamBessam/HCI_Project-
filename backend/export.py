@@ -1,4 +1,4 @@
-"""Exports for the analysis (SPEC §11): participants.csv, blocks.csv, attempts.csv, events.csv, dump.json.
+"""Versioned participant, block, attempt, event and response exports for research.
 
 CSV files are UTF-8, comma-separated, one header row. Empty cell = missing value.
 Timestamps are milliseconds since 1970 (server clock, except ts_client = browser clock).
@@ -7,34 +7,45 @@ Timestamps are milliseconds since 1970 (server clock, except ts_client = browser
 import csv
 import io
 import json
+from hashlib import sha256
 
 from sqlmodel import Session, select
 
+from backend import config
 from backend.db import now_ms
-from backend.metrics import BLOCK_COLUMNS, all_block_rows
+from backend.metrics import BLOCK_COLUMNS, MEASUREMENT_VERSION, SESSION_COLUMNS, all_block_rows, session_fields
 from backend.models import Attempt, Event, Participant, StepResponse
+from backend.provenance import SCORING_MODULES
 from backend.questionnaires import TECHNIQUES
 
+EXPORT_SCHEMA_VERSION = "research-export-v1"
+GRADING_COLUMNS = ["scorer_version", "grading_context", "review_reasons", "score_provisional"]
 BACKGROUND_FIELDS = ["years_programming", "python_level"] + [f"know_{t}" for t in TECHNIQUES] + ["ai_use"]
 
 PARTICIPANT_COLUMNS = (
-    ["participant_code", "number", "order_letter", "rotation"]
+    [*SESSION_COLUMNS, "number", "order_letter", "rotation"]
     + [f"block{b}_{field}" for b in (1, 2, 3) for field in ("version", "subtopic")]
     + ["time_scale", "status", "created_at_ms", "started_at_ms", "completed_at_ms"]
     + BACKGROUND_FIELDS
-    + ["debrief_comment"]
+    + ["debrief_comment", "provenance_status", "session_provenance"]
 )
 
 ATTEMPT_COLUMNS = (
-    ["participant_code", "attempt_id", "step_index", "block_index", "version", "subtopic", "problem_id", "role"]
+    [*SESSION_COLUMNS, "attempt_id", "step_index", "block_index", "version", "subtopic", "problem_id", "role"]
     + [f"answer_{i}" for i in range(1, 5)]
     + [f"step_{i}_correct" for i in range(1, 5)]
     + ["score", "full_program_passed", "needs_review", "submit_reason"]
     + ["started_at_ms", "submitted_at_ms", "duration_s"]
+    + GRADING_COLUMNS
 )
 
 EVENT_COLUMNS = [
-    "event_id", "participant_code", "ts_server", "ts_client", "type", "step_index", "block_index", "problem_id", "payload",
+    *SESSION_COLUMNS, "event_id", "ts_server", "ts_client", "type", "step_index", "block_index", "problem_id", "payload",
+]
+
+
+RESPONSE_COLUMNS = [
+    *SESSION_COLUMNS, "response_id", "step_index", "step_type", "block_index", "started_at_ms", "submitted_at_ms", "data",
 ]
 
 
@@ -50,13 +61,17 @@ def participants_by_id(db: Session) -> dict[int, Participant]:
     return {p.id: p for p in db.exec(select(Participant).order_by(Participant.number)).all()}
 
 
+def provenance_status(participant: Participant) -> str:
+    return participant.provenance["schema_version"] if participant.provenance else "legacy-unversioned"
+
+
 def participant_rows(db: Session) -> list[dict]:
     responses = db.exec(select(StepResponse).order_by(StepResponse.id)).all()
     rows = []
     for participant in participants_by_id(db).values():
         answers = {r.step_type: r.data for r in responses if r.participant_id == participant.id}
         row = {
-            "participant_code": participant.code,
+            **session_fields(participant),
             "number": participant.number,
             "order_letter": participant.order_letter,
             "rotation": participant.rotation,
@@ -66,6 +81,8 @@ def participant_rows(db: Session) -> list[dict]:
             "started_at_ms": participant.started_at_ms,
             "completed_at_ms": participant.completed_at_ms,
             "debrief_comment": answers.get("debrief", {}).get("comment"),
+            "provenance_status": provenance_status(participant),
+            "session_provenance": json.dumps(participant.provenance, ensure_ascii=False) if participant.provenance else None,
         }
         for block_index, (version, subtopic) in enumerate(participant.blocks, start=1):
             row[f"block{block_index}_version"] = version
@@ -76,14 +93,27 @@ def participant_rows(db: Session) -> list[dict]:
     return rows
 
 
+def attempt_grades(db: Session, participant_id: int | None = None) -> dict[int, dict]:
+    """Joined from immutable grading events. Historical attempts can have no event."""
+    statement = select(Event).where(Event.type == "attempt_graded").order_by(Event.id)
+    if participant_id is not None:
+        statement = statement.where(Event.participant_id == participant_id)
+    return {
+        event.payload["attempt_id"]: {key: event.payload.get(key) for key in GRADING_COLUMNS}
+        for event in db.exec(statement).all()
+    }
+
+
 def attempt_rows(db: Session) -> list[dict]:
     participants = participants_by_id(db)
+    grades = attempt_grades(db)
     rows = []
     for attempt in db.exec(select(Attempt).order_by(Attempt.participant_id, Attempt.step_index)).all():
         participant = participants[attempt.participant_id]
-        version, subtopic = participant.blocks[attempt.block_index - 1] if attempt.block_index else (None, None)
+        version, subtopic = (participant.blocks[attempt.block_index - 1]
+                             if attempt.block_index and 1 <= attempt.block_index <= len(participant.blocks) else (None, None))
         row = {
-            "participant_code": participant.code,
+            **session_fields(participant),
             "attempt_id": attempt.id,
             "step_index": attempt.step_index,
             "block_index": attempt.block_index,
@@ -100,8 +130,11 @@ def attempt_rows(db: Session) -> list[dict]:
             "duration_s": (attempt.submitted_at_ms - attempt.started_at_ms) / 1000,
         }
         for i in range(4):
-            row[f"answer_{i + 1}"] = attempt.answers[i]
-            row[f"step_{i + 1}_correct"] = attempt.step_results[i]
+            row[f"answer_{i + 1}"] = attempt.answers[i] if i < len(attempt.answers) else None
+            row[f"step_{i + 1}_correct"] = attempt.step_results[i] if i < len(attempt.step_results) else None
+        grade = grades.get(attempt.id)
+        if grade:
+            row.update(grade, review_reasons=json.dumps(grade["review_reasons"], ensure_ascii=False))
         rows.append(row)
     return rows
 
@@ -111,7 +144,7 @@ def event_rows(db: Session) -> list[dict]:
     return [
         {
             "event_id": event.id,
-            "participant_code": participants[event.participant_id].code,
+            **session_fields(participants[event.participant_id]),
             "ts_server": event.ts_server,
             "ts_client": event.ts_client,
             "type": event.type,
@@ -124,14 +157,59 @@ def event_rows(db: Session) -> list[dict]:
     ]
 
 
-def full_dump(db: Session) -> str:
-    """Every table, as JSON (plus the computed block metrics)."""
-    dump = {
+def response_rows(db: Session) -> list[dict]:
+    participants = participants_by_id(db)
+    return [
+        {
+            **session_fields(participants[response.participant_id]),
+            "response_id": response.id,
+            "step_index": response.step_index,
+            "step_type": response.step_type,
+            "block_index": response.block_index,
+            "started_at_ms": response.started_at_ms,
+            "submitted_at_ms": response.submitted_at_ms,
+            "data": json.dumps(response.data, ensure_ascii=False),
+        }
+        for response in db.exec(select(StepResponse).order_by(StepResponse.id)).all()
+    ]
+
+
+def export_manifest() -> dict:
+    files = [config.CONTENT_DIR / name for name in ("problems.json", "texts.json", "llm_prompts.json")]
+    files += [config.ROOT / "backend" / name for name in ("metrics.py", "plan.py", "questionnaires.py", "counterbalance.py", "runner.py", "harness.py",
+                  *(f"{module}.py" for module in SCORING_MODULES))]
+    return {
         "exported_at_ms": now_ms(),
-        "participants": [p.model_dump() for p in db.exec(select(Participant).order_by(Participant.number)).all()],
-        "attempts": [a.model_dump() for a in db.exec(select(Attempt).order_by(Attempt.id)).all()],
-        "step_responses": [r.model_dump() for r in db.exec(select(StepResponse).order_by(StepResponse.id)).all()],
-        "events": [e.model_dump() for e in db.exec(select(Event).order_by(Event.id)).all()],
+        "export_schema_version": EXPORT_SCHEMA_VERSION,
+        "measurement_version": MEASUREMENT_VERSION,
+        "snapshot_scope": "These file hashes and settings describe the exporter. Use each participant's stored provenance for the study build.",
+        "sha256": {str(path.relative_to(config.ROOT)): sha256(path.read_bytes()).hexdigest()
+                   for path in files if path.exists()},
+        "export_settings": {name: getattr(config, name) for name in (
+            "PROTOCOL_VERSION", "TIME_SCALE", "ASK_MANIP_CHECK", "HINT_UNLOCK_SECONDS", "HINT_UNLOCK_REQUIRES_RUN",
+            "INTEGRITY_AWAY_LIMIT_S", "CODE_RUNNER", "CODE_RUNNER_IMAGE",
+        ) if hasattr(config, name)},
+    }
+
+
+def full_dump(db: Session) -> str:
+    """Export plans and raw records with research join keys. The token grants access to the participant URL."""
+    participants = participants_by_id(db)
+    grades = attempt_grades(db)
+
+    def raw_rows(model):
+        return [{**record.model_dump(exclude={"participant_id"}), **session_fields(participants[record.participant_id])}
+                for record in db.exec(select(model).order_by(model.id)).all()]
+
+    dump = {
+        **export_manifest(),
+        "participants": [
+            {**p.model_dump(exclude={"token", "id"}), **session_fields(p), "provenance_status": provenance_status(p)}
+            for p in participants.values()
+        ],
+        "attempts": [{**row, **grades.get(row["id"], {})} for row in raw_rows(Attempt)],
+        "step_responses": raw_rows(StepResponse),
+        "events": raw_rows(Event),
         "blocks": all_block_rows(db),
     }
     return json.dumps(dump, ensure_ascii=False, indent=1)
@@ -143,5 +221,6 @@ EXPORTS = {
     "blocks.csv": (lambda db: to_csv(BLOCK_COLUMNS, all_block_rows(db)), "text/csv"),
     "attempts.csv": (lambda db: to_csv(ATTEMPT_COLUMNS, attempt_rows(db)), "text/csv"),
     "events.csv": (lambda db: to_csv(EVENT_COLUMNS, event_rows(db)), "text/csv"),
+    "responses.csv": (lambda db: to_csv(RESPONSE_COLUMNS, response_rows(db)), "text/csv"),
     "dump.json": (full_dump, "application/json"),
 }

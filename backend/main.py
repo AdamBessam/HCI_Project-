@@ -1,24 +1,27 @@
 """FastAPI application.
 
-On the study laptop: `python run.py` (asks for the OpenAI API key, then serves everything on port 8000,
-reachable from the local network). It needs the built frontend (`make build`).
+On the study laptop: `python run.py` serves the built frontend and API on port 8000.
 In development: `make dev` (this app with --reload on :8000, the Vite server on :5173 forwarding /api here).
 """
 
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 from backend import config, network
 from backend.db import create_tables
+from backend.provenance import build_snapshot, content_snapshot
 from backend.routes import admin, participant
+from backend.runner import RunnerUnavailable
 
 FRONTEND_DIST = config.ROOT / "frontend" / "dist"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    build_snapshot()
+    content_snapshot()
     create_tables()
     yield
 
@@ -27,6 +30,11 @@ app = FastAPI(title="Who Controls the Help?", lifespan=lifespan)
 app.include_router(participant.router)
 app.include_router(admin.public)
 app.include_router(admin.router)
+
+
+@app.exception_handler(RunnerUnavailable)
+async def code_runner_unavailable(_request: Request, error: RunnerUnavailable):
+    return JSONResponse(status_code=503, content={"detail": str(error)})
 
 
 @app.get("/api/health")
@@ -38,7 +46,7 @@ def health():
 @app.get("/{path:path}", include_in_schema=False)
 def frontend(path: str, request: Request):
     """Serve the built frontend. Pages like /s/<token> or /admin all get index.html."""
-    if path.startswith("api/"):
+    if path.startswith("api/") or path == "build-info.json":
         raise HTTPException(status_code=404, detail="Not found.")
     if (path == "admin" or path.startswith("admin/")) and not config.ALLOW_REMOTE_ADMIN and not network.is_local(request):
         return PlainTextResponse(admin.REMOTE_ADMIN_REFUSED, status_code=403)

@@ -1,12 +1,6 @@
-// Prediction before the post-test: how many of the 2 post-test problems the participant thinks they will
-// solve completely (0, 1 or 2). Nothing is pre-selected, so that a default answer cannot anchor the choice;
-// Continue stays disabled until the participant has chosen.
-
 import { useState } from "react";
 import type { PredictionTexts, SubmitAnswers, UiTexts } from "../types";
-import { ChoiceButtons, FormActions } from "./form";
-
-const CHOICES: [number, string][] = [0, 1, 2].map((value) => [value, String(value)]);
+import { FormActions } from "./form";
 
 interface Props {
   texts: PredictionTexts;
@@ -15,30 +9,36 @@ interface Props {
 }
 
 export default function PredictionStep({ texts, ui, onSubmit }: Props) {
-  const [predicted, setPredicted] = useState<number | null>(null);
+  const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  const predicted = Number(value);
+  const valid = value !== "" && Number.isInteger(predicted) && predicted >= 0 && predicted <= 100;
 
   return (
     <section className="card narrow">
-      <p className="lead">{texts.question}</p>
-
-      <div className="prediction-choices">
-        <ChoiceButtons
-          name="predicted"
-          label={texts.question}
-          options={CHOICES}
-          value={predicted}
-          onChange={setPredicted}
-          large
-        />
-      </div>
-
+      <h1 className="lead">{texts.question}</h1>
+      <p id="prediction-unit">{texts.unit_instruction}</p>
+      <label className="question-label" htmlFor="predicted">{texts.input_label}</label>
+      <input
+        id="predicted"
+        className="number-input"
+        type="number"
+        min={0}
+        max={100}
+        step={1}
+        inputMode="numeric"
+        aria-describedby="prediction-unit"
+        value={value}
+        disabled={busy}
+        onChange={(event) => setValue(event.target.value)}
+      />
       <FormActions
         buttonLabel={ui.continue_button}
         busy={busy}
-        disabled={predicted === null}
+        disabled={!valid}
         warning={null}
         onClick={() => {
+          if (!valid) return;
           setBusy(true);
           void onSubmit({ predicted });
         }}

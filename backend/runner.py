@@ -1,9 +1,4 @@
-"""Runs Python code in a separate process (SPEC §8.1).
-
-The code runs with `python -I` in a fresh temporary directory, with a 2-second timeout.
-On Linux/macOS we also cap CPU time and memory. The script executed in the child
-process is backend/harness.py.
-"""
+"""Runs exercise code in a restricted container or a trusted local subprocess."""
 
 import json
 import os
@@ -13,13 +8,30 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
+from backend import config
 from backend.content import Problem, clean_answer, fill_skeleton
 
 HARNESS_PATH = Path(__file__).with_name("harness.py")
+HARNESS_SOURCE = HARNESS_PATH.read_text(encoding="utf-8")
 RESULT_MARKER = "@@RESULT@@"  # keep in sync with harness.py
 TIMEOUT_S = 2
-MEMORY_LIMIT_BYTES = 512 * 1024 * 1024
+DOCKER_TIMEOUT_S = 10
+DOCKER_LIMITS = {
+    "network": "none",
+    "read-only": True,
+    "cap-drop": "ALL",
+    "security-opt": "no-new-privileges",
+    "user": "65534:65534",
+    "pids-limit": 16,
+    "memory": "128m",
+    "memory-swap": "128m",
+    "cpus": 1,
+    "tmpfs": "/tmp:rw,noexec,nosuid,nodev,size=1m,mode=1777",
+    "log-driver": "none",
+}
+DOCKER_ULIMITS = ("cpu=3:3", "fsize=131072:131072")
 MAX_DISPLAY_CHARS = 500  # what the Run button shows
 
 
@@ -43,51 +55,89 @@ class RunResult:
     timed_out: bool = False
 
 
-def _limit_resources() -> None:
-    """Linux/macOS only: called in the child process just before it starts."""
-    import resource
-
-    resource.setrlimit(resource.RLIMIT_CPU, (TIMEOUT_S, TIMEOUT_S + 1))
-    try:
-        resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
-    except (ValueError, OSError):
-        pass  # macOS does not support RLIMIT_AS; the timeout still applies
+class RunnerUnavailable(RuntimeError):
+    """The runner did not produce trustworthy execution evidence."""
 
 
 def child_environment() -> dict:
-    """The sandbox's environment: ours without any secret, so participant code cannot print the API key."""
-    return {name: value for name, value in os.environ.items() if name != "LLM_API_KEY"}
+    # Windows Python needs SystemRoot. Exercise code needs no environment from the web app.
+    return {"SystemRoot": os.environ["SystemRoot"]} if os.name == "nt" else {}
+
+
+def run_local(request: str) -> subprocess.CompletedProcess:
+    command = [sys.executable, "-I", "-X", "utf8", "-c", HARNESS_SOURCE, "--local-limits"]
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
+        return subprocess.run(command, input=request, capture_output=True, encoding="utf-8", errors="replace",
+                              cwd=temp_dir, env=child_environment(), timeout=TIMEOUT_S)
+
+
+def run_container(request: str) -> subprocess.CompletedProcess:
+    name = f"hci-run-{uuid4().hex}"
+    command = [
+        "docker", "run", "--rm", "--pull=never", "-i", "--name", name,
+        *(f"--{key}" if value is True else f"--{key}={value}" for key, value in DOCKER_LIMITS.items()),
+        *(f"--ulimit={limit}" for limit in DOCKER_ULIMITS), "--workdir=/tmp",
+        config.CODE_RUNNER_IMAGE, "sh", "-c",
+        f'timeout {TIMEOUT_S}s python -I -X utf8 -c "$1" > /tmp/result 2>&1; code=$?; cat /tmp/result; exit "$code"',
+        "hci-runner", HARNESS_SOURCE,
+    ]
+    try:
+        process = subprocess.run(command, input=request, capture_output=True, encoding="utf-8", errors="replace",
+                                 timeout=DOCKER_TIMEOUT_S)
+    except subprocess.TimeoutExpired as exc:
+        # Killing the Docker CLI does not necessarily stop the container.
+        try:
+            subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        raise RunnerUnavailable("The container runner did not respond in time.") from exc
+    except OSError as exc:
+        raise RunnerUnavailable("The Docker runner could not start.") from exc
+
+    if process.returncode in (125, 126, 127):
+        raise RunnerUnavailable("The Docker runner could not start. Check the service and local runner image.")
+    return process
 
 
 def run_function(code: str, function_name: str, args_list: list[list]) -> RunResult:
-    """Define `code` in a fresh Python process, then call function_name(*args) for each args."""
+    """Define the code in a fresh process, then call function_name(*args) for each example."""
     request = json.dumps({"code": code, "function_name": function_name, "args_list": args_list})
-    command = [sys.executable, "-I", "-X", "utf8", str(HARNESS_PATH)]
+    try:
+        process = run_container(request) if config.CODE_RUNNER == "docker" else run_local(request)
+    except subprocess.TimeoutExpired:
+        return RunResult(error=f"Time limit exceeded ({TIMEOUT_S} s). Is there an infinite loop?", timed_out=True)
+    except OSError as exc:
+        raise RunnerUnavailable("The code runner could not start.") from exc
+    if process.returncode == 124:
+        return RunResult(error=f"Time limit exceeded ({TIMEOUT_S} s). Is there an infinite loop?", timed_out=True)
 
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
-        try:
-            process = subprocess.run(
-                command,
-                input=request,
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
-                cwd=temp_dir,
-                env=child_environment(),
-                timeout=TIMEOUT_S,
-                preexec_fn=_limit_resources if os.name == "posix" else None,
-            )
-        except subprocess.TimeoutExpired:
-            return RunResult(error=f"Time limit exceeded ({TIMEOUT_S} s). Is there an infinite loop?", timed_out=True)
+    if process.returncode == 0:
+        lines = process.stdout.splitlines()
+        if lines and lines[-1].startswith(RESULT_MARKER):
+            try:
+                data = json.loads(lines[-1][len(RESULT_MARKER):])
+                rows = data["calls"]
+                error = data["error"]
+                if (type(data) is dict and set(data) == {"calls", "error"}
+                        and isinstance(error, str) and isinstance(rows, list)
+                        and len(rows) == (0 if error else len(args_list))
+                        and all(valid_call_result(row) for row in rows)):
+                    return RunResult(calls=[CallResult(**row) for row in rows], error=error)
+            except (ValueError, KeyError, TypeError):
+                pass
 
-    for line in reversed(process.stdout.splitlines()):
-        if line.startswith(RESULT_MARKER):
-            data = json.loads(line[len(RESULT_MARKER):])
-            return RunResult(calls=[CallResult(**call) for call in data["calls"]], error=data["error"])
+    # Crashes, interrupted output and malformed envelopes have no usable judgment.
+    raise RunnerUnavailable("The code runner did not return a complete result.")
 
-    # No result line: the process crashed or was killed (e.g. memory limit, os._exit).
-    last_error_line = process.stderr.strip().splitlines()[-1:] or [""]
-    return RunResult(error=f"The program stopped unexpectedly. {last_error_line[0]}".strip())
+
+def valid_call_result(row) -> bool:
+    if not isinstance(row, dict) or not isinstance(row.get("stdout"), str):
+        return False
+    if row.get("ok") is True:
+        return set(row) == {"ok", "value", "value_repr", "stdout"} and isinstance(row["value_repr"], str)
+    return row.get("ok") is False and set(row) == {"ok", "error", "stdout"} and bool(
+        isinstance(row["error"], str) and row["error"]
+    )
 
 
 def truncate(text: str, limit: int = MAX_DISPLAY_CHARS) -> str:

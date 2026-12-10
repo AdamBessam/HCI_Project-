@@ -9,16 +9,17 @@ import { BlocksTable } from "./SessionList";
 const ORDER_LETTERS = ["A", "B", "C", "D", "E", "F"];
 
 interface Props {
-  llmDown: boolean; // the last LLM test failed: warn (a pilot session can still be created)
+  scaledTimers: boolean;
   refreshKey: number; // incremented when sessions are deleted so the next code and preview update
   onCreated: (code: string) => void;
 }
 
-export default function NewSession({ llmDown, refreshKey, onCreated }: Props) {
+export default function NewSession({ scaledTimers, refreshKey, onCreated }: Props) {
   const [orderLetter, setOrderLetter] = useState<string | null>(null); // null = default for the number
   const [rotation, setRotation] = useState<number | null>(null);
   const [preview, setPreview] = useState<NextSession | null>(null);
   const [created, setCreated] = useState<SessionSummary | null>(null);
+  const [isPilot, setIsPilot] = useState(true);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -35,7 +36,7 @@ export default function NewSession({ llmDown, refreshKey, onCreated }: Props) {
   async function create() {
     setBusy(true);
     try {
-      const session = await createSession(orderLetter, rotation);
+      const session = await createSession(orderLetter, rotation, scaledTimers || isPilot);
       setCreated(session);
       setCopied(false);
       setOrderLetter(null);
@@ -85,12 +86,11 @@ export default function NewSession({ llmDown, refreshKey, onCreated }: Props) {
             </label>
           </div>
           <BlocksTable blocks={preview.blocks} />
-          {llmDown && (
-            <p className="llm-down">
-              Warning: the LLM is unreachable (see "LLM status"), so the version 1 chatbot will not answer. You can still
-              create the session for a pilot.
-            </p>
-          )}
+          <label>
+            <input type="checkbox" checked={scaledTimers || isPilot} disabled={scaledTimers}
+                   onChange={(event) => setIsPilot(event.target.checked)} />
+            Pilot session
+          </label>
           <div className="actions">
             <button type="button" className="primary" disabled={busy} onClick={create}>
               Create session {preview.code}
@@ -100,7 +100,8 @@ export default function NewSession({ llmDown, refreshKey, onCreated }: Props) {
       )}
       {created && (
         <div className="created-session">
-          Session <strong>{created.code}</strong> created (order {created.order_letter}, rotation {created.rotation}).
+          Session <strong>{created.code}</strong> created ({created.protocol_version}, {created.is_pilot ? "pilot" : "study"},
+          order {created.order_letter}, rotation {created.rotation}).
           Participant URL (type it on the participant's laptop):{" "}
           <a href={participantUrl} target="_blank" rel="noreferrer">
             {participantUrl}
