@@ -97,6 +97,7 @@ def no_answers(data: dict) -> dict:
 CHECKS = {
     "consent": check_consent,
     "background": check_background,
+    "guide": no_answers,
     "version_intro": no_answers,
     "prediction": check_prediction,
     "questionnaire": check_questionnaire,

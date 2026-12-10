@@ -27,9 +27,10 @@ HINT_LEVELS = (1, 2, 3, 4)  # small hint, hint, detailed hint, full solution (SP
 FULL_SOLUTION = 4  # the last level: no lock after it (SPEC §6.1.1)
 
 # Event types the browser is allowed to send. All other events are logged by the server itself.
+# guide_opened / guide_closed: the "?" button in the header that shows the session guide again (SPEC §3.2).
 # The last 6 are the screenshot and copy protection (SPEC §4.1); focus_lost / focus_back replace visibility_changed.
 CLIENT_EVENT_TYPES = {
-    "problem_shown", "blank_changed",
+    "problem_shown", "blank_changed", "guide_opened", "guide_closed",
     "copy_attempt", "paste_blocked", "focus_lost", "focus_back", "screenshot_key", "fullscreen_exit",
 }
 

@@ -7,7 +7,8 @@ A step is a plain dict:
 `time_limit_s` is already multiplied by TIME_SCALE, and is None for untimed steps.
 Only steps with a `problem_id` have an enforced timer; the break countdown is soft.
 
-v2: there is no pre-test any more (27 steps). The `*_pre` problems stay in problems.json but are not used.
+v2: there is no pre-test any more. The `*_pre` problems stay in problems.json but are not used.
+v3: a "guide" step (how the session works) comes between the background and the tutorial: 28 steps.
 """
 
 # Base time limits in seconds, before TIME_SCALE. Step types not listed here are untimed.
@@ -64,6 +65,7 @@ def build_plan(blocks, time_scale=1.0):
     steps = [
         make_step("consent", time_scale),
         make_step("background", time_scale),
+        make_step("guide", time_scale),
         make_step("tutorial", time_scale, problem_id="tutorial"),
     ]
     for block_index, (version, subtopic) in enumerate(blocks, start=1):

@@ -102,7 +102,9 @@ so the visual design must not become a second difference between conditions.
   Light theme, neutral palette with one accent colour, text contrast at least 4.5:1 (WCAG AA). System UI font for
   text; monospace for code ("JetBrains Mono", fallback Consolas), at least 15 px. Respect `prefers-reduced-motion`.
 - **Header on every screen:** "Part 1 of 3", the step name ("Practice" / "Test" / "Questions"), the timer on the
-  right, and a thin progress bar for the whole session. **Never show version names.**
+  right, and a thin progress bar for the whole session. **Never show version names.** From the tutorial to the last
+  questionnaire, a "?" button next to the timer shows the `guide` text again in a dialog (timers keep running;
+  logged as `guide_opened` / `guide_closed`).
 - **Training layout:** problem and code on the left (about 60%), "AI Tutor" panel on the right (about 40%), same size
   and position in all versions; it stacks vertically below 1100 px wide. **Post-test:** the same layout without the
   tutor panel, code area centred, with a clear "No help in this part" label.
@@ -139,6 +141,7 @@ When a session is created, the server builds a **linear plan** (list of steps) f
 ```
 consent
 background
+guide
 tutorial
 block 1:  version_intro → training(problem 1) → training(problem 2) → prediction
           → post_test(problem 1) → post_test(problem 2) → questionnaire
@@ -149,12 +152,13 @@ debrief
 done
 ```
 
-That is 27 steps: consent, background, tutorial, 3 × 7 block steps, break (after block 2), debrief, done.
+That is 28 steps: consent, background, guide, tutorial, 3 × 7 block steps, break (after block 2), debrief, done.
 
 | Step type | Content | Time limit (× TIME_SCALE) |
 |---|---|---|
 | `consent` | Consent text + "I agree" button (it also requests full screen, §4.1) | none |
 | `background` | Background questions (§9) | none |
+| `guide` | "How this session works": the 3 parts and what happens in each, that the tutor works differently in each part (without saying how), how the problems and the timer work, the rules (§4.1), the break, and that the next problem is practice. Same text for everyone, from `texts.json` `guide`. Button "Start the practice problem" | none |
 | `tutorial` | Neutral practice problem (find the max of a list) showing the skeleton, blanks, Run button and timer. **No tutor panel** in the tutorial. Not scored for the study. | 120 s |
 | `version_intro` | Explains how help works in this block (text per version in `texts.json`). Button "Start" | none |
 | `training` | 1 problem + tutor panel in this block's mode (§6) | 180 s per problem |
@@ -482,6 +486,7 @@ Event types (at least):
 `session_created, consent_given, background_submitted, step_started, problem_shown, blank_changed (debounced 1 s, payload: blank index + value), code_run (payload: output or error), help_requested (payload: mode, level_shown), problem_submitted (payload: answers, reason submit|timeout), prediction_submitted, questionnaire_submitted, break_started, break_ended, debrief_submitted, session_completed, admin_override`,
 for the chatbot (§6.2): `llm_message, llm_error, llm_limit_reached`,
 for the system tutor's lock (§6.1.1): `hint_locked, hint_unlocked, help_request_blocked`,
+for the "?" button (§3.2): `guide_opened, guide_closed`,
 and for the protection (§4.1): `copy_attempt, paste_blocked, focus_lost, focus_back, screenshot_key, fullscreen_exit`.
 
 Logging must never block the UI: the client batches events and retries if the request fails.

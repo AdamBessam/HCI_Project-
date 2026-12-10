@@ -48,6 +48,7 @@
     "steps": {
       "consent": "Consent",
       "background": "About you",
+      "guide": "How it works",
       "tutorial": "Practice problem",
       "version_intro": "Introduction",
       "training": "Practice",
@@ -109,6 +110,29 @@
       "weekly": "Weekly",
       "daily": "Daily"
     }
+  },
+
+  "guide": {
+    "_note": "The 'How this session works' page (SPEC 3.2), shown once after 'About you' and again from the '?' button in the header. Keep it the same for everyone: never describe how the three tutors differ or what the study expects. **bold** is allowed.",
+    "title": "How this session works",
+    "intro": "The session has 3 parts. Each part covers a different programming technique.",
+    "parts_title": "In each part",
+    "parts": [
+      "**Practice with the AI tutor:** 2 problems. You can use the tutor's help if you want.",
+      "**One quick question:** how many of the next test problems you think you will solve.",
+      "**Test:** 2 new problems on the same technique, **without** the tutor.",
+      "**A few short questions** about the tutor in that part."
+    ],
+    "paragraphs": [
+      "**The tutor works differently in each part.** A short introduction at the start of each part explains how to use it.",
+      "**The problems:** fill in the blanks in the Python code. Press **Run** to try your code on the example, then **Submit**. When the timer reaches 0, your answers are submitted automatically. It is fine if you do not finish a problem.",
+      "**Please:** stay in this window, do not take screenshots or copy the exercises, and do not use other tools or websites.",
+      "There is a short break before the last part. If you have a question at any time, ask the experimenter."
+    ],
+    "next": "First, you will do one practice problem that does not count, so you can get used to the screen.",
+    "button": "Start the practice problem",
+    "help_button": "How this session works",
+    "close_button": "Close"
   },
 
   "version_intro": {

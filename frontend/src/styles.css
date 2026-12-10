@@ -139,6 +139,61 @@ pre {
   font-weight: 600;
 }
 
+/* Timer and the "?" button that shows the session guide again (GuideStep.tsx). */
+.site-header-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+button.guide-help-button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* --- session guide: the page after "About you" and the same text in a dialog --- */
+
+.guide-subtitle {
+  margin-top: var(--space-5);
+  font-size: var(--text-lg);
+}
+
+.guide-parts {
+  padding-left: var(--space-5);
+}
+
+.guide-parts li {
+  margin-bottom: var(--space-2);
+}
+
+.guide-next {
+  margin-top: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+}
+
+.guide-dialog {
+  max-width: 720px;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-md);
+}
+
+.guide-dialog::backdrop {
+  background: var(--color-overlay);
+}
+
 .progress {
   height: var(--progress-height);
   background: var(--color-surface-muted);

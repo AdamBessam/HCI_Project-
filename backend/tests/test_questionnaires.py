@@ -34,6 +34,7 @@ def test_unknown_fields_are_dropped():
 
 def test_screens_without_answers_store_nothing():
     assert check_answers("version_intro", {"anything": 1}) == {}
+    assert check_answers("guide", {"anything": 1}) == {}
     assert check_answers("break", {}) == {}
 
 

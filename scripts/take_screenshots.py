@@ -139,6 +139,12 @@ def take(page, out: Path) -> int:
             shoot("background")
             button(ui["continue_button"]).click()
 
+        elif kind == "guide":
+            guide = texts["guide"]
+            wait_for(page.get_by_role("heading", name=guide["title"]))
+            shoot("guide")
+            button(guide["button"]).click()
+
         elif kind == "tutorial":
             fill_blanks(problem.reference_blanks)
             page.get_by_label("Blank 4").press("Control+Enter")

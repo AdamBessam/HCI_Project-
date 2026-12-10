@@ -3,6 +3,7 @@
 export type StepType =
   | "consent"
   | "background"
+  | "guide"
   | "tutorial"
   | "version_intro"
   | "training"
@@ -233,12 +234,26 @@ export interface TutorTexts {
   };
 }
 
+/** The "How this session works" page and the "?" button that shows it again (texts.json "guide"). */
+export interface GuideTexts {
+  title: string;
+  intro: string;
+  parts_title: string;
+  parts: string[];
+  paragraphs: string[];
+  next: string;
+  button: string;
+  help_button: string;
+  close_button: string;
+}
+
 export interface Texts {
   ui: UiTexts;
   header: HeaderTexts;
   protection: ProtectionTexts;
   consent: ConsentTexts;
   background: BackgroundTexts;
+  guide: GuideTexts;
   version_intro: Record<Version, string>;
   tutor: TutorTexts;
   prediction: PredictionTexts;

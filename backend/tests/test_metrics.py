@@ -1,9 +1,9 @@
 """blocks.csv metrics (SPEC §11) on a hand-made fake session, without a database.
 
-Participant P01, order A, rotation 0. Plan step indexes (see plan.build_plan; no pre-test since v2):
-    block 1 answer_first / two_pointers:   training 4 and 5,   prediction 6,  post 7 and 8,   questionnaire 9
-    block 2 system       / sliding_window: training 11 and 12, prediction 13, post 14 and 15, questionnaire 16
-    block 3 learner      / prefix_sums:    training 19 and 20, prediction 21, post 22 and 23, questionnaire 24
+Participant P01, order A, rotation 0. Plan step indexes (see plan.build_plan; no pre-test since v2, guide since v3):
+    block 1 answer_first / two_pointers:   training 5 and 6,   prediction 7,  post 8 and 9,   questionnaire 10
+    block 2 system       / sliding_window: training 12 and 13, prediction 14, post 15 and 16, questionnaire 17
+    block 3 learner      / prefix_sums:    training 20 and 21, prediction 22, post 23 and 24, questionnaire 25
 
 Block 1 (answer_first) is the chatbot: its help measures come from llm_message events (SPEC §11).
 Block 2 also has protection events (SPEC §4.1): focus losses, a PrintScreen, blocked pastes, a full-screen exit.
@@ -55,19 +55,19 @@ def response(step_type, block, **data):
 
 ATTEMPTS = [
     # block 1: post 2 was flagged for review and the experimenter overrode 75 -> 100 (so it counts as solved)
-    attempt(4, 1, "train", 100, 60),
-    attempt(5, 1, "train", 75, 90),
-    attempt(7, 1, "post", 50, 120),
-    attempt(8, 1, "post", 75, 110, override=100, needs_review=True),
+    attempt(5, 1, "train", 100, 60),
+    attempt(6, 1, "train", 75, 90),
+    attempt(8, 1, "post", 50, 120),
+    attempt(9, 1, "post", 75, 110, override=100, needs_review=True),
     # block 2: both post-test problems solved; post 2 still needs review (no override)
-    attempt(11, 2, "train", 50, 180),
-    attempt(12, 2, "train", 25, 170),
-    attempt(14, 2, "post", 100, 100),
-    attempt(15, 2, "post", 100, 90, needs_review=True),
+    attempt(12, 2, "train", 50, 180),
+    attempt(13, 2, "train", 25, 170),
+    attempt(15, 2, "post", 100, 100),
+    attempt(16, 2, "post", 100, 90, needs_review=True),
     # block 3: post 2 was skipped (no attempt)
-    attempt(19, 3, "train", 25, 180),
-    attempt(20, 3, "train", 100, 150),
-    attempt(22, 3, "post", 100, 120),
+    attempt(20, 3, "train", 25, 180),
+    attempt(21, 3, "train", 100, 150),
+    attempt(23, 3, "post", 100, 120),
 ]
 
 def chat(step, ts_server, ts_client=None, latency_ms=1000, tokens=(None, None), contains_solution=False, error=None,
@@ -83,54 +83,54 @@ def chat(step, ts_server, ts_client=None, latency_ms=1000, tokens=(None, None), 
 EVENTS = [
     # block 1 (answer_first, the chatbot)
     # problem 1: first message 12 s after the problem was shown, no solution; the second reply has the solution
-    event("problem_shown", 4, 1, ts_server=50_000, ts_client=10_000),
-    chat(4, ts_server=63_500, ts_client=22_000, latency_ms=1500, tokens=(100, 50)),
-    chat(4, ts_server=70_000, ts_client=67_000, latency_ms=2500, tokens=(200, 300), contains_solution=True),
+    event("problem_shown", 5, 1, ts_server=50_000, ts_client=10_000),
+    chat(5, ts_server=63_500, ts_client=22_000, latency_ms=1500, tokens=(100, 50)),
+    chat(5, ts_server=70_000, ts_client=67_000, latency_ms=2500, tokens=(200, 300), contains_solution=True),
     # problem 2: the first message fails (no browser time: sent at 75 000 - 1 000 = 74 000 server ms, 4 s after the
     # problem started); the first real reply has the solution; a last reply is cancelled by the timer
-    event("problem_shown", 5, 1, ts_server=70_000, ts_client=30_000),
-    chat(5, ts_server=75_000, latency_ms=1000, error="HTTP 500"),
-    chat(5, ts_server=80_000, ts_client=40_000, latency_ms=2000, tokens=(300, 400), contains_solution=True),
-    chat(5, ts_server=90_000, ts_client=49_500, latency_ms=500, cancelled=True),
+    event("problem_shown", 6, 1, ts_server=70_000, ts_client=30_000),
+    chat(6, ts_server=75_000, latency_ms=1000, error="HTTP 500"),
+    chat(6, ts_server=80_000, ts_client=40_000, latency_ms=2000, tokens=(300, 400), contains_solution=True),
+    chat(6, ts_server=90_000, ts_client=49_500, latency_ms=500, cancelled=True),
     # block 2 (system): levels 1-4 on the first problem (first after 5 s, then 15, 10 and 30 s apart), level 1 on
     # the second (after 30 s). Locks (SPEC §6.1.1): levels 1 and 2 opened by an attempt, level 3 by the timer;
     # problem 2's lock opened with the timer before the problem ended.
-    event("problem_shown", 11, 2, ts_server=0, ts_client=100_000),
-    event("help_requested", 11, 2, ts_server=0, ts_client=105_000, mode="system", level_shown=1),
-    event("hint_unlocked", 11, 2, ts_server=0, level=1, reason="attempt", seconds_since_shown=14.2),
-    event("help_requested", 11, 2, ts_server=0, ts_client=120_000, mode="system", level_shown=2),
-    event("hint_unlocked", 11, 2, ts_server=0, level=2, reason="attempt", seconds_since_shown=9.5),
-    event("help_requested", 11, 2, ts_server=0, ts_client=130_000, mode="system", level_shown=3),
-    event("hint_unlocked", 11, 2, ts_server=0, level=3, reason="timer", seconds_since_shown=30.0),
-    event("help_requested", 11, 2, ts_server=0, ts_client=160_000, mode="system", level_shown=4),
-    event("problem_shown", 12, 2, ts_server=0, ts_client=300_000),
-    event("help_requested", 12, 2, ts_server=0, ts_client=330_000, mode="system", level_shown=1),
-    event("hint_unlocked", 12, 2, ts_server=0, level=1, reason="timer", seconds_since_shown=30.0),
+    event("problem_shown", 12, 2, ts_server=0, ts_client=100_000),
+    event("help_requested", 12, 2, ts_server=0, ts_client=105_000, mode="system", level_shown=1),
+    event("hint_unlocked", 12, 2, ts_server=0, level=1, reason="attempt", seconds_since_shown=14.2),
+    event("help_requested", 12, 2, ts_server=0, ts_client=120_000, mode="system", level_shown=2),
+    event("hint_unlocked", 12, 2, ts_server=0, level=2, reason="attempt", seconds_since_shown=9.5),
+    event("help_requested", 12, 2, ts_server=0, ts_client=130_000, mode="system", level_shown=3),
+    event("hint_unlocked", 12, 2, ts_server=0, level=3, reason="timer", seconds_since_shown=30.0),
+    event("help_requested", 12, 2, ts_server=0, ts_client=160_000, mode="system", level_shown=4),
+    event("problem_shown", 13, 2, ts_server=0, ts_client=300_000),
+    event("help_requested", 13, 2, ts_server=0, ts_client=330_000, mode="system", level_shown=1),
+    event("hint_unlocked", 13, 2, ts_server=0, level=1, reason="timer", seconds_since_shown=30.0),
     # block 3 (learner): first problem jumps straight to 4 (problem_shown lost: server clock from step_started, 8 s);
     # second problem opens 3 then 4 (4 s after it was shown)
-    event("step_started", 19, 3, ts_server=500_000),
-    event("help_requested", 19, 3, ts_server=508_000, ts_client=999, mode="learner", level_shown=4),
-    event("problem_shown", 20, 3, ts_server=0, ts_client=700_000),
-    event("help_requested", 20, 3, ts_server=0, ts_client=704_000, mode="learner", level_shown=3),
-    event("help_requested", 20, 3, ts_server=0, ts_client=710_000, mode="learner", level_shown=4),
+    event("step_started", 20, 3, ts_server=500_000),
+    event("help_requested", 20, 3, ts_server=508_000, ts_client=999, mode="learner", level_shown=4),
+    event("problem_shown", 21, 3, ts_server=0, ts_client=700_000),
+    event("help_requested", 21, 3, ts_server=0, ts_client=704_000, mode="learner", level_shown=3),
+    event("help_requested", 21, 3, ts_server=0, ts_client=710_000, mode="learner", level_shown=4),
     # protection (SPEC §4.1). Block 1: the window lost during the prediction is not a training or post-test problem.
-    event("focus_lost", 6, 1, ts_server=0, reason="blur"),
-    event("focus_back", 6, 1, ts_server=0, away_ms=10_000),
+    event("focus_lost", 7, 1, ts_server=0, reason="blur"),
+    event("focus_back", 7, 1, ts_server=0, away_ms=10_000),
     # block 2: twice away during training (4.2 s + 0.8 s), 25 s away during post 1, and post 2's window was lost
     # and never got back (page closed: no time); one PrintScreen, two blocked pastes, one full-screen exit.
     # Copy attempts are only in events.csv.
-    event("focus_lost", 11, 2, ts_server=0, reason="blur"),
-    event("focus_back", 11, 2, ts_server=0, away_ms=4200),
-    event("copy_attempt", 11, 2, ts_server=0, action="copy", area="hints"),
-    event("focus_lost", 12, 2, ts_server=0, reason="hidden"),
-    event("focus_back", 12, 2, ts_server=0, away_ms=800),
-    event("screenshot_key", 12, 2, ts_server=0),
-    event("focus_lost", 14, 2, ts_server=0, reason="blur"),
-    event("focus_back", 14, 2, ts_server=0, away_ms=25_000),
-    event("paste_blocked", 14, 2, ts_server=0, index=0, action="paste"),
-    event("paste_blocked", 14, 2, ts_server=0, index=2, action="drop"),
+    event("focus_lost", 12, 2, ts_server=0, reason="blur"),
+    event("focus_back", 12, 2, ts_server=0, away_ms=4200),
+    event("copy_attempt", 12, 2, ts_server=0, action="copy", area="hints"),
+    event("focus_lost", 13, 2, ts_server=0, reason="hidden"),
+    event("focus_back", 13, 2, ts_server=0, away_ms=800),
+    event("screenshot_key", 13, 2, ts_server=0),
     event("focus_lost", 15, 2, ts_server=0, reason="blur"),
-    event("fullscreen_exit", 15, 2, ts_server=0),
+    event("focus_back", 15, 2, ts_server=0, away_ms=25_000),
+    event("paste_blocked", 15, 2, ts_server=0, index=0, action="paste"),
+    event("paste_blocked", 15, 2, ts_server=0, index=2, action="drop"),
+    event("focus_lost", 16, 2, ts_server=0, reason="blur"),
+    event("fullscreen_exit", 16, 2, ts_server=0),
 ]
 
 RESPONSES = [
@@ -218,7 +218,7 @@ def test_block_3_learner_with_skipped_steps(rows):
 
 
 def test_blocks_without_help():
-    events = [event("problem_shown", 4, 1, ts_server=0, ts_client=0), event("problem_shown", 11, 2, ts_server=0, ts_client=0)]
+    events = [event("problem_shown", 5, 1, ts_server=0, ts_client=0), event("problem_shown", 12, 2, ts_server=0, ts_client=0)]
     chatbot, hints, _ = block_rows(make_participant(), [], [], events)
     assert (chatbot["full_solution_share"], chatbot["jumped_to_solution_count"], chatbot["highest_level_max"]) == (0.0, 0, None)
     assert (chatbot["help_requests"], chatbot["time_to_first_help_s"]) == (0, None)
@@ -249,13 +249,13 @@ def test_integrity_summary_adds_up_the_blocks_and_flags_a_long_absence_in_a_post
     summary = integrity_summary(participant, EVENTS)
     assert (summary["away_limit_s"], summary["away_warning"]) == (40.0, False)
     # 20 s exactly is not above the limit; away times on different post-test problems are not added up
-    short_absences = [event("focus_back", 14, 2, ts_server=0, away_ms=20_000), event("focus_back", 22, 3, ts_server=0, away_ms=15_000)]
+    short_absences = [event("focus_back", 15, 2, ts_server=0, away_ms=20_000), event("focus_back", 23, 3, ts_server=0, away_ms=15_000)]
     participant.time_scale = 1.0
     assert integrity_summary(participant, short_absences)["away_warning"] is False
 
 
 def test_invalid_away_times_are_ignored():
-    events = [event("focus_back", 11, 2, ts_server=0, away_ms=value) for value in ["5000", -3, True, None, 1500]]
+    events = [event("focus_back", 12, 2, ts_server=0, away_ms=value) for value in ["5000", -3, True, None, 1500]]
     _, hints, _ = block_rows(make_participant(), [], [], events)
     assert hints["time_away_s_train"] == 1.5
 

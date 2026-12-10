@@ -30,7 +30,7 @@ def test_participants_get_the_next_number_and_default_assignment(engine, clock):
 def test_assignment_can_be_overridden(engine, clock):
     participant = new_participant(engine, order_letter="F", rotation=2)
     assert participant.blocks == [["learner", "prefix_sums"], ["system", "two_pointers"], ["answer_first", "sliding_window"]]
-    assert participant.plan[4]["problem_id"] == "ps_train1"  # 3 is the version intro (no pre-test since v2)
+    assert participant.plan[5]["problem_id"] == "ps_train1"  # 4 is the version intro (no pre-test since v2)
 
 
 # --- state -----------------------------------------------------------------------------------
@@ -45,7 +45,7 @@ def test_first_visit_starts_the_session(client, engine, token):
     current = state(client, token)
     assert current["status"] == "in_progress"
     assert current["step"] == {"index": 0, "type": "consent", "block_index": None, "version": None, "time_limit_s": None}
-    assert current["total_steps"] == 27
+    assert current["total_steps"] == 28
     assert current["remaining_ms"] is None
     assert current["problem"] is None
     participant = query(engine, Participant)[0]
@@ -121,15 +121,15 @@ def test_problem_step_needs_four_answers(client, token):
 def test_full_session_can_be_completed(client, engine, token):
     current = go_to_step(client, token, "done")
     assert current["status"] == "completed"
-    assert current["step"]["index"] == 26
-    assert submit(client, token, 26).status_code == 409
+    assert current["step"]["index"] == 27
+    assert submit(client, token, 27).status_code == 409
 
     assert len(query(engine, Attempt)) == 13  # tutorial + 3 x (2 train + 2 post)
-    assert len(query(engine, StepResponse)) == 13  # consent, background, 3 x 3 block screens, break, debrief
+    assert len(query(engine, StepResponse)) == 14  # consent, background, guide, 3 x 3 block screens, break, debrief
     event_types = [event.type for event in query(engine, Event)]
     for expected in ["break_started", "break_ended", "debrief_submitted", "session_completed"]:
         assert event_types.count(expected) == 1
-    assert event_types.count("step_started") == 27
+    assert event_types.count("step_started") == 28
     assert query(engine, Participant)[0].completed_at_ms is not None
 
 

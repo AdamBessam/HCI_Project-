@@ -41,7 +41,7 @@ from backend.questionnaires import AI_USE_VALUES, FAMILIARITY_VALUES, TECHNIQUES
 from backend.scoring import find_failures, score_answers, values_match  # noqa: E402
 
 REQUIRED_TEXT_SECTIONS = [
-    "ui", "header", "protection", "consent", "background", "version_intro", "tutor", "prediction", "questionnaire",
+    "ui", "header", "protection", "consent", "background", "guide", "version_intro", "tutor", "prediction", "questionnaire",
     "break", "debrief", "done",
 ]
 ITEM_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")  # e.g. pc_1: the key under which the answer is stored
@@ -58,9 +58,11 @@ UI_TEXT_KEYS = {
     ],
     "header": ["part", "start", "end", "progress", "progress_value"],
     "tutor": ["level", "shown", "all_shown", "illustration", "empty.answer_first", "empty.system", "empty.learner"],
+    "guide": ["title", "intro", "parts_title", "next", "button", "help_button", "close_button"],
 }
+GUIDE_LISTS = ["parts", "paragraphs"]  # guide: lists of non-empty texts
 STEP_TYPES = [
-    "consent", "background", "tutorial", "version_intro", "training", "prediction", "post_test", "questionnaire",
+    "consent", "background", "guide", "tutorial", "version_intro", "training", "prediction", "post_test", "questionnaire",
     "break", "debrief", "done",
 ]
 # Placeholders the app fills in: they must stay in the text.
@@ -227,6 +229,10 @@ def check_ui_texts(texts: dict) -> list[str]:
         missing = [key for key in keys if not text_at(texts, f"{section}.{key}").strip()]
         if missing:
             errors.append(f"{section} needs a non-empty text for: {', '.join(missing)}")
+    for key in GUIDE_LISTS:
+        items = texts["guide"].get(key)
+        if not (isinstance(items, list) and items and all(isinstance(t, str) and t.strip() for t in items)):
+            errors.append(f"guide.{key} must be a non-empty list of non-empty texts")
     steps = texts["header"].get("steps", {})
     if list(steps) != STEP_TYPES or not all(str(name).strip() for name in steps.values()):
         errors.append(f"header.steps must have a non-empty name for exactly these steps, in this order: {STEP_TYPES}")

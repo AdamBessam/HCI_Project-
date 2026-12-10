@@ -112,7 +112,7 @@ def test_sessions_list_shows_progress(admin):
     state(admin, token)
     submit(admin, token, 0, data={"agreed": True})
     [row] = admin.get("/api/admin/sessions").json()
-    assert (row["status"], row["current_step"], row["step_type"], row["total_steps"]) == ("in_progress", 1, "background", 27)
+    assert (row["status"], row["current_step"], row["step_type"], row["total_steps"]) == ("in_progress", 1, "background", 28)
 
 
 def test_score_override(admin, engine):
@@ -143,7 +143,7 @@ def test_session_detail(admin):
     go_to_step(admin, token, "version_intro")
     detail = admin.get("/api/admin/sessions/P01").json()
     assert detail["step_type"] == "version_intro"
-    assert [r["step_type"] for r in detail["responses"]] == ["consent", "background"]
+    assert [r["step_type"] for r in detail["responses"]] == ["consent", "background", "guide"]
     assert len(detail["attempts"]) == 1  # the tutorial
     assert [row["block_index"] for row in detail["block_metrics"]] == [1, 2, 3]
     assert admin.get("/api/admin/sessions/P99").status_code == 404

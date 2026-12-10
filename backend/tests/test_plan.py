@@ -5,16 +5,16 @@ from backend.counterbalance import assign
 from backend.plan import build_plan
 
 BLOCK = ["version_intro", "training", "training", "prediction", "post_test", "post_test", "questionnaire"]
-EXPECTED_TYPES = ["consent", "background", "tutorial"] + BLOCK + BLOCK + ["break"] + BLOCK + ["debrief", "done"]
-OUTSIDE_BLOCKS = {"consent", "background", "tutorial", "break", "debrief", "done"}
+EXPECTED_TYPES = ["consent", "background", "guide", "tutorial"] + BLOCK + BLOCK + ["break"] + BLOCK + ["debrief", "done"]
+OUTSIDE_BLOCKS = {"consent", "background", "guide", "tutorial", "break", "debrief", "done"}
 PRE_PROBLEMS = {"tp_pre", "sw_pre", "ps_pre"}  # kept in problems.json, but no pre-test since v2
 
 
 def test_step_sequence_is_exactly_the_spec():
     plan = build_plan(assign(1)[2])
     assert [step["type"] for step in plan] == EXPECTED_TYPES
-    assert len(plan) == 27
-    assert [step["index"] for step in plan] == list(range(27))
+    assert len(plan) == 28
+    assert [step["index"] for step in plan] == list(range(28))
 
 
 def test_every_step_has_the_same_keys():
@@ -62,6 +62,7 @@ def test_time_limits():
     assert limits == {
         "consent": None,
         "background": None,
+        "guide": None,
         "tutorial": 120,
         "version_intro": None,
         "training": 180,

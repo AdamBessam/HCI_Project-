@@ -1,7 +1,7 @@
 """End-to-end test (SPEC §14, Milestone 6): one complete participant session in a real browser.
 
 It starts the real server (built frontend, TIME_SCALE = 0.05), creates the session on the experimenter
-page, clicks through all 27 steps as the participant, then downloads the exports.
+page, clicks through all 28 steps as the participant, then downloads the exports.
 On the way it tries the protection (SPEC §4.1): a right-click, PrintScreen and full screen in the tutorial, and
 leaving the window and pasting in a post-test problem.
 
@@ -182,8 +182,22 @@ def test_full_session_in_a_real_browser(server, browser):
             snap(step)
             button(ui["continue_button"]).click()
 
+        elif kind == "guide":
+            guide = texts["guide"]
+            wait_for(page.get_by_role("heading", name=guide["title"]))
+            expect(page.get_by_role("button", name=guide["help_button"])).to_have_count(0)  # no "?" on the guide itself
+            snap(step)
+            button(guide["button"]).click()
+
         elif kind == "tutorial":
             expect(page.get_by_role("timer")).to_be_visible()  # the countdown is in the header (SPEC §3.2)
+            # The "?" in the header shows the guide again, in a dialog; Close hides it.
+            guide = texts["guide"]
+            page.get_by_role("button", name=guide["help_button"]).click()
+            dialog = page.get_by_role("dialog", name=guide["title"])
+            expect(dialog).to_be_visible()
+            dialog.get_by_role("button", name=guide["close_button"]).click()
+            expect(dialog).to_have_count(0)
             fill_blanks(problem.reference_blanks)
             page.get_by_label("Blank 4").press("Control+Enter")  # the keyboard shortcut for Run
             expect(page.locator(".run-output pre")).to_have_text("Returned: 9")

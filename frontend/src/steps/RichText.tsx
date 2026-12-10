@@ -47,6 +47,11 @@ export function HintText({ text }: { text: string }) {
   );
 }
 
+/** One line of fixed text with **bold** (e.g. the session guide). */
+export function BoldText({ text }: { text: string }) {
+  return <>{inline(text, true)}</>;
+}
+
 export function Markdown({ text }: { text: string }) {
   return <>{codeBlocks(text, (piece, key) => <MarkdownBlocks key={key} text={piece} />)}</>;
 }

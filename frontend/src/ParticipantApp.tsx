@@ -10,6 +10,7 @@ import BackgroundStep from "./steps/BackgroundStep";
 import BreakStep from "./steps/BreakStep";
 import ConsentStep from "./steps/ConsentStep";
 import DebriefStep from "./steps/DebriefStep";
+import GuideStep from "./steps/GuideStep";
 import Header from "./steps/Header";
 import PredictionStep from "./steps/PredictionStep";
 import ProblemStep from "./steps/ProblemStep";
@@ -103,6 +104,8 @@ export default function ParticipantApp({ token, logger }: Props) {
         return <ConsentStep key={key} texts={currentTexts.consent} onSubmit={submitAnswers} />;
       case "background":
         return <BackgroundStep key={key} texts={currentTexts.background} ui={ui} onSubmit={submitAnswers} />;
+      case "guide":
+        return <GuideStep key={key} texts={currentTexts.guide} onContinue={() => submit({})} />;
       case "tutorial":
       case "training":
       case "post_test":
@@ -157,7 +160,14 @@ export default function ParticipantApp({ token, logger }: Props) {
 
   return (
     <>
-      <Header state={currentState} texts={currentTexts.header} ui={ui} remainingMs={remainingMs} />
+      <Header
+        state={currentState}
+        texts={currentTexts.header}
+        ui={ui}
+        guideTexts={currentTexts.guide}
+        logger={logger}
+        remainingMs={remainingMs}
+      />
       <main className="app">
         {retrying && <div className="banner">{ui.connection_problem}</div>}
         {renderStep()}
