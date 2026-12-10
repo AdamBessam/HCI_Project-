@@ -251,6 +251,39 @@ pre {
   color: var(--color-text-muted);
 }
 
+/* "How this session works" (after the background questions). */
+.guide-section {
+  margin-top: var(--space-5);
+}
+
+.guide-section h2 {
+  margin-bottom: var(--space-2);
+}
+
+.guide-steps,
+.guide-items {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.guide-steps li,
+.guide-items li {
+  margin-bottom: var(--space-2);
+}
+
+.guide-steps li::marker {
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.guide-next {
+  margin-top: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-accent);
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-sm);
+}
+
 .centered {
   display: flex;
   flex-direction: column;
