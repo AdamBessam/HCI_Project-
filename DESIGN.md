@@ -47,16 +47,23 @@ The rest of this file explains the shared design.
 Every colour, space, radius, font size and shadow is a CSS variable in `tokens.css`; `styles.css` uses only those
 variables. A student changing the look changes one value in one place, and the whole app stays consistent (H4).
 
-- **Light theme, neutral greys and one accent colour** (blue `#2b5e8c`). The accent marks the main action of each
-  screen (Submit, Continue, Ask the tutor) and the newest hint. Amber and red are reserved for the timer, warnings and
+- **Dark theme: charcoal neutrals and one accent, a warm off-white** (`#f4f1ea`, with dark text on it). A dark
+  theme is what students know from code editors and coding-practice sites, and it keeps long code readable without
+  glare. The accent is deliberately not a hue, so it never reads as a "correct" green or an "error" red. It marks the main action of each
+  screen (Submit, Continue, Ask the tutor), selected answers and the newest hint. Amber and red are reserved for the timer, warnings and
   errors (H8: one meaning per colour).
 - **Contrast:** every text colour has at least 4.5:1 contrast on the backgrounds it is used on (WCAG AA).
   `backend/tests/test_design_tokens.py` checks all 25 pairs, so a colour change that breaks this fails the tests.
-  The lowest ratio today is 5.7:1 (red text on the light red background).
-- **Spacing on a 4/8 px scale** (4, 8, 12, 16, 24, 32, 48 px) and **three radii** (4, 8, 12 px): the same gaps
+  The lowest ratio today is 4.9:1 (disabled text on the disabled background).
+- **Spacing on a 4/8 px scale** (4, 8, 12, 16, 24, 32, 48 px) and **three radii** (3, 6, 10 px): the same gaps
   everywhere make the screens calm and easy to scan (H8).
-- **Type:** the system UI font for text (16 px, line height 1.5); "JetBrains Mono", then Consolas, for code, at 15 px.
+- **Type:** Segoe UI (the system font) for text (16 px, line height 1.5) and, slightly tightened, for titles;
+  "JetBrains Mono", then Consolas, for code, at 15 px.
   The code is never smaller than 15 px except in a chat bubble (14 px, so that lines do not wrap).
+- **Syntax colours:** Python code is coloured like in a code editor (keywords, function names, built-ins, strings,
+  numbers, comments; `frontend/src/highlight.tsx`), wherever code appears: the problem, the example, the hints and the
+  chat. The same colours in all three versions; plain names stay in the normal text colour. Every syntax colour is in
+  the contrast test, on each background code is shown on.
 - **Motion:** only short movements (150–300 ms) that explain a change: a new card appears, the button flashes when it
   unlocks. With `prefers-reduced-motion`, all animation stops. The spinner only turns slowly, and the unlock flash
   becomes a still outline.
@@ -195,7 +202,7 @@ The protection must not look like an accusation, and it looks the same in all ve
   so it must stay visible, H1) and a Continue button (H3).
 - **PrintScreen** shows the same cover for 2 seconds, with "Please do not take screenshots of the exercises."
 - **Leaving full screen** shows a thin amber banner with a "Return to full screen" button. It does not block anything.
-- **The watermark** (the participant code, tiled at 6% opacity) stays light enough not to hurt reading.
+- **The watermark** (the participant code, tiled in white at 4.5% opacity) stays light enough not to hurt reading.
 
 ---
 

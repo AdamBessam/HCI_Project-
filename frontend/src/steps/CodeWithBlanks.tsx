@@ -3,6 +3,8 @@
 // shows "…" while empty. Ctrl+Enter (Cmd+Enter on a Mac) runs the code.
 // Paste and drop do nothing in the blanks: participants type their answers (SPEC §4.1).
 
+import { highlight } from "../highlight";
+
 interface Props {
   skeleton: string;
   answers: string[];
@@ -24,7 +26,7 @@ export default function CodeWithBlanks(props: Props) {
     <pre className="code">
       <code>
         {parts.map((part, position) => {
-          if (position % 2 === 0) return <span key={position}>{part}</span>;
+          if (position % 2 === 0) return <span key={position}>{highlight(part)}</span>;
           const index = Number(part);
           const value = answers[index] ?? "";
           return (

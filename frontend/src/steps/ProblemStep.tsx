@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { runCode } from "../api";
 import type { EventLogger } from "../events";
+import { highlight } from "../highlight";
 import { Icon, Spinner } from "../icons";
 import { copyBlockers, requestFullscreen, useFullscreen, usePrintScreen, Watermark } from "../protection";
 import type { HintLock, ProtectionTexts, RunResult, SessionState, TutorTexts, UiTexts } from "../types";
@@ -181,7 +182,7 @@ export default function ProblemStep(props: Props) {
           <p className="statement">{problem.statement}</p>
           <p className="example">
             <span className="example-label">{texts.example_label}</span>
-            <code>{problem.example_call}</code> <span aria-hidden="true">→</span> <code>{problem.example_result}</code>
+            <code>{highlight(problem.example_call)}</code> <span aria-hidden="true">→</span> <code>{highlight(problem.example_result)}</code>
           </p>
 
           <CodeWithBlanks

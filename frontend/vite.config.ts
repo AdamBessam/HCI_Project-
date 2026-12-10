@@ -6,6 +6,6 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    proxy: { "/api": "http://localhost:8000" },
+    proxy: { "/api": "http://127.0.0.1:8000" }, // 127.0.0.1, not localhost: Node may resolve localhost to ::1 (IPv6), where uvicorn does not listen
   },
 });
