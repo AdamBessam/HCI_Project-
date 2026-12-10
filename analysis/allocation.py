@@ -23,11 +23,12 @@ def schedule(seed, cycles=1):
     for cycle in range(cycles):
         rotations = rng.choice(candidates)
         offsets = rng.sample(range(3), 3)
-        for offset in offsets:
+        for batch_number, offset in enumerate(offsets, start=1):
             batch = [(order, (rotation + offset) % 3) for order, rotation in zip(ORDERS, rotations)]
             rng.shuffle(batch)
             for order, rotation in batch:
-                rows.append({"slot": len(rows) + 1, "cycle": cycle + 1, "order_letter": order, "rotation": rotation,
+                rows.append({"slot": len(rows) + 1, "cycle": cycle + 1, "batch": 3 * cycle + batch_number,
+                             "order_letter": order, "rotation": rotation,
                              **{f"block_{i}": f"{version}/{topic}" for i, (version, topic) in
                                 enumerate(blocks_for(order, rotation), 1)}})
     return rows
