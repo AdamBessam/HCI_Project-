@@ -1,68 +1,55 @@
-"""Derived metrics: one row per participant x block (blocks.csv, SPEC §11).
+"""Derive block measures from a session's plan, submissions and event log."""
 
-`block_rows()` is a pure function of a participant's attempts, responses and events, so it can be
-tested on a hand-made session without a database. `participant_block_rows()` and `all_block_rows()`
-load the data from the database.
-
-Rules worth knowing when reading the CSV:
-- A missing value (step skipped, session not finished) is left empty, never replaced by 0.
-- post_solved counts the post-test problems with a score of 100. It is empty unless both
-  post-test problems were submitted, and gap = predicted - post_solved (both 0-2).
-- perceived_control reverses the items whose `reversed` flag is true in content/texts.json.
-- needs_review is true when any attempt in the block has needs_review = true.
-- time_to_first_help_s starts at problem_shown (browser clock) when the browser sent it, otherwise at
-  step_started (server clock); both ends use the browser clock when they both have it.
-
-Help measures, which depend on the version:
-- system / learner (hint buttons, help_requested events): full_solution_share = share of the 2 training
-  problems where level 4 was shown; jumped_to_solution_count = problems where the first click showed
-  level 4; highest_level_max = highest level shown (0 = no help); help_requests = clicks.
-  unlock_by_attempt_count / unlock_by_timer_count = hint_unlocked events by reason (SPEC §6.1.1; only the
-  system tutor has locks, so they are 0 for learner); mean_time_between_hints_s = mean of every gap between
-  two consecutive hints on the same training problem (empty if no problem had 2 hints).
-  The llm_* columns are empty.
-- answer_first (the chatbot, llm_message events): full_solution_share = share of the 2 training problems
-  where a reply had contains_solution = true; jumped_to_solution_count = problems where the FIRST reply
-  (the first message that did not fail) had it; highest_level_max is empty (not applicable);
-  help_requests = participant messages (all of them, failed or cancelled ones too);
-  time_to_first_help_s = time to the first message; the unlock and time-between-hints columns are empty.
-  llm_messages = the same count; llm_mean_latency_ms = mean over complete replies (not failed, not
-  cancelled); llm_cost_usd = estimated from the token counts and the configured prices (failed and
-  cancelled calls report no tokens, so they cost 0 here).
-  contains_solution is computed a few seconds after each reply; an export taken during those seconds
-  counts that reply as "no solution".
-
-Protection measures (SPEC §4.1), the same in every version:
-- focus_lost_count_train / _post = focus_lost events on the block's training / post-test problems.
-- time_away_s_train / _post = the time away sent with focus_back (browser clock, from losing the window to getting
-  it back). The browser logs focus_back on the step where the window was lost, so a time away that goes on after
-  the problem ended (e.g. the timer submitted it) still counts for that problem. A window lost and never got back
-  (page closed) is counted in focus_lost_count but adds no time.
-- screenshot_key_count, paste_blocked_count, fullscreen_exit_count = those events in the block (the browser sends
-  them on problem screens only, so in practice: the training and post-test problems).
-"""
+from hashlib import sha256
+from math import isfinite
 
 from sqlmodel import Session, col, select
 
 from backend import config, llm
 from backend.models import Attempt, Event, Participant, StepResponse
-from backend.questionnaires import control_items
 
+from backend.plan import PROBLEM_PREFIX
+
+PAPER_PROTOCOL = "paper-aligned-v1"
+LEGACY_PROTOCOL = "legacy-unversioned"
+MEASUREMENT_VERSION = "block-metrics-v1"
 FULL_SOLUTION = 4
 SOLVED_SCORE = 100
-
+IMI_ITEMS = tuple(f"imi_pc_{i}" for i in range(1, 8))
+IMI_POSITIVE = {"imi_pc_1", "imi_pc_6"}
+PHASES = {"pre": ("pre_test", ("pre",)), "train": ("training", ("train1", "train2")),
+          "post": ("post_test", ("post1", "post2"))}
+SESSION_COLUMNS = ["session_key", "participant_code", "protocol_version", "is_pilot", "data_origin"]
 BLOCK_COLUMNS = [
-    "participant_code", "number", "order_letter", "rotation", "block_index", "version", "subtopic",
-    "train_score", "post_score", "post_solved",
+    *SESSION_COLUMNS, "measurement_version", "number", "order_letter", "rotation", "session_status",
+    "session_complete", "session_admin_skip_count", "block_index", "version", "subtopic", "block_complete", "sequence_valid", "help_log_valid", "admin_skip_count",
+    *[column for role in PHASES for column in (
+        f"{role}_expected", f"{role}_submitted", f"{role}_complete", f"{role}_score", f"time_{role}_s",
+        f"{role}_timeout_count", f"{role}_review_count",
+    )],
+    "post_solved", "post1_problem_id", "post1_score", "post2_score", "learning_gain", "matched_learning_gain",
     "full_solution_share", "jumped_to_solution_count", "highest_level_max", "help_requests", "time_to_first_help_s",
     "unlock_by_attempt_count", "unlock_by_timer_count", "mean_time_between_hints_s",
-    "predicted", "gap", "perceived_control", "manip_check",
+    "predicted", "gap", "absolute_gap", "perceived_control", *IMI_ITEMS, "manip_check",
+    "legacy_predicted_count", "legacy_count_gap", "legacy_perceived_control",
     "llm_messages", "llm_mean_latency_ms", "llm_cost_usd",
-    "time_train_s", "time_post_s",
-    "focus_lost_count_train", "time_away_s_train", "focus_lost_count_post", "time_away_s_post",
-    "screenshot_key_count", "paste_blocked_count", "fullscreen_exit_count",
-    "needs_review",
+    "focus_lost_count_pre", "time_away_s_pre", "focus_lost_count_train", "time_away_s_train",
+    "focus_lost_count_post", "time_away_s_post", "screenshot_key_count", "paste_blocked_count", "fullscreen_exit_count",
+    "away_warning", "integrity_flag", "integrity_reasons", "needs_review",
 ]
+
+
+def session_fields(participant: Participant) -> dict:
+    # Display codes and SQLite IDs can be reused after deletion. Use a one-way ID for research joins.
+    session_key = sha256(f"hci-research-session:{participant.token}".encode()).hexdigest()
+    pilot = getattr(participant, "is_pilot", None)
+    return {
+        "session_key": session_key,
+        "participant_code": participant.code,
+        "protocol_version": getattr(participant, "protocol_version", None) or LEGACY_PROTOCOL,
+        "is_pilot": pilot if type(pilot) is bool else None,
+        "data_origin": "recorded",
+    }
 
 
 def mean(values: list) -> float | None:
@@ -80,21 +67,28 @@ def seconds_between(start: Event, end: Event) -> float:
     return (end.ts_server - start.ts_server) / 1000
 
 
-def perceived_control(answers: dict | None, items: list[dict]) -> float | None:
-    """Mean of the perceived-control items answered, each reversed (8 - x) when its `reversed` flag is true."""
-    if not answers:
+def bounded_integer(value, minimum, maximum):
+    return value if type(value) is int and minimum <= value <= maximum else None
+
+
+def perceived_control(answers: dict | None) -> float | None:
+    if not answers or any(bounded_integer(answers.get(item), 1, 7) is None for item in IMI_ITEMS):
         return None
-    values = []
-    for item in items:
-        if item["id"] in answers:
-            value = answers[item["id"]]
-            values.append(8 - value if item["reversed"] else value)
-    return round(mean(values), 3) if values else None
+    if any(item.startswith("pc_") for item in answers):
+        return None
+    return mean([answers[item] if item in IMI_POSITIVE else 8 - answers[item] for item in IMI_ITEMS])
+
+
+def legacy_control(answers: dict) -> float | None:
+    items = ("pc_1", "pc_2", "pc_3")
+    if any(bounded_integer(answers.get(item), 1, 7) is None for item in items):
+        return None
+    return round((answers["pc_1"] + 8 - answers["pc_2"] + answers["pc_3"]) / 3, 3)
 
 
 def solved_count(post_scores: list[int], post_problems: int) -> int | None:
     """Number of post-test problems solved completely; None unless every post-test problem was submitted."""
-    if len(post_scores) != post_problems:
+    if not post_problems or len(post_scores) != post_problems:
         return None
     return sum(1 for score in post_scores if score == SOLVED_SCORE)
 
@@ -117,16 +111,23 @@ def mean_seconds_to_first_help(first_help: dict[int, Event], events: list[Event]
     for step, help_event in first_help.items():
         start = problem_start(step, events)
         if start is not None:
-            delays.append(seconds_between(start, help_event))
+            delay = seconds_between(start, help_event)
+            if delay >= 0:
+                delays.append(delay)
     return round(mean(delays), 2) if delays else None
 
 
 NO_LLM = {"llm_messages": None, "llm_mean_latency_ms": None, "llm_cost_usd": None}
 
 
+def event_order(event: Event):
+    return event.id if event.id is not None else event.ts_server
+
+
 def hint_metrics(training_steps: list[int], events: list[Event]) -> dict:
     """system / learner: tutor use on the training problems of one block (`events`: that block's events)."""
-    helps = sorted((e for e in events if e.type == "help_requested"), key=lambda e: e.id)
+    helps = sorted((e for e in events if e.type == "help_requested" and e.step_index in training_steps
+                    and bounded_integer(e.payload.get("level_shown"), 1, 4) is not None), key=event_order)
     levels_by_step = {step: [e.payload["level_shown"] for e in helps if e.step_index == step] for step in training_steps}
     first_help = {}
     gaps = []  # seconds between two consecutive hints on the same problem
@@ -134,7 +135,8 @@ def hint_metrics(training_steps: list[int], events: list[Event]) -> dict:
         step_helps = [e for e in helps if e.step_index == step]
         if step_helps:
             first_help[step] = step_helps[0]
-        gaps += [seconds_between(before, after) for before, after in zip(step_helps, step_helps[1:])]
+        gaps += [gap for before, after in zip(step_helps, step_helps[1:])
+                 if (gap := seconds_between(before, after)) >= 0]
     unlocks = [e for e in events if e.type == "hint_unlocked" and e.step_index in training_steps]
 
     all_levels = [level for levels in levels_by_step.values() for level in levels]
@@ -152,6 +154,26 @@ def hint_metrics(training_steps: list[int], events: list[Event]) -> dict:
     }
 
 
+
+def valid_corrected_help(version, training_steps, events):
+    if any(event.type in {"llm_message", "hint_locked", "hint_unlocked"} for event in events):
+        return False
+    levels_by_step = {index: [] for index in training_steps}
+    for event in sorted((e for e in events if e.type == "help_requested"), key=event_order):
+        level = bounded_integer(event.payload.get("level_shown"), 1, 4)
+        if event.step_index not in levels_by_step or level is None:
+            return False
+        levels_by_step[event.step_index].append(level)
+    for levels in levels_by_step.values():
+        if version == "answer_first" and levels not in ([], [FULL_SOLUTION]):
+            return False
+        if version == "system" and levels != list(range(1, len(levels) + 1)):
+            return False
+        if version == "learner" and len(levels) != len(set(levels)):
+            return False
+    return True
+
+
 def sent_at(message: Event) -> Event:
     """When a chat message was SENT. llm_message is logged when the reply ends, so its server time minus the
     latency is the sending time; the browser time (ts_client) is already the sending time."""
@@ -160,7 +182,7 @@ def sent_at(message: Event) -> Event:
 
 def chat_metrics(training_steps: list[int], events: list[Event]) -> dict:
     """answer_first: the same help measures, from the chat, plus the llm_* columns (`events`: that block's events)."""
-    messages = sorted((e for e in events if e.type == "llm_message"), key=lambda e: e.id)
+    messages = sorted((e for e in events if e.type == "llm_message" and e.step_index in training_steps), key=event_order)
     by_step = {step: [e for e in messages if e.step_index == step] for step in training_steps}
     replies = {step: [e for e in step_messages if not e.payload.get("error")] for step, step_messages in by_step.items()}
     first_message = {step: sent_at(step_messages[0]) for step, step_messages in by_step.items() if step_messages}
@@ -197,7 +219,7 @@ INTEGRITY_EVENT_TYPES = ["focus_lost", "focus_back", "screenshot_key", "paste_bl
 def away_ms(event: Event) -> float:
     """The time away sent with a focus_back event; 0 when it is missing or not a positive number."""
     value = event.payload.get("away_ms")
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else 0.0
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value) and value > 0 else 0.0
 
 
 def time_away_s(events: list[Event], steps: list[int]) -> float:
@@ -205,13 +227,15 @@ def time_away_s(events: list[Event], steps: list[int]) -> float:
     return round(sum(away_ms(e) for e in events if e.type == "focus_back" and e.step_index in steps) / 1000, 2)
 
 
-def integrity_metrics(training_steps: list[int], post_steps: list[int], events: list[Event]) -> dict:
-    """The 7 protection columns of one block (`events`: that block's events)."""
+def integrity_metrics(training_steps: list[int], post_steps: list[int], events: list[Event], pre_steps=()) -> dict:
+    """Protection counts and phase-specific observed time away from the study window."""
 
     def count(event_type, steps=None):
         return sum(1 for e in events if e.type == event_type and (steps is None or e.step_index in steps))
 
     return {
+        "focus_lost_count_pre": count("focus_lost", pre_steps),
+        "time_away_s_pre": time_away_s(events, pre_steps),
         "focus_lost_count_train": count("focus_lost", training_steps),
         "time_away_s_train": time_away_s(events, training_steps),
         "focus_lost_count_post": count("focus_lost", post_steps),
@@ -235,6 +259,7 @@ def integrity_summary(participant: Participant, events: list[Event]) -> dict:
             step_indexes(participant, block_index, "training"),
             step_indexes(participant, block_index, "post_test"),
             [e for e in events if e.block_index == block_index],
+            step_indexes(participant, block_index, "pre_test"),
         )
         for block_index in range(1, len(participant.blocks) + 1)
     ]
@@ -246,8 +271,8 @@ def integrity_summary(participant: Participant, events: list[Event]) -> dict:
         return sum(row[column] for row in rows for column in columns)
 
     return {
-        "focus_lost_count": total("focus_lost_count_train", "focus_lost_count_post"),
-        "time_away_s": round(total("time_away_s_train", "time_away_s_post"), 2),
+        "focus_lost_count": total("focus_lost_count_pre", "focus_lost_count_train", "focus_lost_count_post"),
+        "time_away_s": round(total("time_away_s_pre", "time_away_s_train", "time_away_s_post"), 2),
         "screenshot_key_count": total("screenshot_key_count"),
         "paste_blocked_count": total("paste_blocked_count"),
         "fullscreen_exit_count": total("fullscreen_exit_count"),
@@ -271,65 +296,148 @@ def integrity_by_participant(db: Session, participants: list[Participant]) -> di
 # --- one row per block -----------------------------------------------------------------------------------
 
 
+def phase_metrics(plan, attempts, role, problem_ids, skipped):
+    step_type, _ = PHASES[role]
+    planned = [step for step in plan if step["type"] == step_type]
+    shape_ok = (
+        [step["problem_id"] for step in planned] == problem_ids
+        and len({step["index"] for step in planned}) == len(problem_ids)
+    )
+    observed = {}
+    for step in planned:
+        index = step["index"]
+        matching = [attempt for attempt in attempts if attempt.step_index == index]
+        if len(matching) != 1 or index in skipped or step["problem_id"] not in problem_ids:
+            continue
+        attempt = matching[0]
+        if (attempt.problem_id == step["problem_id"] and attempt.role == role
+                and attempt.submit_reason in {"submit", "timeout"}
+                and type(attempt.score) is int and attempt.score in range(0, 101, 25)
+                and len(attempt.step_results) == 4 and all(type(value) is bool for value in attempt.step_results)
+                and attempt.score == 25 * sum(attempt.step_results)
+                and len(attempt.answers) == 4 and all(isinstance(value, str) for value in attempt.answers)
+                and attempt.started_at_ms is not None and attempt.submitted_at_ms is not None
+                and attempt.submitted_at_ms >= attempt.started_at_ms):
+            observed[step["problem_id"]] = attempt
+    planned_indexes = {step["index"] for step in planned}
+    unexpected = any(a.role == role and a.step_index not in planned_indexes for a in attempts)
+    complete = bool(problem_ids) and shape_ok and not unexpected and len(observed) == len(problem_ids)
+    score = mean([a.score for a in observed.values()]) if complete else None
+    duration = sum(a.submitted_at_ms - a.started_at_ms for a in observed.values()) / 1000 if complete else None
+    return {
+        f"{role}_expected": len(problem_ids), f"{role}_submitted": len(observed), f"{role}_complete": complete,
+        f"{role}_score": score, f"time_{role}_s": duration,
+        f"{role}_timeout_count": sum(a.submit_reason == "timeout" for a in observed.values()),
+        f"{role}_review_count": sum(a.needs_review for a in observed.values()),
+    }, observed
+
+
+def step_answers(step_type, plan, responses, skipped):
+    steps = [step["index"] for step in plan if step["type"] == step_type]
+    matching = [response for response in responses if response.step_type == step_type]
+    if len(steps) == len(matching) == 1 and matching[0].step_index == steps[0] and steps[0] not in skipped:
+        return matching[0].data
+    return {}
+
+
 def block_rows(participant: Participant, attempts: list, responses: list, events: list) -> list[dict]:
-    """The 3 rows (one per block) of blocks.csv for one participant."""
-    items = control_items()
+    session = session_fields(participant)
+    corrected = session["protocol_version"] == PAPER_PROTOCOL
+    legacy = session["protocol_version"] == LEGACY_PROTOCOL or session["protocol_version"].startswith("legacy-")
+    skipped = {e.step_index for e in events if e.type == "admin_override" and e.payload.get("action") == "skip_step"}
     rows = []
     for block_index, (version, subtopic) in enumerate(participant.blocks, start=1):
+        plan = [step for step in participant.plan if step["block_index"] == block_index]
         block_attempts = [a for a in attempts if a.block_index == block_index]
+        block_responses = [r for r in responses if r.block_index == block_index]
+        indexes = {s["index"] for s in plan}
+        block_events = [e for e in events if e.block_index == block_index or e.step_index in indexes]
+        block_skips = skipped.intersection(indexes)
+        types = [s["type"] for s in sorted(plan, key=lambda step: step["index"]) if s["type"] != "version_intro"]
+        sequence_valid = (len(indexes) == len(plan) and types == [
+            "pre_test", "training", "training", "prediction", "post_test", "post_test", "questionnaire",
+        ]) if corrected else None
+        phases, observations = {}, {}
+        for role, (_, suffixes) in PHASES.items():
+            expected = [f"{PROBLEM_PREFIX[subtopic]}_{suffix}" for suffix in suffixes]
+            if not corrected and role == "pre":
+                expected = []
+            metrics, observations[role] = phase_metrics(plan, block_attempts, role, expected, skipped)
+            phases.update(metrics)
 
-        def scores(role):
-            return [a.score for a in block_attempts if a.role == role]
+        prediction = step_answers("prediction", plan, block_responses, skipped)
+        questionnaire = step_answers("questionnaire", plan, block_responses, skipped)
+        predicted = bounded_integer(prediction.get("predicted"), 0, 100) if corrected else None
+        legacy_predicted = bounded_integer(prediction.get("predicted"), 0, 2) if legacy else None
+        control = perceived_control(questionnaire) if corrected else None
+        manip_check = bounded_integer(questionnaire.get("manip_check"), 1, 7)
+        pre_steps, training_steps, post_steps = [
+            step_indexes(participant, block_index, step_type) for step_type, _ in PHASES.values()
+        ]
+        help_measures = (chat_metrics(training_steps, block_events) if legacy and version == "answer_first"
+                         else hint_metrics(training_steps, block_events))
+        help_log_valid = valid_corrected_help(version, training_steps, block_events) if corrected else None
+        invalid_help = help_log_valid is False
+        if not phases["train_complete"] or invalid_help:
+            help_measures["full_solution_share"] = None
+        if corrected:
+            help_measures.update(unlock_by_attempt_count=None, unlock_by_timer_count=None)
+        if corrected and version == "answer_first":
+            help_measures["mean_time_between_hints_s"] = None
 
-        def total_seconds(role):
-            durations = [(a.submitted_at_ms - a.started_at_ms) / 1000 for a in block_attempts if a.role == role]
-            return round(sum(durations), 2) if durations else None
-
-        def answers_of(step_type):
-            matching = [r for r in responses if r.block_index == block_index and r.step_type == step_type]
-            return matching[-1].data if matching else None
-
-        training_steps = step_indexes(participant, block_index, "training")
-        post_steps = step_indexes(participant, block_index, "post_test")
-        post_solved = solved_count(scores("post"), len(post_steps))
-        prediction = answers_of("prediction")
-        predicted = prediction["predicted"] if prediction else None
-        questionnaire = answers_of("questionnaire")
-        block_events = [e for e in events if e.block_index == block_index]
-        if version == "answer_first":
-            help_measures = chat_metrics(training_steps, block_events)
-        else:
-            help_measures = hint_metrics(training_steps, block_events)
-
+        protections = integrity_metrics(training_steps, post_steps, block_events, pre_steps)
+        away_warning = any(time_away_s(block_events, [step]) > config.INTEGRITY_AWAY_LIMIT_S * participant.time_scale
+                           for step in pre_steps + post_steps)
+        reasons = [name for name, present in (
+            ("admin_skip", block_skips), ("invalid_step_sequence", sequence_valid is False),
+            ("invalid_help_log", invalid_help), ("test_away_warning", away_warning),
+            ("focus_lost", any(protections[f"focus_lost_count_{role}"] for role in PHASES)),
+            ("screenshot_key", protections["screenshot_key_count"]), ("paste_blocked", protections["paste_blocked_count"]),
+            ("fullscreen_exit", protections["fullscreen_exit_count"]),
+        ) if present]
+        post1_id = f"{PROBLEM_PREFIX[subtopic]}_post1"
+        post2_id = f"{PROBLEM_PREFIX[subtopic]}_post2"
+        post1, post2 = [observations["post"].get(problem_id) for problem_id in (post1_id, post2_id)]
+        post_solved = solved_count([a.score for a in observations["post"].values()], 2) if phases["post_complete"] else None
+        phases_complete = all(phases[f"{role}_complete"] for role in PHASES)
+        valid_block_path = sequence_valid is True and not block_skips
+        block_complete = (valid_block_path and help_log_valid and phases_complete and predicted is not None and control is not None
+                          and manip_check is not None)
+        gain = difference(phases["post_score"], phases["pre_score"]) if valid_block_path and phases_complete else None
+        gap = difference(predicted, phases["post_score"]) if valid_block_path else None
         row = {
-            "participant_code": participant.code,
-            "number": participant.number,
-            "order_letter": participant.order_letter,
-            "rotation": participant.rotation,
-            "block_index": block_index,
-            "version": version,
-            "subtopic": subtopic,
-            "train_score": mean(scores("train")),
-            "post_score": mean(scores("post")),
-            "post_solved": post_solved,
-            **help_measures,
-            "predicted": predicted,
-            "gap": difference(predicted, post_solved),
-            "perceived_control": perceived_control(questionnaire, items),
-            "manip_check": questionnaire.get("manip_check") if questionnaire else None,
-            "time_train_s": total_seconds("train"),
-            "time_post_s": total_seconds("post"),
-            **integrity_metrics(training_steps, post_steps, block_events),
+            **session, "measurement_version": MEASUREMENT_VERSION, "number": participant.number,
+            "order_letter": participant.order_letter, "rotation": participant.rotation, "session_status": participant.status,
+            "block_index": block_index, "version": version, "subtopic": subtopic,
+            "block_complete": block_complete, "sequence_valid": sequence_valid, "help_log_valid": help_log_valid,
+            "admin_skip_count": len(block_skips),
+            "session_admin_skip_count": len(skipped), **phases, **help_measures,
+            "post_solved": post_solved, "post1_problem_id": post1_id, "post1_score": post1.score if post1 else None,
+            "post2_score": post2.score if post2 else None, "learning_gain": gain,
+            "matched_learning_gain": difference(post1.score, phases["pre_score"]) if post1 and gain is not None else None,
+            "predicted": predicted, "gap": gap, "absolute_gap": abs(gap) if gap is not None else None,
+            "perceived_control": control, **{item: questionnaire.get(item) for item in IMI_ITEMS}, "manip_check": manip_check,
+            "legacy_predicted_count": legacy_predicted, "legacy_count_gap": difference(legacy_predicted, post_solved),
+            "legacy_perceived_control": legacy_control(questionnaire) if legacy else None,
+            **protections, "away_warning": away_warning, "integrity_flag": bool(reasons), "integrity_reasons": "|".join(reasons),
             "needs_review": any(a.needs_review for a in block_attempts),
         }
-        rows.append({column: row[column] for column in BLOCK_COLUMNS})
-    return rows
+        rows.append(row)
+    session_complete = (
+        participant.status == "completed" and not skipped and len(rows) == 3
+        and all(row["block_complete"] for row in rows)
+        and {row["version"] for row in rows} == {"answer_first", "system", "learner"}
+        and {row["subtopic"] for row in rows} == set(PROBLEM_PREFIX)
+    )
+    for row in rows:
+        row["session_complete"] = session_complete
+    return [{column: row[column] for column in BLOCK_COLUMNS} for row in rows]
 
 
 # --- loading from the database ----------------------------------------------------------------------
 
 METRIC_EVENT_TYPES = [
-    "help_requested", "hint_unlocked", "llm_message", "problem_shown", "step_started", *INTEGRITY_EVENT_TYPES,
+    "help_requested", "hint_locked", "hint_unlocked", "llm_message", "problem_shown", "step_started", "admin_override", *INTEGRITY_EVENT_TYPES,
 ]
 
 
