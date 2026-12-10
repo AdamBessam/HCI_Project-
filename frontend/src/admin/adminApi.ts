@@ -70,6 +70,10 @@ export interface AttemptInfo {
   score: number;
   full_program_passed: boolean;
   needs_review: boolean;
+  scorer_version?: string;
+  grading_context?: string | null;
+  review_reasons?: string[];
+  score_provisional?: boolean;
   submit_reason: string;
   duration_s: number;
 }

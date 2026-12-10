@@ -27,7 +27,7 @@ content digests against the recorded commit and built assets. To verify after re
 `--frontend-dist` with the saved frontend directory from the rehearsal. The checker uses no
 application database.
 
-## Recorded rehearsal
+## Recorded pre-semantic rehearsal
 
 Build `804c0d5df44036cdd5484fd7e5f720959953b879` used an unmodified checkout and frontend build from
 the same commit. The participant session took 579.4 seconds. The tutorial, first pre-test, second

@@ -32,8 +32,7 @@ ceiling effects and time remaining by task and topic. Decide whether to add a pa
 or revise task forms before collecting study data. Counterbalancing helps distribute topic and order
 effects but does not establish equivalence.
 
-The validator checks examples, reference code, scoring and the exact level-4 solutions. The current
-hidden test lists include the public example, alongside additional cases. Review the rubric for
+The validator checks examples, reference code, scoring and the exact level-4 solutions. The semantic grader candidate expands the hidden tests and separates them from the public example. See the [grading validation report](../analysis/GRADING_VALIDATION.md) for coverage. Review the rubric for
 alternative correct programs, the handling of partly correct answers, the strict cutoff during network
 delays, and the distinctness of levels 2 and 3 across all six training problems. Record the provenance
 of stored hints before describing how they were produced.

@@ -54,7 +54,7 @@ class Attempt(SQLModel, table=True):
     step_results: list[Any] = Field(sa_column=Column(JSON, nullable=False))  # 4 booleans
     score: int  # 0, 25, 50, 75 or 100
     full_program_passed: bool  # the participant's own complete program passes all tests
-    needs_review: bool  # full program passes but score < 100
+    needs_review: bool  # automatic grading evidence requires human review
     submit_reason: str  # submit | timeout
     started_at_ms: int
     submitted_at_ms: int

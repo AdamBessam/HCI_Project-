@@ -46,6 +46,8 @@ cp .env.example .env
 
 ## Running a local pilot
 
+See the [pilot runbook](docs/pilot-runbook.md) for macOS and study-laptop setup, exports and blind review.
+
 Build the frontend with `make build` or `npm --prefix frontend run build`. The default code runner requires a
 local Docker daemon and a local image. Install the digest pinned in `.env.example` on the local daemon before the rehearsal. Use a new database for
 the pilot. The corrected default is `data/paper-aligned-v1.db`.
@@ -131,7 +133,8 @@ network. To use the Docker runner, keep the image installed and the local daemon
 ## Data and analysis
 
 The app stores attempt rows with raw blanks, role, per-blank results, score, full-program pass status,
-review flag and submission reason. The event log keeps raw prediction and questionnaire values and
+review flag and submission reason. The export also includes the grader version, selected context and
+review reasons. Flagged automatic scores are provisional. The event log keeps raw prediction and questionnaire values and
 records the level shown on every successful help reveal. Session metadata is available in the admin API,
 `session_created` events and the dump's participant records.
 

@@ -12,8 +12,8 @@ from backend.models import Attempt, Event, Participant, StepResponse
 from backend.tests.api_helpers import go_to_step, query, state, submit
 
 PIN = "test-pin"  # set in conftest.py
-# Tutorial answers that work as a whole program (max(values), no loop) but not step by step -> needs_review
-DIFFERENT_APPROACH = ["max(values)", "range(0)", "False", "0"]
+# Reverse traversal works as a full program, while the supported contexts scan forward.
+DIFFERENT_APPROACH = ["values[0]", "range(len(values)-1, -1, -1)", "values[i] > best", "values[i]"]
 
 
 @pytest.fixture
@@ -154,7 +154,13 @@ def test_needs_review_is_flagged_and_override_endpoint_is_removed(admin):
     submit(admin, token, current["step"]["index"], answers=DIFFERENT_APPROACH)
 
     [attempt] = admin.get("/api/admin/sessions/P01").json()["attempts"]
-    assert (attempt["score"], attempt["needs_review"]) == (25, True)
+    assert (attempt["score"], attempt["full_program_passed"], attempt["needs_review"]) == (75, True, True)
+    assert attempt["score_provisional"] and attempt["scorer_version"] == "semantic-context-v1"
+    assert attempt["grading_context"] == "scan including the first index"
+    assert "unmodelled solution context" in attempt["review_reasons"]
+    _, exported = read_csv(admin, "attempts.csv")
+    assert exported[0]["score_provisional"] == "True"
+    assert json.loads(exported[0]["review_reasons"]) == attempt["review_reasons"]
     assert "override_score" not in attempt and "final_score" not in attempt
     assert admin.get("/api/admin/sessions").json()[0]["needs_review_count"] == 1
     assert admin.put(f"/api/admin/attempts/{attempt['id']}/override", json={"override_score": 100}).status_code == 405

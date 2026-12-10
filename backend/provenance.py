@@ -10,8 +10,9 @@ from pathlib import Path
 from backend import config, runner
 from backend.content import get_problems, study_texts
 from backend.plan import TIME_LIMITS
+from backend.scoring import SCORER_VERSION
 
-SCORING_IMPLEMENTATION = "blank-substitution-v1"
+SCORING_MODULES = ("scoring", "semantic_grading", "grading_profiles", "grading_oracles")
 SCHEMA_VERSION = "session-provenance-v1"
 
 
@@ -50,8 +51,9 @@ def build_snapshot() -> dict:
         "commit": commit or config.APP_BUILD_COMMIT,
         "checkout_dirty": bool(status) if status is not None else None,
         "frontend": frontend_build(config.ROOT / "frontend" / "dist"),
-        "scoring_implementation": SCORING_IMPLEMENTATION,
-        "scoring_sha256": sha256((config.ROOT / "backend" / "scoring.py").read_bytes()).hexdigest(),
+        "scoring_implementation": SCORER_VERSION,
+        **{f"{name}_sha256": sha256((config.ROOT / "backend" / f"{name}.py").read_bytes()).hexdigest()
+           for name in SCORING_MODULES},
         "runner_sha256": sha256(Path(runner.__file__).read_bytes()).hexdigest(),
         "harness_sha256": sha256(runner.HARNESS_SOURCE.encode("utf-8")).hexdigest(),
     }

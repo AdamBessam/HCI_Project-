@@ -217,6 +217,9 @@ def test_full_session_in_a_real_browser(server, browser):
             expect(page.locator(".tutor")).to_have_count(0)
             snap(step)
             pre_answers = problem.reference_blanks
+            if problem.id == "ps_pre":
+                pre_answers = ["[0] * (len(sales) + 1)", "range(-1, len(sales) - 1)", "prefix[day] + sales[day + 1]",
+                               "prefix[j] - (prefix[i - 1] if i else 0)"]
             if FULL_DURATION and step["block_index"] == 1:
                 pre_answers = pre_answers[:1] + ["", "", ""]
             fill_blanks(pre_answers)
@@ -255,7 +258,11 @@ def test_full_session_in_a_real_browser(server, browser):
                 button(tutor["level_labels"]["3"]).click()
                 wait_for(page.locator(".hint h3", has_text=tutor["level_labels"]["3"]))
                 expect(hints).to_have_count(1)
-            fill_blanks(problem.reference_blanks)
+            training_answers = problem.reference_blanks
+            if problem.id == "tp_train2":
+                training_answers = [*training_answers[:2], "word.__getitem__(left) != word.__getitem__(right)",
+                                    training_answers[3]]
+            fill_blanks(training_answers)
             snap(step)
             if FULL_DURATION and problem.id == "sw_train2":
                 wait_for(page.get_by_text(ui["timeout_submitted"]))
@@ -388,6 +395,12 @@ def test_full_session_in_a_real_browser(server, browser):
         ("sw_pre", "100", "submit"), ("ps_pre", "100", "submit"),
     ]
     assert (attempts[0]["problem_id"], attempts[0]["submit_reason"], attempts[0]["score"]) == ("tutorial", "timeout", "100")
+    assert {attempt["scorer_version"] for attempt in attempts} == {"semantic-context-v1"}
+    inclusive = next(attempt for attempt in attempts if attempt["problem_id"] == "ps_pre")
+    assert inclusive["grading_context"] == "inclusive prefix indexed from zero"
+    provisional = next(attempt for attempt in attempts if attempt["problem_id"] == "tp_train2")
+    assert (provisional["score"], provisional["full_program_passed"], provisional["score_provisional"]) == ("75", "True", "True")
+    assert "unsupported call" in json.loads(provisional["review_reasons"])
 
     _, participants = read_csv(admin_context, f"{server}/api/admin/export/participants.csv")
     assert (participants[0]["status"], participants[0]["years_programming"]) == ("completed", "2.5")

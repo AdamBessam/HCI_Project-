@@ -56,7 +56,7 @@ class RunResult:
 
 
 class RunnerUnavailable(RuntimeError):
-    """The runner could not start. Do not record this as an incorrect answer."""
+    """The runner did not produce trustworthy execution evidence."""
 
 
 def child_environment() -> dict:
@@ -106,21 +106,26 @@ def run_function(code: str, function_name: str, args_list: list[list]) -> RunRes
         process = run_container(request) if config.CODE_RUNNER == "docker" else run_local(request)
     except subprocess.TimeoutExpired:
         return RunResult(error=f"Time limit exceeded ({TIMEOUT_S} s). Is there an infinite loop?", timed_out=True)
+    except OSError as exc:
+        raise RunnerUnavailable("The code runner could not start.") from exc
     if process.returncode == 124:
         return RunResult(error=f"Time limit exceeded ({TIMEOUT_S} s). Is there an infinite loop?", timed_out=True)
 
-    for line in reversed(process.stdout.splitlines()):
-        if line.startswith(RESULT_MARKER):
+    if process.returncode == 0:
+        lines = process.stdout.splitlines()
+        if lines and lines[-1].startswith(RESULT_MARKER):
             try:
-                data = json.loads(line[len(RESULT_MARKER):])
+                data = json.loads(lines[-1][len(RESULT_MARKER):])
                 calls = [CallResult(**call) for call in data["calls"]]
-                if isinstance(data["error"], str) and (data["error"] or len(calls) == len(args_list)):
+                if (isinstance(data["error"], str)
+                        and len(calls) == (0 if data["error"] else len(args_list))
+                        and all(type(call.ok) is bool for call in calls)):
                     return RunResult(calls=calls, error=data["error"])
             except (ValueError, KeyError, TypeError):
-                break
+                pass
 
-    last_error_line = (process.stderr or process.stdout).strip().splitlines()[-1:] or [""]
-    return RunResult(error=f"The program stopped unexpectedly. {last_error_line[0][:MAX_DISPLAY_CHARS]}".strip())
+    # Crashes, interrupted output and malformed envelopes have no usable judgment.
+    raise RunnerUnavailable("The code runner did not return a complete result.")
 
 
 def truncate(text: str, limit: int = MAX_DISPLAY_CHARS) -> str:

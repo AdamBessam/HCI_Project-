@@ -22,7 +22,7 @@ from backend.plan import build_plan
 from backend.provenance import session_provenance
 from backend.questionnaires import check_answers
 from backend.runner import RunnerUnavailable
-from backend.scoring import score_answers
+from backend.scoring import SCORER_VERSION, score_answers
 
 MAX_BLANK_LENGTH = 500  # characters per blank answer
 HINT_LEVELS = (1, 2, 3, 4)  # small hint, hint, detailed hint, full solution (SPEC §6)
@@ -267,6 +267,14 @@ def submit_problem(db: Session, participant: Participant, problems: dict[str, Pr
         submitted_at_ms=submitted_at,
     )
     db.add(attempt)
+    db.flush()
+    log_event(db, participant, "attempt_graded", {
+        "attempt_id": attempt.id,
+        "scorer_version": SCORER_VERSION,
+        "grading_context": result.context,
+        "review_reasons": list(result.review_reasons),
+        "score_provisional": result.needs_review,
+    }, step["index"])
     log_event(db, participant, "problem_submitted", {"answers": list(answers), "reason": reason}, step["index"])
     advance(db, participant)
     return attempt

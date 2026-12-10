@@ -155,7 +155,7 @@ Each problem is a Python function with **exactly 4 blanks**. Each blank is one s
 - `role` ∈ `pre | train | post | tutorial`.
 - `hints` is required for `train` problems: `{"1": "...", "2": "...", "3": "...", "4": "..."}` where level 4 is the full completed code. `null` otherwise.
 - `review_status: "draft"` on everything you write; the team will review and switch to `"reviewed"`.
-- Each blank must be a meaningful step of the technique (never a trivial blank like `return result`). 4–6 hidden tests per problem, including edge cases (k equal to the list length, no pair found → `None`, single query, etc.).
+- Each blank must be a meaningful step of the technique (never a trivial blank like `return result`). 8–16 hidden tests per problem, including edge cases (k equal to the list length, no pair found → `None`, single query, etc.).
 
 ### 7.2 The 15 study problems + tutorial (examples are verified)
 
@@ -217,19 +217,22 @@ environment for trusted fixtures. This is a subprocess with access to the user's
 The container configuration is a prototype. See the [content review](docs/content-review.md) for
 remaining isolation and pilot checks.
 
-### 8.2 Step-based scoring (blank substitution)
-For each blank `i` (0..3):
-1. Build a program from the **reference** skeleton where every blank uses the reference answer **except blank i**, which uses the participant's answer.
-2. Run all hidden tests. Step `i` is correct if all tests pass (no exception, no timeout).
-3. An empty blank is incorrect without running anything.
+### 8.2 Semantic step scoring
 
-`score = 25 × number_of_correct_steps` (0, 25, 50, 75, 100).
+`semantic-context-v1` evaluates the four predefined steps in a coherent supported solution
+context. A separate run checks the full submission against hidden cases and direct-oracle inputs.
+The automatic score is 25 times the number of credited steps. The
+[grading manual](analysis/SCORING_MANUAL.md) and [validation report](analysis/GRADING_VALIDATION.md)
+describe the proposed rubric and its limits.
 
-Also run the participant's **full** program (all their blanks). If it passes all tests but `score < 100`, set `needs_review = true` (they may have used a different but valid approach).
+An attempt stores the raw blanks, four step results, automatic score, full-program result and
+review flag. Its `attempt_graded` event stores the grading version, selected context and review
+reasons. A flagged automatic score is provisional and remains available beside any separately
+adjudicated score. When a runner launch or result transport fails, the submission stays pending
+with its original answers and submission time. No automatic score is written until retry succeeds.
 
-Scoring happens on the server when a problem is submitted. Store raw answers, per-step results, score, full-program result, `needs_review`.
-
-A score of 100 also counts as a completely solved problem. The paper’s primary outcomes use percentage scores.
+A score of 100 also counts as a completely solved problem. Use the approved grading policy
+before interpreting any score as a study outcome.
 
 ---
 
@@ -279,7 +282,7 @@ an older schema without modifying it. Earlier records keep their historical stat
 
 Every new session has its own UUID. At creation, the app records the backend commit and frontend
 build metadata, canonical SHA-256 hashes of the problems, hints, hidden tests and questionnaires, the
-scoring implementation and source digest, and the runner configuration and time limits. It uses
+scoring implementation, semantic grader, grading profiles and direct-oracle source digests, and the runner configuration and time limits. It uses
 the same loaded content for scoring and participant display, and refuses to resume a session with
 a different snapshot. The saved plan has its own digest. A dirty checkout is explicitly marked.
 

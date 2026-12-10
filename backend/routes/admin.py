@@ -25,7 +25,7 @@ from sqlmodel import Session, col, select
 from backend import chat, config, network, sessions
 from backend.counterbalance import assign, blocks_for
 from backend.db import get_session
-from backend.export import EXPORTS
+from backend.export import EXPORTS, attempt_grades
 from backend.metrics import integrity_by_participant, participant_block_rows
 from backend.models import Attempt, Participant, StepResponse
 
@@ -218,13 +218,14 @@ def session_detail(code: str, request: Request, db: Session = Depends(get_sessio
         select(StepResponse).where(StepResponse.participant_id == participant.id).order_by(StepResponse.step_index)
     ).all()
     to_review = sum(1 for a in attempts if a.needs_review)
+    grades = attempt_grades(db, participant.id)
     return {
         **session_summary(
             participant, to_review, chat.llm_usage(db).get(participant.id),
             integrity_by_participant(db, [participant])[participant.id],
         ),
         "participant_url": network.participant_url(request, participant.token),
-        "attempts": [attempt_info(a) for a in attempts],
+        "attempts": [{**attempt_info(a), **grades.get(a.id, {})} for a in attempts],
         "responses": [
             {"step_index": r.step_index, "step_type": r.step_type, "block_index": r.block_index, "data": r.data}
             for r in responses

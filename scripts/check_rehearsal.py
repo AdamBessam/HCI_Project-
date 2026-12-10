@@ -1,6 +1,7 @@
 """Reconcile the six exports of one complete, full-duration technical rehearsal."""
 
 import argparse
+import ast
 import csv
 import json
 import subprocess
@@ -28,13 +29,13 @@ def read_rows(directory, name):
         return list(csv.DictReader(file))
 
 
-def check_provenance(session, frontend):
+def check_provenance(session, frontend, expected_scale):
     snapshot = session["provenance"]
     runtime = snapshot["runtime"]
     build = snapshot["build"]
     assert snapshot["protocol_version"] == session["protocol_version"] == "paper-aligned-v1"
     assert snapshot["is_pilot"] is session["is_pilot"] is True
-    assert runtime["time_scale"] == session["time_scale"] == 1
+    assert runtime["time_scale"] == session["time_scale"] == expected_scale
     assert snapshot["plan_sha256"] == canonical_hash(session["plan"])
     assert session["provenance_status"] == snapshot["schema_version"] == "session-provenance-v1"
     assert UUID(session["session_key"]).version == 4
@@ -47,9 +48,17 @@ def check_provenance(session, frontend):
         path.relative_to(frontend).as_posix(): sha256(path.read_bytes()).hexdigest()
         for path in frontend.rglob("*") if path.is_file()
     })
-    for name in ("scoring", "runner", "harness"):
+    scoring_source = source_at(commit, "backend/scoring.py")
+    matching_versions = [
+        ast.literal_eval(statement.value) for statement in ast.parse(scoring_source).body
+        if isinstance(statement, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "SCORER_VERSION" for target in statement.targets)
+    ]
+    expected_version = matching_versions[0] if matching_versions else "blank-substitution-v1"
+    assert build["scoring_implementation"] == expected_version
+    modules = ("semantic_grading", "grading_profiles", "grading_oracles") if matching_versions else ()
+    for name in ("scoring", "runner", "harness", *modules):
         assert build[f"{name}_sha256"] == sha256(source_at(commit, f"backend/{name}.py")).hexdigest()
-    assert build["scoring_implementation"] == "blank-substitution-v1"
 
     originals = json.loads(source_at(commit, "content/problems.json"))
     texts = json.loads(source_at(commit, "content/texts.json"))
@@ -73,7 +82,8 @@ def check_provenance(session, frontend):
     assert runtime["base_time_limits_s"] == {"tutorial": 120, "pre_test": 120, "training": 180, "post_test": 120, "break": 120}
     for step in session["plan"]:
         assert step["time_limit_s"] == runtime["effective_time_limits_s"][step["type"]]
-        assert step["time_limit_s"] == runtime["base_time_limits_s"].get(step["type"])
+        base_limit = runtime["base_time_limits_s"].get(step["type"])
+        assert step["time_limit_s"] == (base_limit * expected_scale if base_limit is not None else None)
     return texts
 
 
@@ -163,7 +173,7 @@ def expected_block(session, block, attempts, responses, events, texts):
     )))
     counts = Counter(e["type"] for e in events)
     reasons = []
-    limit = session["provenance"]["runtime"]["integrity_away_limit_s"]
+    limit = session["provenance"]["runtime"]["integrity_away_limit_s"] * session["time_scale"]
     warning = any(
         seconds_away([e for e in events if e["step_index"] == step["index"]]) > limit
         for step in steps if step["type"] in {"pre_test", "post_test"}
@@ -186,13 +196,14 @@ def check_csv(actual, expected):
         assert actual[key] == cell, (key, actual[key], cell)
 
 
-def check_rehearsal(directory, frontend):
+def check_rehearsal(directory, frontend, expected_scale):
     dump = json.loads((directory / "dump.json").read_bytes())
     [session] = dump["participants"]
     assert session["status"] == "completed" and session["started_at_ms"] < session["completed_at_ms"]
     assert "token" not in session
     assert (session["order_letter"], session["rotation"], len(session["plan"])) == ("A", 0, 30)
-    texts = check_provenance(session, frontend)
+    texts = check_provenance(session, frontend, expected_scale)
+    scorer_version = session["provenance"]["build"]["scoring_implementation"]
     [participant_csv] = read_rows(directory, "participants")
     responses = {(r["block_index"], r["step_type"]): r["data"] for r in dump["step_responses"]}
     participant_expected = {k: session[k] for k in participant_csv if k in session}
@@ -217,7 +228,7 @@ def check_rehearsal(directory, frontend):
         assert len(raw_rows) == len(csv_rows)
         for row in csv_rows:
             raw = raw_rows[int(row[id_column])]
-            check_csv(row, {k: v for k, v in raw.items() if k in row and k != json_column})
+            check_csv(row, {k: v for k, v in raw.items() if k in row and k not in {json_column, "review_reasons"}})
             if json_column:
                 assert json.loads(row[json_column]) == raw[json_column]
             if csv_name == "attempts":
@@ -225,13 +236,34 @@ def check_rehearsal(directory, frontend):
                 check_csv(row, {"version": step["version"], "subtopic": step["subtopic"]})
                 assert raw["problem_id"] == step["problem_id"]
                 assert sum(raw["step_results"]) * 25 == raw["score"]
-                assert raw["needs_review"] == (raw["full_program_passed"] and raw["score"] < 100)
+                if scorer_version != "blank-substitution-v1":
+                    assert json.loads(row["review_reasons"]) == raw["review_reasons"]
+                    assert raw["scorer_version"] == scorer_version
+                    assert raw["score_provisional"] == raw["needs_review"] == bool(raw["review_reasons"])
+                else:
+                    assert raw["needs_review"] == (raw["full_program_passed"] and raw["score"] < 100)
                 assert float(row["duration_s"]) == (raw["submitted_at_ms"] - raw["started_at_ms"]) / 1000
                 for index, (answer, correct) in enumerate(zip(raw["answers"], raw["step_results"]), 1):
                     assert row[f"answer_{index}"] == answer and row[f"step_{index}_correct"] == str(correct)
         amounts[csv_name] = len(csv_rows)
 
     events = dump["events"]
+    if scorer_version != "blank-substitution-v1":
+        grading_events = [e for e in events if e["type"] == "attempt_graded"]
+        assert len(grading_events) == len(dump["attempts"])
+        results = {attempt["id"]: attempt for attempt in dump["attempts"]}
+        assert {e["payload"]["attempt_id"] for e in grading_events} == set(results)
+        for event in grading_events:
+            payload = event["payload"]
+            attempt = results[payload["attempt_id"]]
+            assert event["step_index"] == attempt["step_index"] and event["problem_id"] == attempt["problem_id"]
+            assert all(payload[key] == attempt[key] for key in
+                       ("scorer_version", "grading_context", "review_reasons", "score_provisional"))
+        inclusive = next(a for a in results.values() if a["problem_id"] == "ps_pre")
+        assert inclusive["score"] == 100 and inclusive["grading_context"] == "inclusive prefix indexed from zero"
+        conflict = next(a for a in results.values() if a["problem_id"] == "tp_train2")
+        assert conflict["score_provisional"] and conflict["full_program_passed"] and conflict["score"] == 75
+        assert "unsupported call" in conflict["review_reasons"]
     submissions = {e["step_index"]: e["payload"] for e in events if e["type"] == "problem_submitted"}
     assert len(submissions) == len(dump["attempts"]) == 16
     for attempt in dump["attempts"]:
@@ -253,7 +285,7 @@ def check_rehearsal(directory, frontend):
               f"gain={expected['learning_gain']}, gap={expected['gap']}, IMI={expected['perceived_control']:.3f}")
 
     duration = (session["completed_at_ms"] - session["started_at_ms"]) / 1000
-    print(f"Verified the provenance and the six exports, including {amounts['attempts']} attempts, "
+    print(f"Verified {scorer_version} provenance and the six exports, including {amounts['attempts']} attempts, "
           f"{amounts['responses']} responses and {amounts['events']} events. Session duration {duration:.1f} s.")
 
 
@@ -261,5 +293,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("export_dir", type=Path)
     parser.add_argument("--frontend-dist", type=Path, default=ROOT / "frontend" / "dist")
+    parser.add_argument("--time-scale", type=float, default=1.0)
     args = parser.parse_args()
-    check_rehearsal(args.export_dir, args.frontend_dist)
+    check_rehearsal(args.export_dir, args.frontend_dist, args.time_scale)

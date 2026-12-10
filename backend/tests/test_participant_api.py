@@ -300,22 +300,38 @@ def test_missing_frontend_build_is_explained(client, tmp_path, monkeypatch):
     assert "make build" in response.text
 
 
-def test_runner_failure_preserves_the_on_time_submission(client, engine, token, clock, monkeypatch, problems):
-    from backend import sessions
-    from backend.runner import RunnerUnavailable
+@pytest.mark.parametrize("failed_batch", [1, 2], ids=["whole_program", "semantic_trace"])
+@pytest.mark.parametrize("failure", ["spawn", "partial_result"])
+def test_runner_failure_preserves_the_on_time_submission(client, engine, token, clock, monkeypatch, problems,
+                                                        failed_batch, failure):
+    from subprocess import CompletedProcess
+
+    from backend import runner
 
     i = go_to_step(client, token, "pre_test")["step"]["index"]
     answers = problems["tp_pre"].reference_blanks
     clock.advance(100)
 
-    def unavailable(*_args):
-        raise RunnerUnavailable("Synthetic startup failure")
+    run_local = runner.run_local
+    batches = 0
 
-    with monkeypatch.context() as runner:
-        runner.setattr(sessions, "score_answers", unavailable)
+    def interrupted(request):
+        nonlocal batches
+        batches += 1
+        if batches != failed_batch:
+            return run_local(request)
+        if failure == "spawn":
+            raise OSError("Synthetic launch failure")
+        return CompletedProcess([], 0, '@@RESULT@@{"calls": [', "")
+
+    with monkeypatch.context() as outage:
+        outage.setattr(runner, "run_local", interrupted)
         response = submit(client, token, i, answers=answers)
         assert response.status_code == 503
         assert query(engine, Attempt, role="pre") == []
+        assert query(engine, Event, type="attempt_graded", problem_id="tp_pre") == []
+        [pending] = query(engine, Event, type="problem_submission_pending")
+        assert pending.payload["answers"] == answers
         assert client.post(url(token, "run"), json={"step_index": i, "answers": answers}).status_code == 409
         clock.advance(40)
 

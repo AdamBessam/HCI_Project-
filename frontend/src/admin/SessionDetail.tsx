@@ -172,10 +172,13 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
                 </td>
                 <td>
                   <strong>{attempt.score}</strong>
+                  {attempt.score_provisional && <div className="pill review">Provisional</div>}
+                  {attempt.grading_context && <div className="muted">{attempt.grading_context}</div>}
                 </td>
                 <td>
                   {attempt.full_program_passed ? "passes" : "fails"}
-                  {attempt.needs_review && <div className="pill review">needs review</div>}
+                  {attempt.needs_review && <div className="pill review">Needs review</div>}
+                  {attempt.review_reasons?.map((reason) => <div key={reason}>{reason}</div>)}
                 </td>
                 <td>{attempt.submit_reason}</td>
                 <td>{Math.round(attempt.duration_s)} s</td>
