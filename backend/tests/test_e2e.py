@@ -400,7 +400,7 @@ def test_full_session_in_a_real_browser(server, browser):
     assert inclusive["grading_context"] == "inclusive prefix indexed from zero"
     provisional = next(attempt for attempt in attempts if attempt["problem_id"] == "tp_train2")
     assert (provisional["score"], provisional["full_program_passed"], provisional["score_provisional"]) == ("75", "True", "True")
-    assert "unsupported call" in json.loads(provisional["review_reasons"])
+    assert "unsupported syntax" in json.loads(provisional["review_reasons"])
 
     _, participants = read_csv(admin_context, f"{server}/api/admin/export/participants.csv")
     assert (participants[0]["status"], participants[0]["years_programming"]) == ("completed", "2.5")

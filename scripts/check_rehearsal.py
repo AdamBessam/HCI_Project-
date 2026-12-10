@@ -263,7 +263,7 @@ def check_rehearsal(directory, frontend, expected_scale):
         assert inclusive["score"] == 100 and inclusive["grading_context"] == "inclusive prefix indexed from zero"
         conflict = next(a for a in results.values() if a["problem_id"] == "tp_train2")
         assert conflict["score_provisional"] and conflict["full_program_passed"] and conflict["score"] == 75
-        assert "unsupported call" in conflict["review_reasons"]
+        assert "unsupported syntax" in conflict["review_reasons"]
     submissions = {e["step_index"]: e["payload"] for e in events if e["type"] == "problem_submitted"}
     assert len(submissions) == len(dump["attempts"]) == 16
     for attempt in dump["attempts"]:
