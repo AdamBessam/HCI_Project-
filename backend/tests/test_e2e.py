@@ -154,6 +154,20 @@ def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
         guide_bookmark = f"{start}?view=guide"
         page.goto(guide_bookmark)
         expect(page.get_by_role("heading", name=texts["background"]["title"])).to_be_visible()
+        background = texts["background"]
+        years = page.get_by_label(background["years_label"])
+        years.fill("3")
+        page.get_by_role("radio", name="3", exact=True).check()
+        for key, name in background["techniques"].items():
+            option = VALID_ANSWERS["background"][f"know_{key}"]
+            page.get_by_role("radio", name=f"{name}: {background['familiarity_options'][option]}").check()
+        weekly = page.get_by_role("radio", name=background["ai_use_options"]["weekly"], exact=True)
+        weekly.check()
+        page.get_by_role("button", name="Review session guide", exact=True).click()
+        expect(page.get_by_role("heading", name=texts["guide"]["title"])).to_be_visible()
+        page.reload()
+        expect(years).to_have_value("3")
+        expect(weekly).to_be_checked()
         assert submit(1, data=VALID_ANSWERS["background"]).is_success
         tutorial_bookmark = f"{start}?step=2"
         page.goto(tutorial_bookmark)
@@ -317,11 +331,6 @@ def test_full_session_in_a_real_browser(server, browser):
                 page.screenshot(path=os.path.join(screenshot_dir, "01_guide.png"), full_page=True)
             button("Back to background").click()
             expect(page.get_by_label(background["years_label"])).to_have_value("2,5")
-            button("Review session guide").click()
-            wait_for(heading(texts["guide"]["title"]))
-            page.reload()
-            expect(page.get_by_label(background["years_label"])).to_have_value("2,5")
-            expect(page.get_by_role("radio", name=background["ai_use_options"]["weekly"], exact=True)).to_be_checked()
             button("Review session guide").click()
             wait_for(heading(texts["guide"]["title"]))
             button(texts["guide"]["button"]).click()
