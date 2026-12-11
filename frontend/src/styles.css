@@ -1034,7 +1034,8 @@ button:disabled {
 /* --- question screens --- */
 
 textarea,
-.number-input {
+.number-input,
+.reference-field input {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
@@ -1054,6 +1055,7 @@ textarea {
 
 textarea:focus,
 .number-input:focus,
+.reference-field input:focus,
 select:focus {
   border-color: var(--color-accent);
 }
