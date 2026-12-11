@@ -63,7 +63,7 @@ $env:TIME_SCALE = "1"
    use `--host 0.0.0.0` on an isolated local study network. Open the **Participant URL** shown on the
    dashboard from that laptop. Keep the dashboard and exports on the server laptop.
 4. After the pilot, verify the session is marked completed. In its provenance, check
-   `paper-aligned-v1`, the build commit, and `semantic-context-v2` with its module and content hashes.
+   `paper-aligned-v1`, the build commit, and `semantic-context-v3` with its module and content hashes.
    Check the attempt rows for provisional scores and recorded review reasons.
 
 ## Export and analyse

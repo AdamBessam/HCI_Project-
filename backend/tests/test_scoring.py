@@ -231,6 +231,46 @@ def test_tutorial_wrong_start_value_fails_on_negative_numbers(problems):
     assert score_answers(problems["tutorial"], answers).step_results == [False, True, True, True]
 
 
+@pytest.mark.parametrize("answers,context", [
+    (["values[0]", "range(len(values))", "values[i] >= best", "values[i]"], "scan including the first index"),
+    (["values[0]", "values", "i > best", "i"], "scan including the first value"),
+    (["values[0]", "values[1:]", "best <= i", "max(best, i)"], "scan after the first value"),
+    (["float('-inf')", "values", "i > best", "i"], "negative infinity seed with values"),
+])
+def test_tutorial_scan_contexts_with_negative_tied_and_single_values(problems, answers, context):
+    problem = problems["tutorial"]
+    cases = [
+        Example(args=[[-2.5, -0.75, -3.0, -0.75]], expected=-0.75),
+        Example(args=[[-1.5]], expected=-1.5),
+    ]
+    problem = problem.model_copy(update={"tests": [*problem.tests, *cases]})
+    result = score_answers(problem, answers)
+    assert result == ScoreResult([True] * 4, 100, True, False)
+    assert result.context == context and not result.review_reasons
+
+
+@pytest.mark.parametrize("blank,answer,steps,whole_program_passed", [
+    (0, "0", [False, True, True, True], False),
+    (0, "max(values)", [False, True, True, True], True),
+    (1, "", [True, False, True, True], False),
+    (2, "i < best", [True, True, False, True], False),
+    (3, "best", [True, True, True, False], False),
+])
+def test_tutorial_scores_each_value_based_blank(problems, blank, answer, steps, whole_program_passed):
+    answers = ["values[0]", "values", "i > best", "i"]
+    answers[blank] = answer
+    result = score_answers(problems["tutorial"], answers)
+    assert result.step_results == steps
+    assert result.score == 75 and result.full_program_passed == whole_program_passed
+
+
+def test_tutorial_non_numeric_loop_entries_are_wrong_without_invalidating_the_trace(problems):
+    answers = ["values[0]", "['bad']", "True", "i"]
+    result = score_answers(problems["tutorial"], answers)
+    assert result.step_results == [True, False, False, True]
+    assert not result.full_program_passed
+
+
 def test_answers_must_have_four_items(problems):
     with pytest.raises(ValueError):
         score_answers(problems["sw_pre"], SW_REFERENCE[:3])

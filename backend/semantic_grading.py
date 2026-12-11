@@ -5,7 +5,7 @@ import math
 from dataclasses import dataclass
 
 from backend.content import BLANK_PATTERN, clean_answer
-from backend.grading_profiles import MIRROR, PAIR_SUM, PREFIX, WINDOWS, profiles
+from backend.grading_profiles import MIRROR, PAIR_SUM, PREFIX, TUTORIAL_VALUE_PROFILES, WINDOWS, profiles
 from backend.runner import RunnerUnavailable, run_function
 
 BUILTINS = {"abs", "all", "any", "bool", "enumerate", "float", "int", "len", "list", "max", "min",
@@ -108,16 +108,16 @@ def _test(index, value):
     return _note(index, bool(value))
 
 def _maximum_test(value, entry, best):
-    _note(2, (bool(value), entry, _number(best)))
+    _note(2, (bool(value), _number(entry), _number(best)))
     return value
 
 def _maximum_update(value, entry):
-    _note(3, (_number(value), entry))
+    _note(3, (_number(value), _number(entry)))
     return value
 
-def _indices(index, iterable):
+def _loop(index, iterable, normalize):
     values = tuple(_itertools.islice(iterable, _limit + 1))
-    _note(index, tuple(_integer(value) for value in values))
+    _note(index, tuple(normalize(value) for value in values))
     if len(values) > _limit:
         raise ValueError("Too many loop iterations")
     return values
@@ -138,9 +138,12 @@ def _trace(*args):
 '''
 
 
-def instrument(problem, blanks, name):
+def instrument(problem, blanks, name, *, value_iteration):
     """Each scaffold defines four literal sites, including the two pointer assignments."""
     source = problem.skeleton.replace(f"def {problem.function_name}(", f"def {name}(", 1)
+    entry = "i" if value_iteration else "values[i]"
+    normalize = "_number" if value_iteration else "_integer"
+
     def wrap(match, line):
         index = int(match.group(1))
         blank = blanks[index]
@@ -148,11 +151,11 @@ def instrument(problem, blanks, name):
             indent = line[:match.start()]
             return f"{blank}\n{indent}_note({index}, (_integer(left), _integer(right)))"
         if problem.id == "tutorial" and index == 2:
-            return f"_maximum_test(({blank}), values[i], best)"
+            return f"_maximum_test(({blank}), {entry}, best)"
         if problem.id == "tutorial" and index == 3:
-            return f"_maximum_update(({blank}), values[i])"
+            return f"_maximum_update(({blank}), {entry})"
         if index == 1 and not statement_slots(problem.id):
-            return f"_indices({index}, ({blank}))"
+            return f"_loop({index}, ({blank}), {normalize})"
         if index in (1, 2) and statement_slots(problem.id):
             return f"_test({index}, ({blank}))"
         if index == 0 and problem.id in PREFIX:
@@ -164,11 +167,18 @@ def instrument(problem, blanks, name):
 
 
 def same_step(problem, index, expected, actual, data_size, context):
-    if problem.id == "tutorial" and index == 2:
-        return len(expected) == len(actual) and all(best is not None and (take == (entry > best) or entry == best)
-                                                   for take, entry, best in actual)
-    if problem.id == "tutorial" and index == 3:
-        return (not expected or bool(actual)) and all(equal_numeric(value, entry) for value, entry in actual)
+    if problem.id == "tutorial":
+        if index == 1:
+            return expected == actual
+        if index == 2:
+            return len(expected) == len(actual) and all(
+                entry is not None and best is not None and (take == (entry > best) or entry == best)
+                for take, entry, best in actual
+            )
+        if index == 3:
+            return (not expected or bool(actual)) and all(
+                entry is not None and equal_numeric(value, entry) for value, entry in actual
+            )
     if index == 0 and problem.id in PREFIX and len(expected) == len(actual) == 1:
         entries = actual[0]
         if not isinstance(entries, list):
@@ -196,7 +206,7 @@ def equal_numeric(expected, actual):
     return False
 
 
-def valid_observation(problem_id, step, value, limit, *, reference):
+def valid_observation(problem_id, step, value, limit, *, reference, value_iteration):
     # None is the instrument's explicit marker for a value of the wrong type.
     def integer(item):
         return type(item) is int or (item is None and not reference)
@@ -209,19 +219,20 @@ def valid_observation(problem_id, step, value, limit, *, reference):
             return isinstance(value, list) and len(value) == 2 and all(integer(item) for item in value)
         return type(value) is bool
     if step == 1:
-        return isinstance(value, list) and len(value) <= limit + 1 and all(integer(item) for item in value)
+        item_type = numeric if value_iteration else integer
+        return isinstance(value, list) and len(value) <= limit + 1 and all(item_type(item) for item in value)
     if problem_id == "tutorial":
         if step == 2:
             return (isinstance(value, list) and len(value) == 3 and type(value[0]) is bool
-                    and type(value[1]) in (int, float) and numeric(value[2]))
+                    and numeric(value[1]) and numeric(value[2]))
         if step == 3:
-            return isinstance(value, list) and len(value) == 2 and numeric(value[0]) and type(value[1]) in (int, float)
+            return isinstance(value, list) and len(value) == 2 and all(numeric(item) for item in value)
     if step == 0 and problem_id in PREFIX:
         return (value is None and not reference) or (isinstance(value, list) and all(numeric(item) for item in value))
     return numeric(value)
 
 
-def valid_trace(problem_id, trace, args, *, reference):
+def valid_trace(problem_id, trace, args, *, reference, value_iteration):
     if not isinstance(trace, list) or len(trace) != 2 or type(trace[0]) is not bool:
         return False
     completed, steps = trace
@@ -236,7 +247,7 @@ def valid_trace(problem_id, trace, args, *, reference):
         return False
     if reference and (not completed or not complete_reference(problem_id, steps, args)):
         return False
-    return all(valid_observation(problem_id, index, value, limit, reference=reference)
+    return all(valid_observation(problem_id, index, value, limit, reference=reference, value_iteration=value_iteration)
                for index, site in enumerate(steps) for value in site)
 
 
@@ -270,27 +281,36 @@ def assess_steps(problem, answers, tests, whole_program_passed):
 
     variants = {}
 
-    def add_variant(entries):
-        key = tuple(entries)
+    def add_variant(entries, value_iteration):
+        # Identical blanks can produce different observations in the two tutorial contexts.
+        key = (tuple(entries), value_iteration)
         return variants.setdefault(key, len(variants))
 
     contexts = []
     for name, reference in profiles(problem):
+        value_iteration = name in TUTORIAL_VALUE_PROFILES
         complete = [normalized[i] if available[i] else reference[i] for i in range(4)]
-        reference_index = add_variant(reference)
-        contextual_index = add_variant(complete)
-        isolated_indexes = [add_variant([normalized[i] if i == j and available[i] else reference[j] for j in range(4)])
-                            for i in range(4)]
+        reference_index = add_variant(reference, value_iteration)
+        contextual_index = add_variant(complete, value_iteration)
+        isolated_indexes = [
+            add_variant([normalized[i] if i == j and available[i] else reference[j] for j in range(4)], value_iteration)
+            for i in range(4)
+        ]
         contexts.append((name, reference_index, contextual_index, isolated_indexes))
 
     names = [f"_variant_{index}" for index in range(len(variants))]
-    source = TRACE_SUPPORT + "\n".join(instrument(problem, entries, names[index]) for entries, index in variants.items())
+    source = TRACE_SUPPORT + "\n".join(
+        instrument(problem, entries, name, value_iteration=value_iteration)
+        for (entries, value_iteration), name in zip(variants, names)
+    )
     source += "\n_variants = [" + ", ".join(names) + "]\n"
     result = run_function(source, "_trace", [test.args for test in tests])
     references = {reference for _, reference, _, _ in contexts}
+    variant_modes = [value_iteration for _, value_iteration in variants]
     if result.error or len(result.calls) != len(tests) or any(
         not call.ok or not isinstance(call.value, list) or len(call.value) != len(variants)
-        or any(not valid_trace(problem.id, trace, test.args, reference=index in references)
+        or any(not valid_trace(problem.id, trace, test.args, reference=index in references,
+                               value_iteration=variant_modes[index])
                for index, trace in enumerate(call.value))
         for test, call in zip(tests, result.calls)
     ):

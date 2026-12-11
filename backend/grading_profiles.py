@@ -17,6 +17,11 @@ PREFIX = {
     "ps_post1": ("rain", "day", "i", "j"),
     "ps_post2": ("visitors", "day", "i", "j"),
 }
+TUTORIAL_VALUE_PROFILES = {
+    "scan including the first value": ["values[0]", "values", "i > best", "i"],
+    "scan after the first value": ["values[0]", "values[1:]", "i > best", "i"],
+    "negative infinity seed with values": ["float('-inf')", "values", "i > best", "i"],
+}
 
 
 def profiles(problem):
@@ -28,6 +33,7 @@ def profiles(problem):
             ("scan including the first index", [reference[0], "range(len(values))", *reference[2:]]),
             ("negative infinity seed", ["float('-inf')", "range(len(values))", *reference[2:]]),
         ])
+        options.extend(TUTORIAL_VALUE_PROFILES.items())
     elif key in PAIR_SUM:
         data = PAIR_DATA[key]
         options.append(("negative right index", ["left, right = 0, -1", f"left < len({data}) + right", *reference[2:]]))

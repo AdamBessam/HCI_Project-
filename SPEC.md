@@ -223,8 +223,9 @@ remaining isolation and pilot checks.
 
 ### 8.2 Semantic step scoring
 
-`semantic-context-v1` evaluates the four predefined steps in a coherent supported solution
-context. A separate run checks the full submission against hidden cases and direct-oracle inputs.
+`semantic-context-v3` evaluates the four predefined steps in a coherent supported solution
+context. In the unscored Largest value tutorial, the loop can visit indices or values directly.
+A separate run checks the full submission against hidden cases and direct-oracle inputs.
 The automatic score is 25 times the number of credited steps. The
 [grading manual](analysis/SCORING_MANUAL.md) and [validation report](analysis/GRADING_VALIDATION.md)
 describe the proposed rubric and its limits.

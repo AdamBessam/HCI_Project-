@@ -169,6 +169,28 @@ def test_needs_review_is_flagged_and_override_endpoint_is_removed(admin):
     assert admin.put(f"/api/admin/attempts/{attempt['id']}/override", json={"override_score": 100}).status_code == 405
 
 
+def test_value_based_tutorial_is_exported_without_contributing_to_block_scores(admin):
+    token = token_of(create(admin, is_pilot=True))
+    current = go_to_step(admin, token, "tutorial")
+    response = submit(admin, token, current["step"]["index"], answers=["values[0]", "values", "i > best", "i"])
+    assert response.status_code == 200
+
+    _, [attempt] = read_csv(admin, "attempts.csv")
+    assert attempt["role"] == "tutorial"
+    assert [attempt[f"step_{index}_correct"] for index in range(1, 5)] == ["True"] * 4
+    assert attempt["score"] == "100" and attempt["full_program_passed"] == "True"
+    assert attempt["score_provisional"] == "False" and json.loads(attempt["review_reasons"]) == []
+    assert attempt["scorer_version"] == SCORER_VERSION
+    assert attempt["grading_context"] == "scan including the first value"
+
+    _, blocks = read_csv(admin, "blocks.csv")
+    assert len(blocks) == 3
+    for block in blocks:
+        for role in ("pre", "train", "post"):
+            assert block[f"{role}_submitted"] == "0" and block[f"{role}_score"] == ""
+        assert block["learning_gain"] == ""
+
+
 def test_session_detail(admin):
     token = token_of(create(admin))
     go_to_step(admin, token, "version_intro")
