@@ -1,6 +1,6 @@
 // Calls to the backend API (backend/routes/participant.py).
 
-import type { ChatEvent, ClientEvent, RevealedHint, RunResult, SessionState, Texts } from "./types";
+import type { ChatEvent, ClientEvent, RunResult, SessionState, Texts, TutorState } from "./types";
 
 const RETRY_DELAY_MS = 2000;
 
@@ -72,13 +72,22 @@ export const postEvents = (token: string, events: ClientEvent[]) =>
  * Ask the tutor for one hint level, sending the current blanks. The server checks the block's mode and
  * returns every hint shown so far.
  */
-export const requestHelp = (token: string, stepIndex: number, level: number, answers: string[]) =>
-  request<{ revealed: RevealedHint[] }>(sessionUrl(token, "help"), {
-    step_index: stepIndex,
-    level,
-    answers,
-    ts_client: Date.now(),
-  });
+export async function requestHelp(token: string, stepIndex: number, level: number, answers: string[]) {
+  try {
+    return await request<TutorState & { code?: "hint_cooldown" }>(sessionUrl(token, "help"), {
+      step_index: stepIndex,
+      level,
+      answers,
+      ts_client: Date.now(),
+    });
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 429) {
+      const state = JSON.parse(error.message);
+      if (state.code === "hint_cooldown") return state as TutorState & { code: "hint_cooldown" };
+    }
+    throw error;
+  }
+}
 
 /**
  * Send a chat message to the version 1 chatbot and read the streamed reply (server-sent events).

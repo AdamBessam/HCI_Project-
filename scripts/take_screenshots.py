@@ -172,13 +172,15 @@ def take(page, out: Path) -> int:
             elif first and version == "system":
                 button("Show next hint").click()
                 expect(page.locator(".hint")).to_have_count(1)
+                shoot("training_system_wait")
+                expect(button("Show next hint")).to_be_enabled(timeout=34_000)
                 button("Show next hint").click()
                 expect(page.locator(".hint")).to_have_count(2)
                 shoot("training_system_two_hints")
             elif first and version == "learner":
                 button(tutor["level_labels"]["3"]).click()
                 expect(page.locator(".hint")).to_have_count(1)
-                shoot("training_learner_level_three")
+                shoot("training_learner_level_three_wait")
             fill_blanks(problem.reference_blanks)
             button("Submit & start practice 2" if problem.id.endswith("1") else "Submit & go to prediction").click()
 

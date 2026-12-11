@@ -121,7 +121,7 @@ def snapshot(participants, blocks, manifest=None):
         provenance = copy.deepcopy(manifest["experiment"])
         provenance.pop("measurement_version")
         provenance.update(is_pilot=person["is_pilot"], plan_sha256=release.canonical_hash(plan))
-        stamped.append({**person, "plan": plan, "provenance": provenance, "provenance_status": release.PROVENANCE_VERSION})
+        stamped.append({**person, "plan": plan, "provenance": provenance, "provenance_status": provenance["schema_version"]})
         for step in plan:
             role = release.ROLE_BY_STEP.get(step["type"])
             if role in (None, "tutorial"):

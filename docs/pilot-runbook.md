@@ -66,6 +66,12 @@ $env:TIME_SCALE = "1"
    `paper-aligned-v1`, the build commit, and `semantic-context-v3` with its module and content hashes.
    Check the attempt rows for provisional scores and recorded review reasons.
 
+For the proposed amendment, check `session-provenance-v2` and `runtime.hint_cooldown`. In
+system-controlled and learner-controlled practice, ask for a first hint, then check that the next
+request is available after 30 seconds and that the exercise timer keeps running. Verify that the
+completion page shows the participant code and withdrawal reference from the dashboard. The team
+must confirm the cooldown's scope before real participant collection.
+
 ## Export and analyse
 
 When the sessions are finished, use the dashboard's **Export** section. Save the six files together

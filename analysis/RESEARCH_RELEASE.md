@@ -1,16 +1,20 @@
 # Experimental release and score provenance
 
-[`release_manifest.json`](release_manifest.json) is the historical `semantic-context-v1` manifest from the PR #7 rehearsal at commit `062c7570a7609befa19b0b767e16df751f123b64`. It remains the default fixture for synthetic data. Use the separately archived `semantic-context-v2` manifest for the integrated rehearsal and matching pilot data.
+[`release_manifest.json`](release_manifest.json) is the historical `semantic-context-v1` manifest from the PR #7 rehearsal at commit `062c7570a7609befa19b0b767e16df751f123b64`. It remains the default fixture for synthetic data. Use the separately archived manifest for each recorded or pilot release.
 
 | Frozen component | Required match |
 | --- | --- |
 | Protocol and instruments | Session-time provenance schema, protocol, exported measurement version, questionnaire and prediction wording, and the manipulation check setting |
 | Runtime build | Clean application commit and frontend artifact, scorer identifier, scorer modules, runner and harness |
 | Experimental material | Separate canonical digests for exercises and references, hidden test cases, hints, and participant-facing texts |
-| Timing and execution | Base and effective step timers, time scale, away threshold, external tutor setting, host and Python, runner image and execution limits |
+| Timing and execution | Base and effective step timers, time scale, hint cooldown policy and intervals for the amendment, away threshold, external tutor setting, host and Python, runner image and execution limits |
 | Adjudication | Scoring manual version and file digest, shared by both reviewers and the resolver |
 
 Condition order, topic rotation, timestamps, session identifiers and pilot status vary by session. Each plan is checked against its own stored digest and the selected timing policy. Each attempt must match its recorded plan step, task, role and scorer version. The analyzer checks the measurement label on the export and block rows, and reconciles eligible score aggregates with the raw attempts before applying judgments. The session build commit fixes the source for that measurement implementation. Historical protocols, pilots and synthetic sessions have separate dispositions. A corrected historical release can be analyzed with its own archived manifest and materials. Legacy measures retain their original definitions and require the tools from that release.
+
+The proposed hint cooldown amendment uses `session-provenance-v2`. Its manifest requires the
+policy, base and effective intervals, and affected conditions. Historical no-cooldown manifests
+retain their original release IDs. Selecting either release rejects a mixed cohort by default.
 
 ## Freeze the candidate
 

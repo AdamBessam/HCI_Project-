@@ -113,6 +113,43 @@ def test_homogeneous_release_accepts_assignment_variation(tmp_path, prepare_hist
     assert len(prepare_historical(source, source.parent / "review", "synthetic", manifest=manifest)["entries"]) == 162
 
 
+def test_cooldown_provenance_cannot_be_pooled_with_the_historical_release(study, prepare_historical):
+    source, dump, historical = study
+    amendment = copy.deepcopy(historical)
+    experiment = amendment["experiment"]
+    experiment["schema_version"] = release.COOLDOWN_PROVENANCE_VERSION
+    experiment["runtime"]["hint_cooldown"] = {
+        "policy": "elapsed-since-revelation-v1", "base_interval_ms": 30_000, "effective_interval_ms": 30_000,
+        "conditions": ["system", "learner"],
+    }
+    manifest_path = source.parent / "amendment.json"
+    write_json(manifest_path, amendment)
+    assert release.load_manifest(manifest_path) == amendment
+    assert release.canonical_hash(historical) != release.canonical_hash(amendment)
+    participant = dump["participants"][0]
+    participant["provenance_status"] = experiment["schema_version"]
+    participant["provenance"]["schema_version"] = experiment["schema_version"]
+    participant["provenance"]["runtime"]["hint_cooldown"] = experiment["runtime"]["hint_cooldown"]
+    write_json(source, dump)
+
+    for selected in (historical, amendment):
+        with pytest.raises(release.ReleaseError, match=r"runtime.hint_cooldown"):
+            analyze.load_data(source.parent, "synthetic", manifest=selected)
+        with pytest.raises(release.ReleaseError, match=r"runtime.hint_cooldown"):
+            prepare_historical(source, source.parent / "review", "synthetic", manifest=selected)
+    blocks, _ = analyze.load_data(source.parent, "synthetic", manifest=amendment, exclude_other_releases=True)
+    assert len(blocks) == 3
+    packet = prepare_historical(source, source.parent / "review", "synthetic", manifest=amendment, exclude_other_releases=True)
+    assert len(packet["entries"]) == 9
+
+    del participant["provenance"]["runtime"]["hint_cooldown"]
+    malformed = source.parent / "malformed"
+    malformed.mkdir()
+    write_json(malformed / "dump.json", dump)
+    with pytest.raises(release.ReleaseError, match="Invalid or missing hint cooldown policy"):
+        analyze.load_data(malformed, "synthetic", manifest=historical, exclude_other_releases=True)
+
+
 def test_freeze_is_reproducible_without_copying_session_fields(study, historical_texts):
     _, dump, manifest = study
     participant = dump["participants"][0]

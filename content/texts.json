@@ -158,8 +158,8 @@
 
   "version_intro": {
     "answer_first": "During practice, you can ask the tutor to show the full solution. You can also work independently.",
-    "system": "During practice, each request shows the next hint, from a small hint to the full solution in order. You can also work independently.",
-    "learner": "During practice, you can choose any of the four help levels, from a small hint to the full solution. You can also work independently."
+    "system": "During practice, you can request the first hint immediately. Each request shows the next hint in order, from a small hint to the full solution. After a hint appears, wait 30 seconds before requesting the next one. You can keep working while you wait and ask for help only when you want it.",
+    "learner": "During practice, you can choose any of the four help levels immediately. After a hint appears, wait 30 seconds before choosing another level. You can keep working while you wait and ask for help only when you want it."
   },
 
   "tutor": {

@@ -13,7 +13,9 @@ from backend.plan import TIME_LIMITS
 from backend.scoring import SCORER_VERSION
 
 SCORING_MODULES = ("scoring", "semantic_grading", "grading_profiles", "grading_oracles")
-SCHEMA_VERSION = "session-provenance-v1"
+SCHEMA_VERSION = "session-provenance-v2"
+HINT_COOLDOWN_MS = 30_000
+HINT_COOLDOWN_CONDITIONS = ("system", "learner")
 
 
 def canonical_hash(value) -> str:
@@ -90,6 +92,12 @@ def session_provenance(plan: list, time_scale: float, is_pilot: bool) -> dict:
             "integrity_away_limit_s": config.INTEGRITY_AWAY_LIMIT_S,
             "manipulation_check": True,
             "external_tutor": False,
+            "hint_cooldown": {
+                "policy": "elapsed-since-revelation-v1",
+                "base_interval_ms": HINT_COOLDOWN_MS,
+                "effective_interval_ms": max(1, round(HINT_COOLDOWN_MS * time_scale)),
+                "conditions": list(HINT_COOLDOWN_CONDITIONS),
+            },
             "allow_remote_admin": config.ALLOW_REMOTE_ADMIN,
             "python": platform.python_version(),
             "host_system": platform.system(),

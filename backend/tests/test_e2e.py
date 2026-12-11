@@ -134,7 +134,7 @@ def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
     problems = load_problems()
     with httpx.Client(base_url=server, timeout=30) as api:
         assert api.post("/api/admin/login", json={"pin": PIN}).is_success
-        created = api.post("/api/admin/sessions", json={"is_pilot": True})
+        created = api.post("/api/admin/sessions", json={"is_pilot": True, "order_letter": "E", "rotation": 0})
         assert created.is_success, created.text
         token = created.json()["participant_url"].split("/")[-1]
         start = f"{server}/s/{token}"
@@ -197,7 +197,27 @@ def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
             assert api.post(skip, json={"step_index": index}).is_success
         practice_bookmark = f"{start}?step=5"
         page.goto(practice_bookmark)
-        page.get_by_role("button", name="Show full solution", exact=True).click()
+        another_hint = page.get_by_role("button", name=texts["tutor"]["level_labels"]["1"], exact=True)
+        expect(another_hint).to_be_enabled()
+        # A request from a second tab makes the first tab's tutor state stale.
+        other_context = browser.new_context()
+        other_tab = other_context.new_page()
+        other_tab.goto(practice_bookmark)
+        expect(other_tab.get_by_role("button", name=texts["tutor"]["level_labels"]["4"], exact=True)).to_be_enabled()
+        response = other_tab.request.post(f"{server}{endpoint}/help", data={"step_index": 5, "level": 4})
+        assert response.ok
+        other_context.close()
+        another_hint.click()
+        expect(page.get_by_role("timer", name="Time until another hint is available")).to_be_visible()
+        expect(page.locator(".tutor-error")).to_have_count(0)
+        expect(page.locator(".tutor pre")).to_be_visible()
+        page.goto("about:blank")
+        page.go_back()
+        expect(page.locator(".tutor pre")).to_be_visible()
+        page.reload()
+        expect(page.locator(".tutor pre")).to_be_visible()
+        assert state()["step"]["index"] == 5
+        assert len(state()["tutor"]["revealed"]) == 1
         expect(page.locator(".tutor pre")).to_be_visible()
         assert api.post(skip, json={"step_index": 5}).is_success
         assert api.post(skip, json={"step_index": 6}).is_success
@@ -438,14 +458,34 @@ def test_full_session_in_a_real_browser(server, browser):
                 expect(hints.locator("pre")).to_contain_text(problem.reference_blanks[0])
                 expect(button("Show full solution")).to_be_disabled()
             elif step["version"] == "system" and first_problem:
+                next_hint = button("Show next hint")
+                cooldown = page.get_by_role("timer", name="Time until another hint is available")
+                expect(next_hint).to_be_enabled()
                 for level in range(1, 5):
-                    button("Show next hint").click()
+                    next_hint.click()
                     expect(hints).to_have_count(level)
-                expect(button("Show next hint")).to_be_disabled()
+                    if level < 4:
+                        expect(cooldown).to_be_visible()
+                        expect(next_hint).to_be_disabled()
+                        expect(page.get_by_label("Blank 1")).to_be_editable()
+                        if screenshot_dir and level == 1:
+                            page.screenshot(path=os.path.join(screenshot_dir, "system_hint_cooldown.png"))
+                        expect(next_hint).to_be_enabled(timeout=WAIT_MS)
+                        expect(hints).to_have_count(level)
+                expect(next_hint).to_be_disabled()
             elif step["version"] == "learner" and first_problem:
                 button(tutor["level_labels"]["3"]).click()
                 wait_for(page.locator(".hint h3", has_text=tutor["level_labels"]["3"]))
                 expect(hints).to_have_count(1)
+                another_hint = button(tutor["level_labels"]["1"])
+                expect(another_hint).to_be_disabled()
+                expect(page.get_by_role("timer", name="Time until another hint is available")).to_be_visible()
+                if screenshot_dir:
+                    page.screenshot(path=os.path.join(screenshot_dir, "learner_hint_cooldown.png"))
+                expect(another_hint).to_be_enabled(timeout=WAIT_MS)
+                expect(hints).to_have_count(1)
+                another_hint.click()
+                expect(hints).to_have_count(2)
             training_answers = problem.reference_blanks
             if problem.id == "tp_train2":
                 training_answers = [*training_answers[:2], "word.__getitem__(left) != word.__getitem__(right)",
@@ -554,6 +594,19 @@ def test_full_session_in_a_real_browser(server, browser):
 
         elif kind == "done":
             wait_for(page.get_by_text(texts["done"]))
+            record = admin_context.request.get(f"{server}/api/admin/sessions/P01").json()
+            code = page.get_by_label("Participant code", exact=True)
+            reference = page.get_by_label("Withdrawal reference", exact=True)
+            for label, field, value in (("participant code", code, record["code"]),
+                                         ("withdrawal reference", reference, record["session_key"])):
+                expect(field).to_have_value(value)
+                button(f"Copy {label}").click()
+                assert page.evaluate("navigator.clipboard.readText()") == value
+            page.reload()
+            expect(code).to_have_value(record["code"])
+            expect(reference).to_have_value(record["session_key"])
+            assert PIN not in page.locator("main").inner_text()
+            assert participant_url.split("/s/")[1] not in page.locator("main").inner_text()
             snap(step)
 
     # --- 3. Experimenter: inspect the completed session and raw exports ---
@@ -586,10 +639,15 @@ def test_full_session_in_a_real_browser(server, browser):
     _, events = read_csv(admin_context, f"{server}/api/admin/export/events.csv")
     types = {e["type"] for e in events}
     assert types.isdisjoint({"llm_message", "hint_locked", "hint_unlocked", "help_request_blocked"})
-    helps = [json.loads(e["payload"]) for e in events if e["type"] == "help_requested"]
+    help_events = [e for e in events if e["type"] == "help_requested"]
+    helps = [json.loads(e["payload"]) for e in help_events]
     assert [(h["mode"], h["level_shown"]) for h in helps] == [
-        ("answer_first", 4), *[("system", i) for i in range(1, 5)], ("learner", 3)
+        ("answer_first", 4), *[("system", i) for i in range(1, 5)], ("learner", 3), ("learner", 1)
     ]
+    assert [int(block["help_requests"]) for block in blocks] == [1, 4, 2]
+    for before, after in zip(help_events, help_events[1:]):
+        if before["step_index"] == after["step_index"]:
+            assert int(after["ts_server"]) - int(before["ts_server"]) >= round(30_000 * TIME_SCALE)
     questionnaires = [json.loads(e["payload"]) for e in events if e["type"] == "questionnaire_submitted"]
     raw_imi = [6, 7, 5, 4, 3, 7, 2] if FULL_DURATION else [4] * 7
     assert questionnaires == [{**{f"imi_pc_{i}": v for i, v in enumerate(raw_imi, 1)}, "manip_check": 4}] * 3

@@ -43,6 +43,7 @@ export interface RevealedHint {
 export interface TutorState {
   mode: Version;
   revealed: RevealedHint[]; // in level order
+  cooldown: { available_at_ms: number | null; remaining_ms: number };
 }
 
 export interface ChatMessage {

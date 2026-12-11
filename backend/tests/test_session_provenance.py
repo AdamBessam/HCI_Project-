@@ -19,7 +19,11 @@ def test_session_uses_creation_snapshot_for_export_and_recovery(client, engine, 
     participant = new_participant(engine, is_pilot=True)
     assert UUID(participant.session_key).version == 4
     provenance = participant.provenance
-    assert provenance["schema_version"] == "session-provenance-v1"
+    assert provenance["schema_version"] == "session-provenance-v2"
+    assert provenance["runtime"]["hint_cooldown"] == {
+        "policy": "elapsed-since-revelation-v1", "base_interval_ms": 30_000, "effective_interval_ms": 30_000,
+        "conditions": ["system", "learner"],
+    }
     assert provenance["plan_sha256"] == digest(participant.plan)
     assert provenance["build"]["scoring_implementation"] == SCORER_VERSION == "semantic-context-v3"
     for module in ("scoring", "semantic_grading", "grading_profiles", "grading_oracles"):

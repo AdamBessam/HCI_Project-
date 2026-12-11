@@ -11,6 +11,7 @@ POST /api/session/{token}/help       reveal a stored hint on the current trainin
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
@@ -163,10 +164,12 @@ def ask_for_help(
         begin_write(db)
         participant = find_participant(db, token)
         try:
-            revealed = sessions.request_help(
+            tutor = sessions.request_help(
                 db, participant, problems, body.step_index, body.level, ts_client=body.ts_client, answers=body.answers
             )
+        except sessions.HintCooldown as exc:
+            return JSONResponse(status_code=429, content={"code": "hint_cooldown", **exc.tutor})
         except (sessions.StepConflict, sessions.HelpNotAllowed) as exc:
             raise HTTPException(status_code=409, detail=str(exc))
         db.commit()
-        return {"revealed": revealed}
+        return tutor

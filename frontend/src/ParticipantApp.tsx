@@ -8,6 +8,7 @@ import type { EventLogger } from "./events";
 import { useWindowActive } from "./protection";
 import BackgroundStep from "./steps/BackgroundStep";
 import BreakStep from "./steps/BreakStep";
+import CompletionStep from "./steps/CompletionStep";
 import ConsentStep from "./steps/ConsentStep";
 import { forgetPreviousForm } from "./steps/drafts";
 import DebriefStep from "./steps/DebriefStep";
@@ -215,11 +216,8 @@ export default function ParticipantApp({ token, logger }: Props) {
         return <DebriefStep key={key} texts={currentTexts.debrief} transition={transition} onSubmit={submitAnswers}
           participantCode={currentState.participant_code} sessionKey={currentState.session_key} />;
       case "done":
-        return <section className="card narrow completion">
-          <h1>Session complete</h1>
-          <p role="status">Your answers and any comment were saved.</p>
-          <p>{currentTexts.done}</p>
-        </section>;
+        return <CompletionStep message={currentTexts.done} participantCode={currentState.participant_code}
+          sessionKey={currentState.session_key} />;
     }
   }
 
