@@ -174,7 +174,8 @@ def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
         page.go_back()
         expect(page.get_by_role("heading", name=problems["tp_pre"].title, exact=True)).to_be_visible()
         expect(tutorial).to_have_count(0)
-        assert submit(2, answers=answers).status_code == 409
+        retry = submit(2, answers=["", "", "", ""])
+        assert retry.is_success and retry.json()["step"]["index"] == 3
 
         # Move the disposable pilot to practice, then leave a real help request behind.
         skip = "/api/admin/sessions/P01/skip"
@@ -215,6 +216,7 @@ def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
 
         dump = api.get("/api/admin/export/dump.json").json()
         assert [row["problem_id"] for row in dump["attempts"]] == ["tutorial"]
+        assert dump["attempts"][0]["answers"] == answers
         assert sum(event["type"] == "help_requested" for event in dump["events"]) == 1
         responses = {row["step_index"]: row["data"] for row in dump["step_responses"]}
         assert responses == {
