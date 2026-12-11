@@ -129,6 +129,152 @@ def read_csv(context, url) -> tuple[str, list[dict]]:
     return response.text(), list(csv.DictReader(io.StringIO(response.text())))
 
 
+@pytest.fixture
+def polish_pilot(server, browser):
+    with httpx.Client(base_url=server, timeout=30) as api, browser.new_context(
+        viewport={"width": 1280, "height": 720}
+    ) as context:
+        api.post("/api/admin/login", json={"pin": PIN}).raise_for_status()
+        page = context.new_page()
+
+        def create_at(step):
+            session = api.post("/api/admin/sessions", json={
+                "is_pilot": True, "order_letter": "C", "rotation": 1,
+            }).raise_for_status().json()
+            for index in range(step):
+                api.post(f"/api/admin/sessions/{session['code']}/skip",
+                         json={"step_index": index}).raise_for_status()
+            return f"{server}{session['url']}"
+
+        yield api, page, create_at
+
+
+def polish_screenshot(page, name):
+    directory = os.environ.get("E2E_SCREENSHOT_DIR")
+    if directory:
+        page.screenshot(path=os.path.join(directory, f"polish_{name}.png"))
+
+
+def test_polish_run_keeps_the_focused_wrapped_blank_visible(polish_pilot):
+    _, page, create_at = polish_pilot
+    page.goto(create_at(6))
+    expect(page.get_by_role("heading", name="Busy windows", exact=True)).to_be_visible()
+    page.get_by_role("button", name=load_texts()["protection"]["fullscreen_button"]).click()
+    page.wait_for_function("document.fullscreenElement !== null")
+    assert page.evaluate("[innerWidth, innerHeight]") == [1280, 720]
+    answers = load_problems()["sw_train2"].reference_blanks
+    for i, answer in enumerate(answers[:3], 1):
+        page.get_by_role("textbox", name=f"Blank {i}", exact=True).fill(answer)
+    last = page.get_by_role("textbox", name="Blank 4", exact=True)
+    last.fill("sum(1 for window_total in totals if window_total >= minimum and (window_total >= minimum or window_total < minimum))")
+    expect(page.get_by_text("Draft saved to server", exact=True)).to_be_visible()
+    last.evaluate("""field => {
+        const editor = field.closest(".code");
+        editor.scrollTop += field.getBoundingClientRect().bottom - editor.getBoundingClientRect().bottom + 7;
+    }""")
+    assert last.evaluate("field => field.clientHeight > 30 && field.scrollHeight === field.clientHeight")
+    before = page.locator(".code").evaluate("frame => frame.clientHeight")
+    expect(last).to_be_focused()
+    expect(last).to_be_in_viewport(ratio=1)
+    polish_screenshot(page, "wrapped_before_run")
+
+    page.keyboard.press("Control+Enter")
+    expect(page.locator(".run-output pre")).to_have_text("Returned: 2")
+    assert page.locator(".code").evaluate("frame => frame.clientHeight") < before
+    expect(last).to_be_focused()
+    expect(last).to_be_in_viewport(ratio=1)
+    expect(page.locator(".run-output pre")).to_be_in_viewport()
+    polish_screenshot(page, "wrapped_after_run")
+    page.keyboard.press("Shift+Tab")
+    expect(page.get_by_role("textbox", name="Blank 3", exact=True)).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(last).to_be_focused()
+
+
+def test_polish_run_marks_earlier_errors_and_outputs_outdated(polish_pilot):
+    _, page, create_at = polish_pilot
+    page.goto(create_at(2))
+    requests = []
+    page.on("request", lambda request: requests.append(request.post_data_json) if request.url.endswith("/run") else None)
+    for i, answer in enumerate(load_problems()["tutorial"].reference_blanks, 1):
+        page.get_by_role("textbox", name=f"Blank {i}", exact=True).fill(answer)
+    last = page.get_by_role("textbox", name="Blank 4", exact=True)
+    outdated = page.get_by_text("Outdated result", exact=True)
+    output = page.locator(".run-output pre")
+    last.fill("values[i] / 0")
+    last.press("Control+Enter")
+    expect(output).to_contain_text("ZeroDivisionError")
+    expect(outdated).to_have_count(0)
+    last.fill("values[i]")
+    expect(outdated).to_be_visible()
+    expect(output).to_contain_text("ZeroDivisionError")
+    assert len(requests) == 1
+    polish_screenshot(page, "outdated_error")
+
+    last.press("Meta+Enter")
+    expect(output).to_have_text("Returned: 9")
+    expect(outdated).to_have_count(0)
+    last.fill("0")
+    expect(outdated).to_be_visible()
+    expect(output).to_have_text("Returned: 9")
+    assert len(requests) == 2
+    polish_screenshot(page, "outdated_output")
+    last.press("Control+Enter")
+    expect(output).to_have_text("Returned: 0")
+    expect(outdated).to_have_count(0)
+    assert [request["answers"][-1] for request in requests] == ["values[i] / 0", "values[i]", "0"]
+
+
+def test_polish_keep_working_returns_keyboard_focus_to_submit(polish_pilot):
+    api, page, create_at = polish_pilot
+    page.goto(create_at(3))
+    first = page.get_by_role("textbox", name="Blank 1", exact=True)
+    first.fill("window = sum(visits[:k])")
+    submit_action = page.get_by_role("button", name="Submit & review tutor instructions", exact=True)
+    submit_action.press("Enter")
+    prompt = page.get_by_role("alertdialog")
+    expect(prompt).to_be_visible()
+    keep_working = prompt.get_by_role("button", name=load_texts()["ui"]["confirm_cancel"], exact=True)
+    expect(keep_working).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(prompt).to_have_count(0)
+    expect(submit_action).to_be_focused()
+    expect(first).to_have_value("window = sum(visits[:k])")
+    polish_screenshot(page, "keep_working_focus")
+    dump = api.get("/api/admin/export/dump.json").raise_for_status().json()
+    assert not dump["attempts"]
+    assert not any(event["type"] == "problem_submission_pending" for event in dump["events"])
+
+
+def test_polish_debrief_draft_survives_refresh_and_clears_after_save(polish_pilot):
+    api, page, create_at = polish_pilot
+    first, second = create_at(28), create_at(28)
+    page.goto(first)
+    comment = page.get_by_label(load_texts()["debrief"]["comment_label"])
+    draft = "Optional debrief draft.\nSecond line."
+    comment.fill(draft)
+    page.reload()
+    expect(comment).to_have_value(draft)
+    comment.scroll_into_view_if_needed()
+    polish_screenshot(page, "debrief_after_refresh")
+    page.goto(second)
+    expect(comment).to_have_value("")
+    page.goto(first)
+    expect(comment).to_have_value(draft)
+    assert not api.get("/api/admin/export/dump.json").raise_for_status().json()["step_responses"]
+
+    finish = page.get_by_role("button", name="Save & finish session", exact=True)
+    with page.expect_response(lambda response: response.url.endswith("/submit") and response.ok):
+        finish.click()
+    expect(page.get_by_role("heading", name="Session complete", exact=True)).to_be_visible()
+    page.wait_for_function("draft => !Object.values(sessionStorage).some(value => value.includes(draft))", arg=draft.splitlines()[0])
+    page.reload()
+    expect(page.get_by_role("heading", name="Session complete", exact=True)).to_be_visible()
+    assert [row["data"] for row in api.get("/api/admin/export/dump.json").raise_for_status().json()["step_responses"]] == [
+        {"comment": draft},
+    ]
+
+
 def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
     texts = load_texts()
     problems = load_problems()

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { DebriefTexts, SubmitAnswers } from "../types";
 import { WithdrawalReference } from "./ConsentStep";
 import type { Transition } from "./Journey";
+import { useFormDraft } from "./drafts";
 import { FormActions } from "./form";
 
 const MAX_COMMENT_LENGTH = 2000; // same limit as the server
@@ -14,10 +15,12 @@ interface Props {
   transition: Transition;
   participantCode: string;
   sessionKey: string;
+  token: string;
+  stepIndex: number;
 }
 
-export default function DebriefStep({ texts, transition, onSubmit, participantCode, sessionKey }: Props) {
-  const [comment, setComment] = useState("");
+export default function DebriefStep({ texts, transition, onSubmit, participantCode, sessionKey, token, stepIndex }: Props) {
+  const [comment, updateComment] = useFormDraft(token, stepIndex, "");
   const [busy, setBusy] = useState(false);
 
   return (
@@ -36,7 +39,7 @@ export default function DebriefStep({ texts, transition, onSubmit, participantCo
         rows={4}
         maxLength={MAX_COMMENT_LENGTH}
         value={comment}
-        onChange={(event) => setComment(event.target.value)}
+        onChange={(event) => updateComment(() => event.target.value)}
       />
       <FormActions
         buttonLabel={transition.label}

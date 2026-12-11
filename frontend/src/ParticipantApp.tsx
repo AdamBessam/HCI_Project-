@@ -213,8 +213,9 @@ export default function ParticipantApp({ token, logger }: Props) {
           <BreakStep key={key} remainingMs={remainingMs ?? 0} texts={currentTexts.break} transition={transition} onSubmit={submitAnswers} />
         );
       case "debrief":
-        return <DebriefStep key={key} texts={currentTexts.debrief} transition={transition} onSubmit={submitAnswers}
-          participantCode={currentState.participant_code} sessionKey={currentState.session_key} />;
+        return <DebriefStep key={key} token={token} stepIndex={key} texts={currentTexts.debrief}
+          transition={transition} onSubmit={submitAnswers} participantCode={currentState.participant_code}
+          sessionKey={currentState.session_key} />;
       case "done":
         return <CompletionStep message={currentTexts.done} participantCode={currentState.participant_code}
           sessionKey={currentState.session_key} />;

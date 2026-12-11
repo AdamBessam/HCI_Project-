@@ -28,7 +28,21 @@ export default function CodeWithBlanks(props: Props) {
   useLayoutEffect(() => {
     const frame = editor.current;
     if (!frame) return;
-    const measure = () => setOverflow(frame.scrollHeight > frame.clientHeight + 1);
+    const measure = () => {
+      const overflowing = frame.scrollHeight > frame.clientHeight + 1;
+      setOverflow(overflowing);
+      const active = document.activeElement;
+      if (!overflowing || !(active instanceof HTMLTextAreaElement) || !frame.contains(active)) return;
+
+      // Output can shrink the editor while the keyboard stays in a blank.
+      const bounds = frame.getBoundingClientRect();
+      const field = active.getBoundingClientRect();
+      const inset = frame.clientTop + 4; // Leave room for the focus outline.
+      const top = bounds.top + inset;
+      const bottom = bounds.top + frame.clientHeight + frame.clientTop - 4;
+      if (field.top < top) frame.scrollTop += field.top - top;
+      else if (field.bottom > bottom) frame.scrollTop += Math.min(field.bottom - bottom, field.top - top);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(frame);

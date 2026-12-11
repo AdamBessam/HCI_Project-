@@ -7,7 +7,7 @@
 // paste in the blanks, the content is hidden while the window is not active and for 2 s after PrintScreen, a banner
 // asks to return to full screen, and the participant code is watermarked over the problem and the tutor.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { runCode } from "../api";
 import type { EventLogger } from "../events";
 import { highlight } from "../highlight";
@@ -57,11 +57,13 @@ export default function ProblemStep(props: Props) {
   const step = state.step;
   const draftKey = `hci-draft:${token}`;
   const [answers, setAnswers] = useState(() => recoverDraft(draftKey, step.index, state.draft_answers!));
-  const [runResult, setRunResult] = useState<RunResult | null>(null);
+  const [lastRun, setLastRun] = useState<{ result: RunResult; answers: string[] } | null>(null);
   const [running, setRunning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [draftStatus, setDraftStatus] = useState(() => answers.some(Boolean) ? "Draft restored" : "");
   const [confirming, setConfirming] = useState(false); // "2 blanks are empty. Submit anyway?"
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const restoreSubmitFocus = useRef(false);
 
   // Refs hold values that the timer needs without re-creating callbacks.
   const answersRef = useRef(answers);
@@ -164,19 +166,27 @@ export default function ProblemStep(props: Props) {
     else submit("submit");
   }
 
+  useLayoutEffect(() => {
+    if (!confirming && restoreSubmitFocus.current) {
+      restoreSubmitFocus.current = false;
+      if (!submitting) submitButton.current?.focus();
+    }
+  }, [confirming, submitting]);
+
   // --- Run (visible example only) ---
   async function run() {
     if (running || submitting) return;
+    const runAnswers = answers;
     if (emptyBlanks > 0) {
-      setRunResult({ output: "", error: texts.fill_all_blanks });
+      setLastRun({ answers: runAnswers, result: { output: "", error: texts.fill_all_blanks } });
       return;
     }
     setRunning(true);
     try {
-      const result = await runCode(token, step.index, answers);
-      setRunResult(result);
+      const result = await runCode(token, step.index, runAnswers);
+      setLastRun({ answers: runAnswers, result });
     } catch {
-      setRunResult({ output: "", error: texts.connection_problem });
+      setLastRun({ answers: runAnswers, result: { output: "", error: texts.connection_problem } });
     } finally {
       setRunning(false);
     }
@@ -244,7 +254,8 @@ export default function ProblemStep(props: Props) {
           />
 
           <div className="work-controls">
-            <RunOutput result={runResult} running={running} texts={texts} />
+            <RunOutput result={lastRun?.result} outdated={!!lastRun && lastRun.answers !== answers}
+              running={running} texts={texts} />
             <div className="work-status" role="status">
               {submissionStatus || (submitting ? "Submitting answers…" : draftStatus || lastSubmission)}
             </div>
@@ -255,7 +266,10 @@ export default function ProblemStep(props: Props) {
                   {emptyBlanks === 1 ? texts.confirm_one : texts.confirm_many.replace("{n}", String(emptyBlanks))}
                 </p>
                 <div className="confirm-buttons">
-                  <button type="button" className="secondary" autoFocus onClick={() => setConfirming(false)}>
+                  <button type="button" className="secondary" autoFocus onClick={() => {
+                    restoreSubmitFocus.current = true;
+                    setConfirming(false);
+                  }}>
                     {texts.confirm_cancel}
                   </button>
                   <button type="button" className="primary" onClick={() => submit("submit")}>
@@ -277,7 +291,8 @@ export default function ProblemStep(props: Props) {
                   {running && <Spinner />}
                   {running ? texts.running : texts.run_button}
                 </button>
-                <button type="button" className="primary" onClick={askToSubmit} disabled={submitting} aria-busy={submitting} aria-describedby="problem-next">
+                <button ref={submitButton} type="button" className="primary" onClick={askToSubmit} disabled={submitting}
+                  aria-busy={submitting} aria-describedby="problem-next">
                   {submitting && <Spinner />}
                   {submitting ? texts.submitting : transition.label}
                 </button>
@@ -325,11 +340,19 @@ export default function ProblemStep(props: Props) {
  * What Run printed on the visible example. Output and errors look different (icon, colour AND label), and it never
  * says whether the answer is correct.
  */
-function RunOutput({ result, running, texts }: { result: RunResult | null; running: boolean; texts: UiTexts }) {
+function RunOutput({ result, outdated, running, texts }: {
+  result: RunResult | undefined;
+  outdated: boolean;
+  running: boolean;
+  texts: UiTexts;
+}) {
   return (
     <div className="run-output" aria-live="polite">
       {running && <p className="result-placeholder">Running the public example…</p>}
       {!running && !result && <p className="result-placeholder"><strong>Example output</strong> · Run to check this input. Scoring uses separate checks.</p>}
+      {!running && outdated && <p className="result-placeholder">
+        <strong>Outdated result</strong> · Code changed since this result. Select Run to check your current code.
+      </p>}
       {!running && result && (result.output || !result.error) && (
         <div className="output-block">
           <p className="output-label">
