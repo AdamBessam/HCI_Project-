@@ -216,6 +216,7 @@ def take(page, out: Path) -> int:
             if block == 1:
                 shoot("prediction")
             page.get_by_role("spinbutton", name=texts["prediction"]["input_label"]).fill("75")
+            button("Review prediction").click()
             button("Save prediction & start post-test 1").click()
 
         elif kind == "questionnaire":
@@ -226,6 +227,7 @@ def take(page, out: Path) -> int:
                 page.get_by_role("radio", name=f"{statement}: {3 + n % 3}", exact=True).check()
             if block == 1:
                 shoot("questionnaire")
+            button("Review responses").click()
             button({1: "Save & start Part 2 pre-test", 2: "Save & take a break", 3: "Save & open debrief"}[step["block_index"]]).click()
 
         elif kind == "break":

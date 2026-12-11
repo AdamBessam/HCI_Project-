@@ -9,6 +9,7 @@ import { useWindowActive } from "./protection";
 import BackgroundStep from "./steps/BackgroundStep";
 import BreakStep from "./steps/BreakStep";
 import ConsentStep from "./steps/ConsentStep";
+import { forgetPreviousForm } from "./steps/drafts";
 import DebriefStep from "./steps/DebriefStep";
 import Header from "./steps/Header";
 import PredictionStep from "./steps/PredictionStep";
@@ -67,6 +68,20 @@ export default function ParticipantApp({ token, logger }: Props) {
     reloadState();
   }, [reloadState]);
 
+  useEffect(() => {
+    // A cached page can contain a task the server already closed in another tab.
+    const hide = () => document.documentElement.classList.add("participant-page-hidden");
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+
   const stepIndex = state?.step.index;
   useLayoutEffect(() => {
     if (stepIndex === undefined || !texts) return;
@@ -74,6 +89,7 @@ export default function ParticipantApp({ token, logger }: Props) {
     mainRef.current?.focus({ preventScroll: true });
   }, [stepIndex, texts]);
   useEffect(() => {
+    if (stepIndex !== undefined) forgetPreviousForm(token, stepIndex);
     const key = `hci-draft:${token}`;
     try {
       const draft = JSON.parse(sessionStorage.getItem(key) ?? "null");
@@ -125,6 +141,12 @@ export default function ParticipantApp({ token, logger }: Props) {
   const ui = texts.ui;
   const transition = nextStep(state.step, state.problem?.id);
   const submitAnswers = (data: Record<string, unknown>) => submit({ data });
+  const information = {
+    texts: currentTexts.consent,
+    participantCode: currentState.participant_code,
+    sessionKey: currentState.session_key,
+    pilot: currentState.is_pilot,
+  };
 
   // One screen per step type. `key` makes React create a fresh screen for every step.
   function renderStep(): JSX.Element {
@@ -132,10 +154,10 @@ export default function ParticipantApp({ token, logger }: Props) {
     const key = step.index;
     switch (step.type) {
       case "consent":
-        return <ConsentStep key={key} texts={currentTexts.consent} pilot={currentState.is_pilot} onSubmit={submitAnswers}
-          participantCode={currentState.participant_code} sessionKey={currentState.session_key} />;
+        return <ConsentStep key={key} {...information} onSubmit={submitAnswers} />;
       case "background":
-        return <BackgroundStep key={key} texts={currentTexts.background} guide={currentTexts.guide} ui={ui} onSubmit={submitAnswers} />;
+        return <BackgroundStep key={key} token={token} stepIndex={key} texts={currentTexts.background}
+          information={information} guide={currentTexts.guide} ui={ui} onSubmit={submitAnswers} />;
       case "tutorial":
       case "pre_test":
       case "training":
@@ -165,16 +187,20 @@ export default function ParticipantApp({ token, logger }: Props) {
             version={step.version!}
             text={currentTexts.version_intro[step.version!]}
             tutorTexts={currentTexts.tutor}
+            workspaceInstructions={currentTexts.guide.sections.slice(2)}
             transition={transition}
             onContinue={() => submit({})}
           />
         );
       case "prediction":
-        return <PredictionStep key={key} texts={currentTexts.prediction} transition={transition} onSubmit={submitAnswers} />;
+        return <PredictionStep key={key} token={token} stepIndex={key} texts={currentTexts.prediction}
+          transition={transition} onSubmit={submitAnswers} />;
       case "questionnaire":
         return (
           <QuestionnaireStep
             key={key}
+            token={token}
+            stepIndex={key}
             texts={currentTexts.questionnaire}
             ui={ui}
             transition={transition}

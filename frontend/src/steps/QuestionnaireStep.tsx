@@ -6,35 +6,39 @@
 import { useState } from "react";
 import type { QuestionnaireTexts, SubmitAnswers, UiTexts } from "../types";
 import type { Transition } from "./Journey";
+import { useFormDraft } from "./drafts";
+import ReviewStep, { useViewHeading } from "./ReviewStep";
 import { FormActions, LikertScale } from "./form";
 
 interface Props {
   texts: QuestionnaireTexts;
+  token: string;
+  stepIndex: number;
   ui: UiTexts;
   transition: Transition;
   onSubmit: SubmitAnswers;
 }
 
-export default function QuestionnaireStep({ texts, ui, transition, onSubmit }: Props) {
-  const [answers, setAnswers] = useState<Partial<Record<string, number>>>({});
+export default function QuestionnaireStep({ texts, token, stepIndex, ui, transition, onSubmit }: Props) {
+  const [answers, update] = useFormDraft<Partial<Record<string, number>>>(token, stepIndex, {});
   const [showMissing, setShowMissing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState(false);
+  const heading = useViewHeading(review);
 
   const manip = texts.manip_check;
   const allKeys = [...texts.items.map((item) => item.id), "manip_check"];
   const missingKeys = allKeys.filter((key) => answers[key] === undefined);
 
   function setAnswer(key: string, value: number) {
-    setAnswers((old) => ({ ...old, [key]: value }));
+    update((old) => ({ ...old, [key]: value }));
   }
 
-  function submit() {
+  function openReview() {
     if (missingKeys.length > 0) {
       setShowMissing(true);
       return;
     }
-    setBusy(true);
-    void onSubmit(answers);
+    setReview(true);
   }
 
   function scale(key: string, statement: string, minLabel: string, maxLabel: string) {
@@ -53,9 +57,21 @@ export default function QuestionnaireStep({ texts, ui, transition, onSubmit }: P
     );
   }
 
+  if (review) {
+    return <ReviewStep title="Review your questionnaire" editLabel="Back to questionnaire"
+      onEdit={() => setReview(false)} transition={transition} onSubmit={() => onSubmit(answers)}>
+      <dl className="response-review">
+        {texts.items.map((item) => (
+          <div key={item.id}><dt>{item.text}</dt><dd>{answers[item.id]} / 7</dd></div>
+        ))}
+        <div><dt>{manip.question}</dt><dd>{answers.manip_check} / 7</dd></div>
+      </dl>
+    </ReviewStep>;
+  }
+
   return (
     <section className="card form questionnaire">
-      <h1>{texts.title}</h1>
+      <h1 tabIndex={-1} ref={heading}>{texts.title}</h1>
       <p>{texts.intro}</p>
       <p className="required-note">{ui.required_note} <span aria-live="polite">{allKeys.length - missingKeys.length} of {allKeys.length} answered</span></p>
 
@@ -66,11 +82,11 @@ export default function QuestionnaireStep({ texts, ui, transition, onSubmit }: P
       </section>
 
       <FormActions
-        buttonLabel={transition.label}
-        detail={transition.detail}
-        busy={busy}
+        buttonLabel="Review responses"
+        detail="You can review and edit your ratings before submitting."
+        busy={false}
         warning={showMissing && missingKeys.length > 0 ? ui.answer_all : null}
-        onClick={submit}
+        onClick={openReview}
       />
     </section>
   );

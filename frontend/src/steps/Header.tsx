@@ -29,9 +29,19 @@ export default function Header({ state, texts, ui, remainingMs }: Props) {
           <span className="site-header-step">{phase}</span>
         </p>
         {step.block_index && <PartPhases step={step} />}
-        {remainingMs !== null
+        <div className="session-tools">
+          <details className="session-help" key={step.index}>
+            <summary>Session help</summary>
+            <div className="notice">
+              <p>Ask the experimenter if you need help with the session.</p>
+              <p>You can stop at any time by closing this tab and telling the experimenter.</p>
+              {remainingMs !== null && <p>The timer keeps running while this is open.</p>}
+            </div>
+          </details>
+          {remainingMs !== null
           ? <Timer key={step.index} remainingMs={remainingMs} texts={ui} warn={step.type !== "break"} />
-          : <span className="untimed">Untimed</span>}
+            : <span className="untimed">Untimed</span>}
+        </div>
       </div>
       <div
         className="progress"

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { requestFullscreen } from "../protection";
 import type { ConsentTexts, SubmitAnswers } from "../types";
+import { useViewHeading } from "./ReviewStep";
 import { FormActions } from "./form";
 
-interface Props {
+export interface StudyInformation {
   texts: ConsentTexts;
-  onSubmit: SubmitAnswers;
   participantCode: string;
   sessionKey: string;
   pilot: boolean;
@@ -21,14 +21,19 @@ export function WithdrawalReference({ code, sessionKey }: { code: string; sessio
   );
 }
 
-export default function ConsentStep({ texts, onSubmit, participantCode, sessionKey, pilot }: Props) {
+type Props = StudyInformation & (
+  { onSubmit: SubmitAnswers; onReturn?: never } | { onSubmit?: never; onReturn: () => void }
+);
+
+export default function ConsentStep({ texts, onSubmit, onReturn, participantCode, sessionKey, pilot }: Props) {
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState(false);
   const [intro, activities, data, voluntary, pending, rules] = texts.paragraphs;
+  const heading = useViewHeading(declined);
 
   if (declined) {
     return <section className="card narrow completion">
-      <h1>You chose to stop</h1>
+      <h1 tabIndex={-1} ref={heading}>You chose to stop</h1>
       <p>No consent was submitted. You can close this tab or tell the experimenter.</p>
     </section>;
   }
@@ -36,7 +41,8 @@ export default function ConsentStep({ texts, onSubmit, participantCode, sessionK
   return (
     <section className="card narrow consent">
       <p className="eyebrow">{pilot ? "Pilot session" : "Before you begin"}</p>
-      <h1>{texts.title}</h1>
+      <h1 tabIndex={-1} ref={heading}>{texts.title}</h1>
+      {onReturn && <p className="muted">You are reviewing the study information. You can stop at any time and tell the experimenter.</p>}
       <p className="lead">{intro}</p>
       <ol className="overview-route" aria-label="Session overview">
         <li><strong>Setup</strong><span>Background and tutorial</span></li>
@@ -55,7 +61,9 @@ export default function ConsentStep({ texts, onSubmit, participantCode, sessionK
         </section>
         <section><h2>During the session</h2><p>{rules}</p></section>
       </div>
-      <div className="consent-actions">
+      {onReturn ? (
+        <div className="form-actions"><button type="button" className="secondary" onClick={onReturn}>Back to background</button></div>
+      ) : <div className="consent-actions">
         <button type="button" className="secondary" disabled={busy} onClick={() => setDeclined(true)}>I don’t agree</button>
         <FormActions
           buttonLabel={texts.button}
@@ -68,7 +76,7 @@ export default function ConsentStep({ texts, onSubmit, participantCode, sessionK
             void onSubmit({ agreed: true });
           }}
         />
-      </div>
+      </div>}
     </section>
   );
 }

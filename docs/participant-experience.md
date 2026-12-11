@@ -19,8 +19,14 @@ fold. Its scripted timings and scores do not estimate human performance.
 The browser uses the same server plan, clock, attempt and response endpoints, and saved-state
 recovery. The draft indicator confirms a server save only when all events in its batch were
 acknowledged. The event names, payloads, and posting cadence stay the same. The same background
-response starts the tutorial. The guide adds no recorded step, and refreshing it returns to the
-background until that response has been submitted.
+response starts the tutorial. Returning from the guide or study information keeps the background
+answers. Refresh restores the current form's draft in the same tab and returns to the editable view.
+Tutor introductions can reopen neutral workspace instructions within that introduction. The
+prediction and questionnaire each have a review view before the final save. In-stage review adds
+reading or reconsideration time within existing untimed stages. Timed steps still start immediately
+after confirmation. Browser history and bookmarks load the current server step and clock, with no
+access to completed exercises or submitted responses. Session help explains how to stop and where
+to ask for assistance.
 
 The wording and interface are part of the treatment. A clean rehearsal and a new release manifest
 are required before pooling data from this build. The prior manifest still describes its original

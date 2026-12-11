@@ -37,6 +37,7 @@ from backend.counterbalance import blocks_for
 from backend.metrics import BLOCK_COLUMNS
 from backend.plan import build_plan
 from backend.scoring import SCORER_VERSION
+from backend.tests.api_helpers import VALID_ANSWERS
 
 playwright_api = pytest.importorskip("playwright.sync_api")
 expect = playwright_api.expect
@@ -128,6 +129,101 @@ def read_csv(context, url) -> tuple[str, list[dict]]:
     return response.text(), list(csv.DictReader(io.StringIO(response.text())))
 
 
+def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
+    texts = load_texts()
+    problems = load_problems()
+    with httpx.Client(base_url=server, timeout=30) as api:
+        assert api.post("/api/admin/login", json={"pin": PIN}).is_success
+        created = api.post("/api/admin/sessions", json={"is_pilot": True})
+        assert created.is_success, created.text
+        token = created.json()["participant_url"].split("/")[-1]
+        start = f"{server}/s/{token}"
+        endpoint = f"/api/session/{token}"
+        context = browser.new_context()
+        page = context.new_page()
+
+        def state():
+            response = api.get(f"{endpoint}/state")
+            assert response.is_success, response.text
+            return response.json()
+
+        def submit(index, **body):
+            return api.post(f"{endpoint}/submit", json={"step_index": index, **body})
+
+        assert submit(0, data=VALID_ANSWERS["consent"]).is_success
+        guide_bookmark = f"{start}?view=guide"
+        page.goto(guide_bookmark)
+        expect(page.get_by_role("heading", name=texts["background"]["title"])).to_be_visible()
+        assert submit(1, data=VALID_ANSWERS["background"]).is_success
+        tutorial_bookmark = f"{start}?step=2"
+        page.goto(tutorial_bookmark)
+        tutorial = page.get_by_role("heading", name=problems["tutorial"].title, exact=True)
+        expect(tutorial).to_be_visible()
+        before = state()["remaining_ms"]
+        page.go_back()
+        expect(tutorial).to_be_visible()
+        after = state()["remaining_ms"]
+        assert 0 < after < before
+        page.reload()
+        expect(tutorial).to_be_visible()
+        assert 0 < state()["remaining_ms"] <= after
+
+        page.goto("about:blank")
+        answers = problems["tutorial"].reference_blanks
+        assert submit(2, answers=answers).is_success
+        page.go_back()
+        expect(page.get_by_role("heading", name=problems["tp_pre"].title, exact=True)).to_be_visible()
+        expect(tutorial).to_have_count(0)
+        assert submit(2, answers=answers).status_code == 409
+
+        # Move the disposable pilot to practice, then leave a real help request behind.
+        skip = "/api/admin/sessions/P01/skip"
+        for index in (3, 4):
+            assert api.post(skip, json={"step_index": index}).is_success
+        practice_bookmark = f"{start}?step=5"
+        page.goto(practice_bookmark)
+        page.get_by_role("button", name="Show full solution", exact=True).click()
+        expect(page.locator(".tutor pre")).to_be_visible()
+        assert api.post(skip, json={"step_index": 5}).is_success
+        assert api.post(skip, json={"step_index": 6}).is_success
+        page.goto(f"{start}?step=7")
+        estimate = page.get_by_role("spinbutton", name=texts["prediction"]["input_label"])
+        estimate.fill("37")
+        assert submit(7, data={"predicted": 37}).is_success
+        page.go_back()
+        expect(page.get_by_role("heading", name=problems["tp_post1"].title, exact=True)).to_be_visible()
+        expect(page.locator(".tutor")).to_have_count(0)
+        expect(estimate).to_have_count(0)
+        assert submit(7, data={"predicted": 99}).status_code == 409
+        assert api.post(f"{endpoint}/help", json={"step_index": 5, "level": 4}).status_code == 409
+        page.goto(practice_bookmark)
+        expect(page.get_by_role("heading", name=problems["tp_post1"].title, exact=True)).to_be_visible()
+
+        for index in (8, 9):
+            assert api.post(skip, json={"step_index": index}).is_success
+        page.goto(f"{start}?step=10")
+        questionnaire = page.get_by_role("heading", name=texts["questionnaire"]["title"])
+        expect(questionnaire).to_be_visible()
+        page.goto("about:blank")
+        assert submit(10, data=VALID_ANSWERS["questionnaire"]).is_success
+        page.go_back()
+        expect(page.get_by_role("heading", name=problems["sw_pre"].title, exact=True)).to_be_visible()
+        expect(questionnaire).to_have_count(0)
+        assert submit(10, data=VALID_ANSWERS["questionnaire"]).status_code == 409
+        page.reload()
+        assert state()["step"]["index"] == 11
+
+        dump = api.get("/api/admin/export/dump.json").json()
+        assert [row["problem_id"] for row in dump["attempts"]] == ["tutorial"]
+        assert sum(event["type"] == "help_requested" for event in dump["events"]) == 1
+        responses = {row["step_index"]: row["data"] for row in dump["step_responses"]}
+        assert responses == {
+            0: VALID_ANSWERS["consent"], 1: VALID_ANSWERS["background"],
+            7: {"predicted": 37}, 10: VALID_ANSWERS["questionnaire"],
+        }
+        context.close()
+
+
 def test_full_session_in_a_real_browser(server, browser):
     texts = load_texts()
     ui = texts["ui"]
@@ -205,6 +301,11 @@ def test_full_session_in_a_real_browser(server, browser):
                 page.get_by_role("radio", name=f"{name}: {background['familiarity_options']['heard']}").check()
             page.get_by_role("radio", name=background["ai_use_options"]["weekly"], exact=True).check()
             snap(step)
+            button("Back to study information").click()
+            wait_for(heading(texts["consent"]["title"]))
+            expect(button(texts["consent"]["button"])).to_have_count(0)
+            button("Back to background").click()
+            expect(page.get_by_label(background["years_label"])).to_have_value("2,5")
             button("Review session guide").click()
 
             wait_for(heading(texts["guide"]["title"]))
@@ -214,6 +315,11 @@ def test_full_session_in_a_real_browser(server, browser):
                 page.screenshot(path=os.path.join(screenshot_dir, "01_guide.png"), full_page=True)
             button("Back to background").click()
             expect(page.get_by_label(background["years_label"])).to_have_value("2,5")
+            button("Review session guide").click()
+            wait_for(heading(texts["guide"]["title"]))
+            page.reload()
+            expect(page.get_by_label(background["years_label"])).to_have_value("2,5")
+            expect(page.get_by_role("radio", name=background["ai_use_options"]["weekly"], exact=True)).to_be_checked()
             button("Review session guide").click()
             wait_for(heading(texts["guide"]["title"]))
             button(texts["guide"]["button"]).click()
@@ -238,7 +344,7 @@ def test_full_session_in_a_real_browser(server, browser):
             assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
             expect(last).to_have_value(long_expression)
             page.set_viewport_size({"width": 1366, "height": 768})
-            last.fill(problem.reference_blanks[3])
+            fill_blanks(["values[0]", "values", "i > best", "i"])
             last.press("Control+Enter")  # the keyboard shortcut for Run
             expect(page.locator(".run-output pre")).to_have_text("Returned: 9")
             expect(page.locator(".run-output pre")).to_be_in_viewport()
@@ -294,6 +400,12 @@ def test_full_session_in_a_real_browser(server, browser):
             wait_for(page.get_by_text(texts["version_intro"][step["version"]]))
             part = texts["header"]["part"].replace("{n}", str(step["block_index"])).replace("{total}", "3")
             expect(page.locator(".site-header-part")).to_have_text(part)  # "Part 1 of 3"
+            instructions = page.get_by_text("Review workspace instructions", exact=True)
+            instructions.click()
+            expect(heading(texts["guide"]["sections"][2]["heading"])).to_be_visible()
+            expect(page.get_by_role("timer")).to_have_count(0)
+            expect(page.locator(".code")).to_have_count(0)
+            instructions.click()
             snap(step)
             button("Start timed practice 1").click()
 
@@ -363,29 +475,51 @@ def test_full_session_in_a_real_browser(server, browser):
 
         elif kind == "prediction":
             wait_for(page.get_by_text(texts["prediction"]["question"]))
-            expect(button("Save prediction & start post-test 1")).to_be_disabled()  # nothing is pre-selected
+            expect(button("Review prediction")).to_be_disabled()  # nothing is pre-selected
             estimate = page.get_by_role("spinbutton", name=texts["prediction"]["input_label"])
             expect(estimate).to_have_value("")
             estimate.fill("101")
-            expect(button("Save prediction & start post-test 1")).to_be_disabled()
+            expect(button("Review prediction")).to_be_disabled()
             if step["block_index"] == 1:
                 estimate.fill("0")
-                expect(button("Save prediction & start post-test 1")).to_be_enabled()
+                expect(button("Review prediction")).to_be_enabled()
             estimate.fill("90")
-            expect(button("Save prediction & start post-test 1")).to_be_enabled()
+            expect(button("Review prediction")).to_be_enabled()
             snap(step)
+            button("Review prediction").click()
+            wait_for(heading("Review your prediction"))
+            expect(page.get_by_text("90%", exact=True)).to_be_visible()
+            button("Back to prediction").click()
+            expect(estimate).to_have_value("90")
+            if step["block_index"] == 1:
+                page.reload()
+                expect(estimate).to_have_value("90")
+            estimate.fill("89")
+            button("Review prediction").click()
+            expect(page.get_by_text("89%", exact=True)).to_be_visible()
+            button("Back to prediction").click()
+            estimate.fill("90")
+            button("Review prediction").click()
             button("Save prediction & start post-test 1").click()
 
         elif kind == "questionnaire":
             questionnaire = texts["questionnaire"]
             wait_for(heading(questionnaire["title"]))
-            button({1: "Save & start Part 2 pre-test", 2: "Save & take a break", 3: "Save & open debrief"}[step["block_index"]]).click()  # nothing answered yet: warning
+            button("Review responses").click()  # nothing answered yet: warning
             wait_for(page.get_by_text(ui["answer_all"]))
             statements = [item["text"] for item in questionnaire["items"]] + [questionnaire["manip_check"]["question"]]
             values = [6, 7, 5, 4, 3, 7, 2, 4] if FULL_DURATION else [4] * 8
             for statement, value in zip(statements, values):
                 page.get_by_role("radio", name=f"{statement}: {value}", exact=True).check()
             snap(step)
+            button("Review responses").click()
+            wait_for(heading("Review your questionnaire"))
+            button("Back to questionnaire").click()
+            if step["block_index"] == 1:
+                page.reload()
+            for statement, value in zip(statements, values):
+                expect(page.get_by_role("radio", name=f"{statement}: {value}", exact=True)).to_be_checked()
+            button("Review responses").click()
             button({1: "Save & start Part 2 pre-test", 2: "Save & take a break", 3: "Save & open debrief"}[step["block_index"]]).click()
 
         elif kind == "break":
@@ -453,6 +587,7 @@ def test_full_session_in_a_real_browser(server, browser):
         ("sw_pre", "100", "submit"), ("ps_pre", "100", "submit"),
     ]
     assert (attempts[0]["problem_id"], attempts[0]["submit_reason"], attempts[0]["score"]) == ("tutorial", "timeout", "100")
+    assert (attempts[0]["grading_context"], attempts[0]["score_provisional"]) == ("scan including the first value", "False")
     assert {attempt["scorer_version"] for attempt in attempts} == {SCORER_VERSION}
     one_based = next(attempt for attempt in attempts if attempt["problem_id"] == "sw_pre")
     assert one_based["grading_context"] == "one-based outgoing index"

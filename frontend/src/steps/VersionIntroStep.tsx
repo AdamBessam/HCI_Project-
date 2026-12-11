@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { TutorTexts, Version } from "../types";
+import type { GuideTexts, TutorTexts, Version } from "../types";
+import { GuideSections } from "./GuideStep";
 import { FormActions } from "./form";
 import type { Transition } from "./Journey";
 
@@ -13,11 +14,12 @@ interface Props {
   version: Version;
   text: string;
   tutorTexts: TutorTexts;
+  workspaceInstructions: GuideTexts["sections"];
   transition: Transition;
   onContinue: () => Promise<void>;
 }
 
-export default function VersionIntroStep({ version, text, tutorTexts, transition, onContinue }: Props) {
+export default function VersionIntroStep({ version, text, tutorTexts, workspaceInstructions, transition, onContinue }: Props) {
   const [busy, setBusy] = useState(false);
   const preview = descriptions[version];
 
@@ -40,6 +42,10 @@ export default function VersionIntroStep({ version, text, tutorTexts, transition
           </dl>
         </div>
       </figure>
+      <details className="withdrawal-reference">
+        <summary>Review workspace instructions</summary>
+        <GuideSections sections={workspaceInstructions} />
+      </details>
       <FormActions
         buttonLabel={transition.label}
         detail={transition.detail}

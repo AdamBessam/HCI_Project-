@@ -67,6 +67,13 @@ After the background answers, the background step shows a "How this session work
 `content/texts.json`), the same for every participant. The answers are sent when the participant leaves the guide,
 so the guide is not a step of its own and the tutorial timer starts after it.
 
+Before the tutorial, participants can return from the guide to their unsent background answers and
+reopen the study information. Tutor introductions can show the general workspace instructions for
+the current part. Predictions and questionnaires can be reviewed and edited up to final submission.
+The current form draft survives refresh in the same browser tab. These views stay within the
+current server step. A bookmarked URL or browser Back always loads the current step, with its
+original deadline if timed. Completed steps and earlier tutor conditions cannot be reopened.
+
 The backend stores the 30-step plan on creation. Each attempt stores the problem role `tutorial`,
 `pre`, `train` or `post`. The tutorial, pre-test and each post-test problem last 120 seconds. Each training
 problem lasts 180 seconds. The 120-second break is advisory. `TIME_SCALE` scales these durations.
