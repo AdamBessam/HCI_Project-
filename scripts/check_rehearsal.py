@@ -268,7 +268,7 @@ def check_rehearsal(directory, frontend, expected_scale):
     assert len(submissions) == len(dump["attempts"]) == 16
     for attempt in dump["attempts"]:
         assert submissions[attempt["step_index"]] == {"answers": attempt["answers"], "reason": attempt["submit_reason"]}
-    if scorer_version == "semantic-context-v2":
+    if scorer_version in {"semantic-context-v2", "semantic-context-v3"}:
         accepted = [event for event in events if event["type"] == "problem_submission_pending"]
         by_step = {event["step_index"]: event for event in accepted}
         assert len(accepted) == len(by_step) == len(dump["attempts"])
