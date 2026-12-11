@@ -1,7 +1,10 @@
 import type { HeaderTexts, SessionState, UiTexts } from "../types";
-import { Icon } from "../icons";
 import { PartPhases, phaseLabel } from "./Journey";
 import { Timer } from "./Timer";
+
+function fill(text: string, n: number, total: number): string {
+  return text.replace("{n}", String(n)).replace("{total}", String(total));
+}
 
 interface Props {
   state: SessionState;
@@ -12,32 +15,34 @@ interface Props {
 
 export default function Header({ state, texts, ui, remainingMs }: Props) {
   const step = state.step;
-  const group = step.block_index ?? (step.type === "break" ? 2 : step.type === "debrief" || step.type === "done" ? 4 : 0);
+  const part = step.block_index
+    ? fill(texts.part, step.block_index, 3)
+    : step.type === "break" ? null : step.type === "debrief" || step.type === "done" ? texts.end : texts.start;
+  const phase = phaseLabel(step, texts, state.problem?.id);
+  const position = step.index + 1;
+
   return (
     <header className="site-header">
       <div className="site-header-inner">
-        <div className="session-brand">
-          <span className="session-mark"><Icon name="output" size={18} /></span>
-          <span>Programming study</span>
-        </div>
-        <ol className="session-route" aria-label="Session stages">
-          {["Setup", "Part 1", "Part 2", "Part 3", "Finish"].map((item, index) => (
-            <li key={item} className={index < group ? "past" : undefined} aria-current={index === group ? "step" : undefined}>
-              {item}
-            </li>
-          ))}
-        </ol>
-        <div className="session-clock">
-          {remainingMs !== null ? <Timer key={step.index} remainingMs={remainingMs} texts={ui} warn={step.type !== "break"} />
-            : <span className="untimed">Untimed</span>}
-        </div>
-      </div>
-      <div className="phase-bar">
         <p className="site-header-where">
-          {step.block_index && <span className="site-header-part">{texts.part.replace("{n}", String(step.block_index)).replace("{total}", "3")}</span>}
-          <span className="site-header-step">{phaseLabel(step, texts, state.problem?.id)}</span>
+          {part && <span className="site-header-part">{part}</span>}
+          <span className="site-header-step">{phase}</span>
         </p>
         {step.block_index && <PartPhases step={step} />}
+        {remainingMs !== null
+          ? <Timer key={step.index} remainingMs={remainingMs} texts={ui} warn={step.type !== "break"} />
+          : <span className="untimed">Untimed</span>}
+      </div>
+      <div
+        className="progress"
+        role="progressbar"
+        aria-label={texts.progress}
+        aria-valuemin={1}
+        aria-valuemax={state.total_steps}
+        aria-valuenow={position}
+        aria-valuetext={[part, phase, fill(texts.progress_value, position, state.total_steps)].filter(Boolean).join(" · ")}
+      >
+        <div className="progress-value" style={{ width: `${100 * position / state.total_steps}%` }} />
       </div>
     </header>
   );

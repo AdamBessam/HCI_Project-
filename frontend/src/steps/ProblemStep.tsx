@@ -213,7 +213,7 @@ export default function ProblemStep(props: Props) {
         <section className="card problem" data-area="problem">
           <header className="problem-title">
             <div>
-              {step.type === "tutorial" && <p className="eyebrow">Unscored tutorial</p>}
+              <p className="eyebrow">{texts.problem_headings[step.type]}</p>
               <h1>{problem.title}</h1>
             </div>
             {(step.type === "pre_test" || step.type === "post_test") && (

@@ -26,17 +26,19 @@ export default function VersionIntroStep({ version, text, tutorTexts, transition
       <p className="eyebrow">Before practice</p>
       <h1>Tutor instructions for this part</h1>
       <p className="lead">{text}</p>
-      <figure className="tutor-demo">
+      <figure className="illustration tutor-demo">
         <figcaption>{tutorTexts.illustration}</figcaption>
-        <p>Illustration using an unrelated activity: assembling a model.</p>
-        <dl>
-          <div><dt>Control in practice</dt><dd>{preview.action}</dd></div>
-          <div>
-            <dt>{version === "system" ? "Reveal order" : "Available help"}</dt>
-            <dd>{preview.sequence.join(version === "system" ? " → " : " · ")}</dd>
-          </div>
-          <div><dt>Example response</dt><dd>{preview.result}</dd></div>
-        </dl>
+        <div className="mini-panel">
+          <p>Illustration using an unrelated activity: assembling a model.</p>
+          <dl>
+            <div><dt>Control in practice</dt><dd>{preview.action}</dd></div>
+            <div>
+              <dt>{version === "system" ? "Reveal order" : "Available help"}</dt>
+              <dd>{preview.sequence.join(version === "system" ? " → " : " · ")}</dd>
+            </div>
+            <div><dt>Example response</dt><dd>{preview.result}</dd></div>
+          </dl>
+        </div>
       </figure>
       <FormActions
         buttonLabel={transition.label}

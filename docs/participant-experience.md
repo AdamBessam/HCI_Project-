@@ -1,7 +1,9 @@
 # Participant experience
 
 The redesign starts from the accepted main commit `c6fb66c` and incorporates the guide from PR #11.
-The original interface and Agent C’s 1366 × 768 walkthrough were reviewed from consent through
+The participant screens use the original charcoal surfaces, warm white accent, fonts, controls,
+syntax colours and study layout. The header uses the original breadcrumb, countdown and progress
+line, with a phase line-up where there is room. The original interface and Agent C’s 1366 × 768 walkthrough were reviewed from consent through
 completion. The walkthrough identified unannounced timed transitions and example output below the
 fold. Its scripted timings and scores do not estimate human performance.
 

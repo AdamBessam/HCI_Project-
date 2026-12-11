@@ -564,7 +564,7 @@ button:disabled {
 }
 
 /* The blanks: inline inputs that grow with their content, "…" while empty, a clear focus ring. */
-.blank {
+.code .blank {
   min-width: 6ch;
   padding: 1px 6px;
   border: 1px solid transparent;
@@ -576,19 +576,19 @@ button:disabled {
   transition: background var(--transition), border-color var(--transition);
 }
 
-.blank::placeholder {
+.code .blank::placeholder {
   color: var(--color-text-muted);
   opacity: 1;
 }
 
-.blank:focus {
+.code .blank:focus {
   outline: var(--focus-ring);
   outline-offset: 1px;
   border-color: var(--color-accent);
   background: var(--color-surface);
 }
 
-.blank:disabled {
+.code .blank:disabled {
   background: var(--color-disabled-bg);
   color: var(--color-disabled-text);
 }

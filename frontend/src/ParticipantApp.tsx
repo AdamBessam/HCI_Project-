@@ -190,7 +190,6 @@ export default function ParticipantApp({ token, logger }: Props) {
           participantCode={currentState.participant_code} sessionKey={currentState.session_key} />;
       case "done":
         return <section className="card narrow completion">
-          <span className="completion-mark" aria-hidden="true">✓</span>
           <h1>Session complete</h1>
           <p role="status">Your answers and any comment were saved.</p>
           <p>{currentTexts.done}</p>

@@ -32,9 +32,9 @@ PAIRS = [
 ]
 
 
-def colours(path=TOKENS) -> dict[str, str]:
+def colours() -> dict[str, str]:
     """--color-NAME: #rrggbb -> {NAME: "#rrggbb"}"""
-    return dict(re.findall(r"--color-([a-z-]+):\s*(#[0-9a-fA-F]{6})\b", path.read_text(encoding="utf-8")))
+    return dict(re.findall(r"--color-([a-z-]+):\s*(#[0-9a-fA-F]{6})\b", TOKENS.read_text(encoding="utf-8")))
 
 
 def luminance(hex_colour: str) -> float:
@@ -60,10 +60,10 @@ def test_text_colours_meet_wcag_aa(text, background):
     ratio = contrast(palette[text], palette[background])
     assert ratio >= AA, f"--color-{text} on --color-{background}: {ratio:.2f}:1 (needs {AA}:1)"
 
-def test_participant_palette_preserves_text_and_input_contrast():
-    palette = colours() | colours(TOKENS.with_name("participant.css"))
-    for text, background in PAIRS:
-        ratio = contrast(palette[text], palette[background])
-        assert ratio >= AA, f"participant {text} on {background}: {ratio:.2f}:1"
-    for edge, background in (("blank-border", "blank"), ("border-strong", "surface"), ("accent", "bg")):
-        assert contrast(palette[edge], palette[background]) >= 3
+
+def test_participant_layout_uses_shared_palette_and_focus_ring():
+    layout = TOKENS.with_name("participant.css").read_text(encoding="utf-8")
+    assert re.search(r"--(?:color-[\w-]+|font-[\w-]+|radius-[\w-]+|focus-ring)\s*:", layout) is None
+    palette = colours()
+    for background in ("bg", "surface", "blank", "code-bg"):
+        assert contrast(palette["accent"], palette[background]) >= 3

@@ -89,7 +89,7 @@ export default function TutorPanel(props: Props) {
       <>
         <button
           type="button"
-          className="secondary tutor-ask"
+          className="primary tutor-ask"
           disabled={busy || finished}
           aria-busy={asking !== null}
           onClick={() => ask(nextLevel)}
@@ -108,7 +108,6 @@ export default function TutorPanel(props: Props) {
       <header className="tutor-heading">
         <h2 className="tutor-title">{texts.title}</h2><span>Optional</span>
       </header>
-      <p className="tutor-instruction">{texts.empty[tutor.mode]}</p>
       <div className="tutor-controls">{controls}</div>
       {failed && (
         <p className="tutor-error" role="alert">
@@ -116,6 +115,7 @@ export default function TutorPanel(props: Props) {
         </p>
       )}
       <div className="tutor-hints" aria-live="polite">
+        {revealed.length === 0 && <p className="empty-state">{texts.empty[tutor.mode]}</p>}
         {revealed.map((hint) => (
           <article
             key={hint.level}

@@ -16,7 +16,7 @@ interface Props {
   onPasteBlocked: (index: number, action: "paste" | "drop") => void;
 }
 
-const MIN_WIDTH_CH = 12;
+const MIN_WIDTH_CH = 10;
 
 export default function CodeWithBlanks(props: Props) {
   const { skeleton, answers, disabled, placeholder, onChange, onRun, onPasteBlocked } = props;
@@ -35,53 +35,51 @@ export default function CodeWithBlanks(props: Props) {
     return () => observer.disconnect();
   }, [answers]);
 
-
-
   return (
     <>
-    <pre className="code" ref={editor} tabIndex={overflow ? 0 : undefined}
-      aria-label={overflow ? "Python code. Scroll inside this area for more lines." : undefined}>
-      <code>
-        {parts.map((part, position) => {
-          if (position % 2 === 0) return <span key={position}>{highlight(part)}</span>;
-          const index = Number(part);
-          const value = answers[index] ?? "";
-          return (
-            <textarea
-              key={position}
-              className="blank"
-              aria-label={`Blank ${index + 1}`}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              value={value}
-              placeholder={placeholder}
-              disabled={disabled}
-              rows={1}
-              maxLength={500}
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              style={{ width: `${Math.max(MIN_WIDTH_CH, value.length + 2)}ch` }}
-              onChange={(event) => onChange(index, event.target.value.replace(/[\r\n]/g, ""))}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                event.preventDefault(); // a blank is one line
-                if (event.ctrlKey || event.metaKey) onRun();
-              }}
-              onPaste={(event) => {
-                event.preventDefault();
-                onPasteBlocked(index, "paste");
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                onPasteBlocked(index, "drop");
-              }}
-            />
-          );
-        })}
-      </code>
-    </pre>
-    {overflow && <p className="editor-overflow">Scroll inside the editor for more lines.</p>}
+      <pre className="code" ref={editor} tabIndex={overflow ? 0 : undefined}
+        aria-label={overflow ? "Python code. Scroll inside this area for more lines." : undefined}>
+        <code>
+          {parts.map((part, position) => {
+            if (position % 2 === 0) return <span key={position}>{highlight(part)}</span>;
+            const index = Number(part);
+            const value = answers[index] ?? "";
+            return (
+              <textarea
+                key={position}
+                className="blank"
+                aria-label={`Blank ${index + 1}`}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
+                value={value}
+                placeholder={placeholder}
+                disabled={disabled}
+                rows={1}
+                maxLength={500}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                style={{ width: `${Math.max(MIN_WIDTH_CH, value.length + 2)}ch` }}
+                onChange={(event) => onChange(index, event.target.value.replace(/[\r\n]/g, ""))}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault(); // a blank is one line
+                  if (event.ctrlKey || event.metaKey) onRun();
+                }}
+                onPaste={(event) => {
+                  event.preventDefault();
+                  onPasteBlocked(index, "paste");
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  onPasteBlocked(index, "drop");
+                }}
+              />
+            );
+          })}
+        </code>
+      </pre>
+      {overflow && <p className="editor-overflow">Scroll inside the editor for more lines.</p>}
     </>
   );
 }
