@@ -22,7 +22,8 @@ background until that response has been submitted.
 
 The wording and interface are part of the treatment. A clean rehearsal and a new release manifest
 are required before pooling data from this build. The prior manifest still describes its original
-build. This branch is for design review and disposable testing while study materials await approval.
+build. Its text fixture is archived under `analysis/grading_fixtures/semantic-context-v1-texts.json`
+for regression tests that use the historical manifest. This branch is for design review and disposable testing while study materials await approval.
 
 For a separate screenshot run, build the frontend and run
 `.venv/bin/python scripts/take_screenshots.py --out /path/to/disposable-evidence`. The script starts

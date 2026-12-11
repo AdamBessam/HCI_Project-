@@ -3,7 +3,7 @@ import json
 import pytest
 
 from analysis import analyze, release, simulate
-from analysis.adjudicate import (RATING_FIELDS, RESOLUTION_FIELDS, blind_blank, digest, prepare, read_json, resolve,
+from analysis.adjudicate import (RATING_FIELDS, RESOLUTION_FIELDS, blind_blank, digest, read_json, resolve,
                                  write_json, write_table)
 
 
@@ -16,11 +16,11 @@ def generated_dump():
 
 
 @pytest.fixture
-def packet(tmp_path):
+def packet(tmp_path, prepare_historical):
     dump = tmp_path / "dump.json"
     write_json(dump, generated_dump())
     bundle = tmp_path / "bundle"
-    key = prepare(dump, bundle, "synthetic")
+    key = prepare_historical(dump, bundle, "synthetic")
     paths = (bundle / "custody/key.json", bundle / "reviewers/packet.json", tmp_path / "a.csv", tmp_path / "b.csv")
     for reviewer, path in zip(("reader-a", "reader-b"), paths[2:]):
         write_table(path, RATING_FIELDS, [{"review_id": review_id, "reviewer": reviewer, "step_1": 1, "step_2": 0,
@@ -92,29 +92,29 @@ def test_refuses_same_reviewer_or_tampered_packet(tmp_path, packet):
         resolve(key, packet_path, a, a, tmp_path / "out")
 
 
-def test_rejects_legacy_source(tmp_path):
+def test_rejects_legacy_source(tmp_path, prepare_historical):
     dump_path = tmp_path / "raw.json"
     dump = generated_dump()
     for participant in dump["participants"]:
         participant["protocol_version"] = "legacy-unversioned"
     write_json(dump_path, dump)
     with pytest.raises(ValueError, match="No unaided submission"):
-        prepare(dump_path, tmp_path / "out", "synthetic")
+        prepare_historical(dump_path, tmp_path / "out", "synthetic")
 
 
-def test_review_roster_counts_enrolled_session_without_an_attempt(tmp_path):
+def test_review_roster_counts_enrolled_session_without_an_attempt(tmp_path, prepare_historical):
     dump = generated_dump()
     session = {**dump["participants"][0], "session_key": "SYNTHETIC-NO-ATTEMPT", "status": "created"}
     dump["participants"].append(session)
     source = tmp_path / "dump.json"
     write_json(source, dump)
-    key = prepare(source, tmp_path / "packet", "synthetic")
+    key = prepare_historical(source, tmp_path / "packet", "synthetic")
     assert session["session_key"] in key["roster"]
     assert session["session_key"] not in {row["session_key"] for row in key["entries"].values()}
 
 
 @pytest.mark.parametrize("material", ["content", "rubric", "texts"])
-def test_rejects_changed_adjudication_materials(tmp_path, material):
+def test_rejects_changed_adjudication_materials(tmp_path, material, historical_texts, prepare_historical):
     source = tmp_path / "dump.json"
     write_json(source, generated_dump())
     path = tmp_path / material
@@ -123,10 +123,10 @@ def test_rejects_changed_adjudication_materials(tmp_path, material):
         data[0]["statement"] += " Changed."
         write_json(path, data)
     elif material == "texts":
-        data = read_json(release.TEXTS)
+        data = read_json(historical_texts)
         data["questionnaire"]["title"] = "Changed"
         write_json(path, data)
     else:
         path.write_text(release.RUBRIC.read_text() + "\nChanged.\n")
     with pytest.raises(ValueError, match="Frozen task|frozen release rubric"):
-        prepare(source, tmp_path / "packet", "synthetic", **{material: path})
+        prepare_historical(source, tmp_path / "packet", "synthetic", **{material: path})

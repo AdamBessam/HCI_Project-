@@ -5,7 +5,7 @@ import copy
 import pytest
 
 from analysis import analyze, release, simulate
-from analysis.adjudicate import RATING_FIELDS, prepare, resolve, write_json, write_table
+from analysis.adjudicate import RATING_FIELDS, resolve, write_json, write_table
 
 
 @pytest.fixture
@@ -25,7 +25,7 @@ def study(tmp_path):
     ("participant_texts_sha256", "content.participant_texts_sha256"),
     ("timing", "runtime.base_time_limits_s.post_test"),
 ])
-def test_both_tools_reject_mixed_releases_unless_explicitly_selected(study, field, message):
+def test_both_tools_reject_mixed_releases_unless_explicitly_selected(study, field, message, prepare_historical):
     source, dump, manifest = study
     participant = dump["participants"][1]
     provenance = participant["provenance"]
@@ -50,13 +50,13 @@ def test_both_tools_reject_mixed_releases_unless_explicitly_selected(study, fiel
     with pytest.raises(release.ReleaseError) as rejected_analysis:
         analyze.load_data(source.parent, "synthetic", manifest=manifest)
     with pytest.raises(release.ReleaseError) as rejected_review:
-        prepare(source, source.parent / "review", "synthetic", manifest=manifest)
+        prepare_historical(source, source.parent / "review", "synthetic", manifest=manifest)
     assert rejected_review.value.flow == rejected_analysis.value.flow
     rejected = [row for row in rejected_analysis.value.flow if row["release_status"] == "rejected"]
     assert [row["session_key"] for row in rejected] == [key] and message in rejected[0]["release_detail"]
 
     blocks, flow = analyze.load_data(source.parent, "synthetic", manifest=manifest, exclude_other_releases=True)
-    bundle = prepare(source, source.parent / "review", "synthetic", manifest=manifest, exclude_other_releases=True)
+    bundle = prepare_historical(source, source.parent / "review", "synthetic", manifest=manifest, exclude_other_releases=True)
     assert len(blocks) == 15 and len(bundle["entries"]) == 45
     assert flow[1]["disposition"] == bundle["release_flow"][1]["release_status"] == "other_release"
     assert message in flow[1]["release_detail"]
@@ -72,7 +72,7 @@ def test_both_tools_reject_mixed_releases_unless_explicitly_selected(study, fiel
     ("plan_digest", "Participant plan fingerprint disagrees"),
     ("measurement", "Block measurement version disagrees"),
 ])
-def test_inconsistent_source_cannot_be_opted_out(study, field, message):
+def test_inconsistent_source_cannot_be_opted_out(study, field, message, prepare_historical):
     source, dump, manifest = study
     participant = dump["participants"][0]
     if field == "missing_provenance":
@@ -96,10 +96,10 @@ def test_inconsistent_source_cannot_be_opted_out(study, field, message):
     with pytest.raises(release.ReleaseError, match=message):
         analyze.load_data(source.parent, "synthetic", manifest=manifest, exclude_other_releases=True)
     with pytest.raises(release.ReleaseError, match=message):
-        prepare(source, source.parent / "review", "synthetic", manifest=manifest, exclude_other_releases=True)
+        prepare_historical(source, source.parent / "review", "synthetic", manifest=manifest, exclude_other_releases=True)
 
 
-def test_homogeneous_release_accepts_assignment_variation(tmp_path):
+def test_homogeneous_release_accepts_assignment_variation(tmp_path, prepare_historical):
     source = tmp_path / "dump.json"
     manifest = release.load_manifest()
     dump = simulate.snapshot(*simulate.simulate(18, seed=3), manifest)
@@ -110,15 +110,15 @@ def test_homogeneous_release_accepts_assignment_variation(tmp_path):
     blocks, flow = analyze.load_data(source.parent, "synthetic", manifest=manifest)
     assert len(blocks) == 54
     assert all(row["disposition"] == "included" for row in flow)
-    assert len(prepare(source, source.parent / "review", "synthetic", manifest=manifest)["entries"]) == 162
+    assert len(prepare_historical(source, source.parent / "review", "synthetic", manifest=manifest)["entries"]) == 162
 
 
-def test_freeze_is_reproducible_without_copying_session_fields(study):
+def test_freeze_is_reproducible_without_copying_session_fields(study, historical_texts):
     _, dump, manifest = study
     participant = dump["participants"][0]
     participant.update(data_origin="recorded", is_pilot=True)
     participant["provenance"]["is_pilot"] = True
-    assert release.freeze(dump, participant["session_key"]) == manifest
+    assert release.freeze(dump, participant["session_key"], texts=historical_texts) == manifest
     assert "plan_sha256" not in str(manifest) and "is_pilot" not in str(manifest)
 
 
@@ -139,12 +139,12 @@ def test_freeze_rejects_an_accelerated_rehearsal(study):
         release.freeze(dump, participant["session_key"])
 
 
-def test_adjudicated_scores_reach_all_outcomes_without_changing_training_or_exposure(tmp_path):
+def test_adjudicated_scores_reach_all_outcomes_without_changing_training_or_exposure(tmp_path, prepare_historical):
     dump = simulate.snapshot(*simulate.simulate(18, seed=3))
     source = tmp_path / "dump.json"
     write_json(source, dump)
     frozen = tmp_path / "review"
-    key = prepare(source, frozen, "synthetic")
+    key = prepare_historical(source, frozen, "synthetic")
     blocks = {(b["session_key"], b["block_index"]): b for b in dump["blocks"]}
     original = copy.deepcopy(dump)
     ratings = []
