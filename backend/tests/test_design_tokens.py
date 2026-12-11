@@ -59,3 +59,11 @@ def test_text_colours_meet_wcag_aa(text, background):
     palette = colours()
     ratio = contrast(palette[text], palette[background])
     assert ratio >= AA, f"--color-{text} on --color-{background}: {ratio:.2f}:1 (needs {AA}:1)"
+
+
+def test_participant_layout_uses_shared_palette_and_focus_ring():
+    layout = TOKENS.with_name("participant.css").read_text(encoding="utf-8")
+    assert re.search(r"--(?:color-[\w-]+|font-[\w-]+|radius-[\w-]+|focus-ring)\s*:", layout) is None
+    palette = colours()
+    for background in ("bg", "surface", "blank", "code-bg"):
+        assert contrast(palette["accent"], palette[background]) >= 3

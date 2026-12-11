@@ -63,8 +63,9 @@ def test_texts_file():
         "I used the tutor this way because I had to.",
     ]
     assert texts["tutor"]["title"] == "Tutor"
-    assert texts["consent"]["button"] == "I agree"
-    assert texts["done"] == "Thank you, please call the experimenter."
+    assert texts["consent"]["button"] == "I agree and continue"
+    assert texts["guide"]["button"] == "Start timed tutorial"
+    assert texts["done"] == "Please tell the experimenter you’ve finished. Thank you for taking part."
 
 
 def test_validator_checks_the_texts(tmp_path):

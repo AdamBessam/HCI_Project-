@@ -43,6 +43,7 @@ export interface RevealedHint {
 export interface TutorState {
   mode: Version;
   revealed: RevealedHint[]; // in level order
+  cooldown: { available_at_ms: number | null; remaining_ms: number };
 }
 
 export interface ChatMessage {
@@ -149,6 +150,23 @@ export interface ConsentTexts {
   button: string;
 }
 
+/** The "How this session works" guide, shown after the background questions (one section = a heading and its
+ * paragraphs, numbered steps or bullet items). */
+export interface GuideSection {
+  heading: string;
+  paragraphs?: string[];
+  steps?: string[];
+  items?: string[];
+}
+
+export interface GuideTexts {
+  title: string;
+  intro: string;
+  sections: GuideSection[];
+  next: string;
+  button: string;
+}
+
 export interface BackgroundTexts {
   title: string;
   intro: string;
@@ -227,6 +245,7 @@ export interface Texts {
   protection: ProtectionTexts;
   consent: ConsentTexts;
   background: BackgroundTexts;
+  guide: GuideTexts;
   version_intro: Record<Version, string>;
   tutor: TutorTexts;
   prediction: PredictionTexts;

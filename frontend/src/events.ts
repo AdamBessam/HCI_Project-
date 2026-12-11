@@ -8,7 +8,7 @@ const FLUSH_EVERY_MS = 2000;
 const MAX_BATCH = 15; // Keep an event batch within the browser’s keepalive limit.
 
 export class EventLogger {
-  private queue: ClientEvent[] = [];
+  private queue: { event: ClientEvent; onStored?: () => void }[] = [];
   private sending = 0;
   private beforeLeaveHooks = new Set<() => void>();
 
@@ -17,8 +17,8 @@ export class EventLogger {
     window.addEventListener("pagehide", () => this.sendBeforeLeaving());
   }
 
-  log(type: string, stepIndex: number | null, payload: Record<string, unknown> = {}): void {
-    this.queue.push({ type, step_index: stepIndex, ts_client: Date.now(), payload });
+  log(type: string, stepIndex: number | null, payload: Record<string, unknown> = {}, onStored?: () => void): void {
+    this.queue.push({ event: { type, step_index: stepIndex, ts_client: Date.now(), payload }, onStored });
   }
 
   /** Run `hook` just before the page is closed or refreshed. Returns a function that removes the hook. */
@@ -34,8 +34,10 @@ export class EventLogger {
     const batch = this.queue.slice(0, MAX_BATCH);
     this.sending = batch.length;
     try {
-      await postEvents(this.token, batch);
+      const { stored } = await postEvents(this.token, batch.map(({ event }) => event));
       this.queue.splice(0, batch.length);
+      // The response gives a count. Only a complete batch confirms each individual edit.
+      if (stored === batch.length) batch.forEach(({ onStored }) => onStored?.());
     } catch {
       // Keep the events: they are sent again at the next tick.
       return;
@@ -50,7 +52,7 @@ export class EventLogger {
     this.beforeLeaveHooks.forEach((hook) => hook());
     const batch = this.queue.slice(this.sending, this.sending + MAX_BATCH);
     if (batch.length === 0) return;
-    const blob = new Blob([JSON.stringify({ events: batch })], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ events: batch.map(({ event }) => event) })], { type: "application/json" });
     if (navigator.sendBeacon(sessionUrl(this.token, "events"), blob)) {
       this.queue.splice(this.sending, batch.length);
     }

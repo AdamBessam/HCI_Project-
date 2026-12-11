@@ -5,6 +5,7 @@ import ParticipantApp from "./ParticipantApp";
 import { Message } from "./steps/SimpleSteps";
 import "./tokens.css"; // design tokens first: styles.css uses them
 import "./styles.css";
+import "./participant.css";
 
 // No router library: the app has only two kinds of pages.
 //   /s/<token>  the participant's session

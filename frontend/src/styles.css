@@ -251,6 +251,39 @@ pre {
   color: var(--color-text-muted);
 }
 
+/* "How this session works" (after the background questions). */
+.guide-section {
+  margin-top: var(--space-5);
+}
+
+.guide-section h2 {
+  margin-bottom: var(--space-2);
+}
+
+.guide-steps,
+.guide-items {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.guide-steps li,
+.guide-items li {
+  margin-bottom: var(--space-2);
+}
+
+.guide-steps li::marker {
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.guide-next {
+  margin-top: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-accent);
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-sm);
+}
+
 .centered {
   display: flex;
   flex-direction: column;
@@ -531,7 +564,7 @@ button:disabled {
 }
 
 /* The blanks: inline inputs that grow with their content, "…" while empty, a clear focus ring. */
-.blank {
+.code .blank {
   min-width: 6ch;
   padding: 1px 6px;
   border: 1px solid transparent;
@@ -543,19 +576,19 @@ button:disabled {
   transition: background var(--transition), border-color var(--transition);
 }
 
-.blank::placeholder {
+.code .blank::placeholder {
   color: var(--color-text-muted);
   opacity: 1;
 }
 
-.blank:focus {
+.code .blank:focus {
   outline: var(--focus-ring);
   outline-offset: 1px;
   border-color: var(--color-accent);
   background: var(--color-surface);
 }
 
-.blank:disabled {
+.code .blank:disabled {
   background: var(--color-disabled-bg);
   color: var(--color-disabled-text);
 }
@@ -1001,7 +1034,8 @@ button:disabled {
 /* --- question screens --- */
 
 textarea,
-.number-input {
+.number-input,
+.reference-field input {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
@@ -1021,6 +1055,7 @@ textarea {
 
 textarea:focus,
 .number-input:focus,
+.reference-field input:focus,
 select:focus {
   border-color: var(--color-accent);
 }

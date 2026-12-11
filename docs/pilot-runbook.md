@@ -63,8 +63,14 @@ $env:TIME_SCALE = "1"
    use `--host 0.0.0.0` on an isolated local study network. Open the **Participant URL** shown on the
    dashboard from that laptop. Keep the dashboard and exports on the server laptop.
 4. After the pilot, verify the session is marked completed. In its provenance, check
-   `paper-aligned-v1`, the build commit, and `semantic-context-v2` with its module and content hashes.
+   `paper-aligned-v1`, the build commit, and `semantic-context-v3` with its module and content hashes.
    Check the attempt rows for provisional scores and recorded review reasons.
+
+For the proposed amendment, check `session-provenance-v2` and `runtime.hint_cooldown`. In
+system-controlled and learner-controlled practice, ask for a first hint, then check that the next
+request is available after 30 seconds and that the exercise timer keeps running. Verify that the
+completion page shows the participant code and withdrawal reference from the dashboard. The team
+must confirm the cooldown's scope before real participant collection.
 
 ## Export and analyse
 

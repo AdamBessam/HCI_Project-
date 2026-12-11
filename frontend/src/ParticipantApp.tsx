@@ -2,20 +2,23 @@
 // (part, step, timer, progress) that every screen shares (SPEC §3.2).
 // The server decides everything (order, timers); this component never goes back a step.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HttpError, getState, getTexts, submitStep, withRetry, type SubmitBody } from "./api";
 import type { EventLogger } from "./events";
 import { useWindowActive } from "./protection";
 import BackgroundStep from "./steps/BackgroundStep";
 import BreakStep from "./steps/BreakStep";
+import CompletionStep from "./steps/CompletionStep";
 import ConsentStep from "./steps/ConsentStep";
+import { forgetPreviousForm } from "./steps/drafts";
 import DebriefStep from "./steps/DebriefStep";
 import Header from "./steps/Header";
 import PredictionStep from "./steps/PredictionStep";
 import ProblemStep from "./steps/ProblemStep";
 import QuestionnaireStep from "./steps/QuestionnaireStep";
-import { InfoStep, Message } from "./steps/SimpleSteps";
+import { Message } from "./steps/SimpleSteps";
 import { useStepCountdown } from "./steps/Timer";
+import { nextStep } from "./steps/Journey";
 import { useToast } from "./steps/Toast";
 import VersionIntroStep from "./steps/VersionIntroStep";
 import type { SessionState, Texts } from "./types";
@@ -38,13 +41,22 @@ export default function ParticipantApp({ token, logger }: Props) {
   const [state, setState] = useState<SessionState | null>(null);
   const [texts, setTexts] = useState<Texts | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [lastSubmission, setLastSubmission] = useState<string | null>(null);
+  const [submissionStatus, setSubmissionStatus] = useState<string | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [toast, showToast] = useToast();
 
   const reloadState = useCallback(() => {
-    withRetry(() => getState(token), () => setRetrying(true))
+    withRetry(() => getState(token), (error) => {
+      setRetrying(true);
+      if (error instanceof HttpError && error.status === 503) {
+        setSubmissionStatus("Waiting for grading to recover. The app will retry.");
+      }
+    })
       .then((next) => {
         setRetrying(false);
+        setSubmissionStatus(null);
         setState(next);
       })
       .catch((error) => setFatalError(errorMessage(error)));
@@ -57,8 +69,28 @@ export default function ParticipantApp({ token, logger }: Props) {
     reloadState();
   }, [reloadState]);
 
-  const stepIndex = state?.step.index;
   useEffect(() => {
+    // A cached page can contain a task the server already closed in another tab.
+    const hide = () => document.documentElement.classList.add("participant-page-hidden");
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+
+  const stepIndex = state?.step.index;
+  useLayoutEffect(() => {
+    if (stepIndex === undefined || !texts) return;
+    window.scrollTo(0, 0);
+    mainRef.current?.focus({ preventScroll: true });
+  }, [stepIndex, texts]);
+  useEffect(() => {
+    if (stepIndex !== undefined) forgetPreviousForm(token, stepIndex);
     const key = `hci-draft:${token}`;
     try {
       const draft = JSON.parse(sessionStorage.getItem(key) ?? "null");
@@ -76,17 +108,22 @@ export default function ParticipantApp({ token, logger }: Props) {
       try {
         const next = await withRetry(
           () => submitStep(token, { step_index: state.step.index, ...body }),
-          () => setRetrying(true),
+          (error) => setSubmissionStatus(error instanceof HttpError && error.status === 503
+            ? "Grading is temporarily unavailable. The app will retry your submission."
+            : "Waiting for the server to confirm your submission. The app will retry."),
         );
         setRetrying(false);
+        setSubmissionStatus(null);
+        setLastSubmission(next.submit_reason && texts
+          ? next.submit_reason === "timeout" ? texts.ui.timeout_submitted : texts.ui.submitted
+          : null);
         setState(next);
-        if (next.submit_reason && texts) showToast(next.submit_reason === "timeout" ? texts.ui.timeout_submitted : texts.ui.submitted);
       } catch (error) {
         if (error instanceof HttpError && error.status === 409) reloadState();
         else setFatalError(errorMessage(error));
       }
     },
-    [state, texts, token, reloadState, showToast],
+    [state, texts, token, reloadState],
   );
 
   // Logs when the participant leaves the window and comes back, on every step (SPEC §4.1). Problem screens hide
@@ -97,13 +134,20 @@ export default function ParticipantApp({ token, logger }: Props) {
 
   if (fatalError) return <Message text={fatalError} />;
   if (!state || !texts) {
-    return <Message text={retrying ? FALLBACK_CONNECTION_TEXT : "Loading..."} busy />;
+    return <Message text={submissionStatus || (retrying ? FALLBACK_CONNECTION_TEXT : "Loading study…")} busy />;
   }
 
   const currentState = state;
   const currentTexts = texts;
   const ui = texts.ui;
+  const transition = nextStep(state.step, state.problem?.id);
   const submitAnswers = (data: Record<string, unknown>) => submit({ data });
+  const information = {
+    texts: currentTexts.consent,
+    participantCode: currentState.participant_code,
+    sessionKey: currentState.session_key,
+    pilot: currentState.is_pilot,
+  };
 
   // One screen per step type. `key` makes React create a fresh screen for every step.
   function renderStep(): JSX.Element {
@@ -111,10 +155,10 @@ export default function ParticipantApp({ token, logger }: Props) {
     const key = step.index;
     switch (step.type) {
       case "consent":
-        return <ConsentStep key={key} texts={currentTexts.consent} onSubmit={submitAnswers}
-          participantCode={currentState.participant_code} sessionKey={currentState.session_key} />;
+        return <ConsentStep key={key} {...information} onSubmit={submitAnswers} />;
       case "background":
-        return <BackgroundStep key={key} texts={currentTexts.background} ui={ui} onSubmit={submitAnswers} />;
+        return <BackgroundStep key={key} token={token} stepIndex={key} texts={currentTexts.background}
+          information={information} guide={currentTexts.guide} ui={ui} onSubmit={submitAnswers} />;
       case "tutorial":
       case "pre_test":
       case "training":
@@ -125,6 +169,9 @@ export default function ParticipantApp({ token, logger }: Props) {
             token={token}
             state={currentState}
             remainingMs={remainingMs ?? 0}
+            transition={transition}
+            submissionStatus={submissionStatus}
+            lastSubmission={lastSubmission}
             texts={ui}
             tutorTexts={currentTexts.tutor}
             protectionTexts={currentTexts.protection}
@@ -141,41 +188,50 @@ export default function ParticipantApp({ token, logger }: Props) {
             version={step.version!}
             text={currentTexts.version_intro[step.version!]}
             tutorTexts={currentTexts.tutor}
-            button={ui.start_button}
+            workspaceInstructions={currentTexts.guide.sections.slice(2)}
+            transition={transition}
             onContinue={() => submit({})}
           />
         );
       case "prediction":
-        return <PredictionStep key={key} texts={currentTexts.prediction} ui={ui} onSubmit={submitAnswers} />;
+        return <PredictionStep key={key} token={token} stepIndex={key} texts={currentTexts.prediction}
+          transition={transition} onSubmit={submitAnswers} />;
       case "questionnaire":
         return (
           <QuestionnaireStep
             key={key}
+            token={token}
+            stepIndex={key}
             texts={currentTexts.questionnaire}
             ui={ui}
+            transition={transition}
             onSubmit={submitAnswers}
           />
         );
       case "break":
         return (
-          <BreakStep key={key} remainingMs={remainingMs ?? 0} texts={currentTexts.break} ui={ui} onSubmit={submitAnswers} />
+          <BreakStep key={key} remainingMs={remainingMs ?? 0} texts={currentTexts.break} transition={transition} onSubmit={submitAnswers} />
         );
       case "debrief":
-        return <DebriefStep key={key} texts={currentTexts.debrief} onSubmit={submitAnswers}
-          participantCode={currentState.participant_code} sessionKey={currentState.session_key} />;
+        return <DebriefStep key={key} token={token} stepIndex={key} texts={currentTexts.debrief}
+          transition={transition} onSubmit={submitAnswers} participantCode={currentState.participant_code}
+          sessionKey={currentState.session_key} />;
       case "done":
-        return <InfoStep key={key} text={currentTexts.done} />;
+        return <CompletionStep message={currentTexts.done} participantCode={currentState.participant_code}
+          sessionKey={currentState.session_key} />;
     }
   }
 
   return (
-    <>
+    <div className="participant">
       <Header state={currentState} texts={currentTexts.header} ui={ui} remainingMs={remainingMs} />
-      <main className="app">
+      <main className="app" tabIndex={-1} ref={mainRef} aria-label="Current study step">
         {retrying && <div className="banner">{ui.connection_problem}</div>}
+        {!state.problem && submissionStatus && <p className="notice" role="status">{submissionStatus}</p>}
+        {!state.problem && lastSubmission && <p className="step-feedback" role="status">{lastSubmission}</p>}
         {renderStep()}
       </main>
       {toast}
-    </>
+    </div>
   );
 }

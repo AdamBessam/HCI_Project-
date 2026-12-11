@@ -2,10 +2,10 @@
 
 It starts the real app (built frontend, real timers, the local code runner, a throw-away database), creates one session
 (order A, so every tutor version appears) and clicks through it in a headless browser.
-Each screen is saved at both study screen sizes, as a full-page PNG:
+Each screen is saved at three laptop viewport sizes, as a full-page PNG:
 
     docs/screenshots/paper-aligned-v1/1366x768/NN_name.png
-    docs/screenshots/paper-aligned-v1/1920x1080/NN_name.png
+    docs/screenshots/paper-aligned-v1/1440x900/NN_name.png
 
 Usage, from the repo root (after `make build`, and again after any change to the frontend):
     python scripts/take_screenshots.py                 # into docs/screenshots/paper-aligned-v1/
@@ -33,7 +33,7 @@ from backend.content import load_problems, load_texts  # noqa: E402
 from backend.counterbalance import blocks_for  # noqa: E402
 from backend.plan import build_plan  # noqa: E402
 
-SIZES = [(1366, 768), (1920, 1080)]  # the study laptop and a common external screen
+SIZES = [(1366, 768), (1280, 720), (1440, 900)]  # the study laptop and a common external screen
 PIN = "screenshots"
 WAIT_MS = 15_000
 HIDE_TOASTS = ".toast-region { display: none !important; }"  # a toast from the previous screen is not this screen
@@ -127,7 +127,7 @@ def take(page, out: Path) -> int:
         elif kind == "background":
             background = texts["background"]
             wait_for(page.get_by_role("heading", name=background["title"]))
-            button(ui["continue_button"]).click()  # nothing answered: every question is marked
+            button("Review session guide").click()  # nothing answered: every question is marked
             wait_for(page.get_by_text(ui["answer_all"]))
             shoot("background_missing_answers")
             page.get_by_label(background["years_label"]).fill("3")
@@ -136,25 +136,29 @@ def take(page, out: Path) -> int:
                 page.get_by_role("radio", name=f"{name}: {background['familiarity_options']['heard']}").check()
             page.get_by_role("radio", name=background["ai_use_options"]["weekly"], exact=True).check()
             shoot("background")
-            button(ui["continue_button"]).click()
+            button("Review session guide").click()
+            # The "How this session works" guide, still part of the background step.
+            wait_for(page.get_by_role("heading", name=texts["guide"]["title"]))
+            shoot("guide")
+            button(texts["guide"]["button"]).click()
 
         elif kind == "tutorial":
             fill_blanks(problem.reference_blanks)
             page.get_by_label("Blank 4").press("Control+Enter")
             wait_for(page.locator(".run-output pre"))
             shoot("tutorial_run_output")
-            button(ui["submit_button"]).click()
+            button("Submit & start Part 1 pre-test").click()
 
         elif kind == "pre_test":
             if block == 1:
                 shoot("pre_test")
             fill_blanks(problem.reference_blanks)
-            button(ui["submit_button"]).click()
+            button("Submit & review tutor instructions").click()
 
         elif kind == "version_intro":
             wait_for(page.get_by_text(texts["version_intro"][step["version"]]))
             shoot(f"intro_{step['version']}")
-            button(ui["start_button"]).click()
+            button("Start timed practice 1").click()
 
         elif kind == "training":
             first = problem.id.endswith("train1")
@@ -162,21 +166,23 @@ def take(page, out: Path) -> int:
             if first:
                 shoot(f"training_{version}_start")
             if first and version == "answer_first":
-                button(tutor["ask_button"]).click()
+                button("Show full solution").click()
                 expect(page.locator(".hint")).to_have_count(1)
                 shoot("training_answer_first_solution")
             elif first and version == "system":
-                button(tutor["ask_button"]).click()
+                button("Show next hint").click()
                 expect(page.locator(".hint")).to_have_count(1)
-                button(tutor["ask_button"]).click()
+                shoot("training_system_wait")
+                expect(button("Show next hint")).to_be_enabled(timeout=34_000)
+                button("Show next hint").click()
                 expect(page.locator(".hint")).to_have_count(2)
                 shoot("training_system_two_hints")
             elif first and version == "learner":
                 button(tutor["level_labels"]["3"]).click()
                 expect(page.locator(".hint")).to_have_count(1)
-                shoot("training_learner_level_three")
+                shoot("training_learner_level_three_wait")
             fill_blanks(problem.reference_blanks)
-            button(ui["submit_button"]).click()
+            button("Submit & start practice 2" if problem.id.endswith("1") else "Submit & go to prediction").click()
 
         elif kind == "post_test":
             if block == 1 and problem.id.endswith("post1"):
@@ -193,7 +199,7 @@ def take(page, out: Path) -> int:
                 shoot("post_test_paste_blocked", show_toasts=True)
             if block == 1 and problem.id.endswith("post2"):
                 fill_blanks(problem.reference_blanks[:3])  # the last blank stays empty
-                button(ui["submit_button"]).click()
+                button("Submit & start post-test 2" if problem.id.endswith("1") else "Submit & open questionnaire").click()
                 wait_for(page.get_by_role("alertdialog"))
                 shoot("post_test_submit_confirm")
                 button(ui["confirm_cancel"]).click()
@@ -205,14 +211,15 @@ def take(page, out: Path) -> int:
                 wait_for(page.locator(".site-header .timer.danger"))
                 shoot("post_test_timer_danger")
             fill_blanks(problem.reference_blanks)
-            button(ui["submit_button"]).click()
+            button("Submit & start post-test 2" if problem.id.endswith("1") else "Submit & open questionnaire").click()
 
         elif kind == "prediction":
             wait_for(page.get_by_text(texts["prediction"]["question"]))
             if block == 1:
                 shoot("prediction")
             page.get_by_role("spinbutton", name=texts["prediction"]["input_label"]).fill("75")
-            button(ui["continue_button"]).click()
+            button("Review prediction").click()
+            button("Save prediction & start post-test 1").click()
 
         elif kind == "questionnaire":
             questionnaire = texts["questionnaire"]
@@ -222,18 +229,19 @@ def take(page, out: Path) -> int:
                 page.get_by_role("radio", name=f"{statement}: {3 + n % 3}", exact=True).check()
             if block == 1:
                 shoot("questionnaire")
-            button(ui["continue_button"]).click()
+            button("Review responses").click()
+            button({1: "Save & start Part 2 pre-test", 2: "Save & take a break", 3: "Save & open debrief"}[step["block_index"]]).click()
 
         elif kind == "break":
             wait_for(page.get_by_role("heading", name=texts["break"]["title"]))
             shoot("break")
-            button(ui["continue_button"]).click()
+            button("Start Part 3 pre-test").click()
 
         elif kind == "debrief":
             wait_for(page.get_by_role("heading", name=texts["debrief"]["title"]))
             page.get_by_label(texts["debrief"]["comment_label"]).fill("The timer was easy to follow.")
             shoot("debrief")
-            button(texts["debrief"]["button"]).click()
+            button("Save & finish session").click()
 
         elif kind == "done":
             wait_for(page.get_by_text(texts["done"]))

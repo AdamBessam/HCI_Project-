@@ -3,6 +3,10 @@
 Block 1's mode is the first version of the order: A -> answer_first, C -> system, E -> learner.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
+from threading import Barrier
+
 import pytest
 
 from backend import sessions
@@ -52,13 +56,15 @@ def test_level_allowed(mode, already_shown, level, allowed):
 
 def test_answer_first_reveals_only_level_four_and_can_be_skipped(client, engine):
     token, current, i = first_training_problem(client, engine, "A")
-    assert current["tutor"] == {"mode": "answer_first", "revealed": []}
+    assert current["tutor"] == {"mode": "answer_first", "revealed": [],
+                                "cooldown": {"available_at_ms": None, "remaining_ms": 0}}
     assert client.post(url(token, "chat"), json={"step_index": i, "message": "Hello"}).status_code == 405
     for level in (1, 2, 3):
         assert ask(client, token, i, level).status_code == 409
     assert query(engine, Event, type="help_requested") == []
     reply = ask(client, token, i, 4)
     assert shown_levels(reply) == [4]
+    assert reply.json()["cooldown"] == current["tutor"]["cooldown"]
     assert reply.json()["revealed"][0]["text"] == get_problems()[current["problem"]["id"]].hints["4"]
     assert reply.json()["revealed"] == state(client, token)["tutor"]["revealed"]
     assert shown_levels(ask(client, token, i, 4)) == [4]
@@ -70,26 +76,32 @@ def test_answer_first_reveals_only_level_four_and_can_be_skipped(client, engine)
     ]
 
 
-def test_system_reveals_the_levels_in_order(client, engine):
+def test_system_reveals_the_levels_in_order(client, engine, clock):
     token, current, i = first_training_problem(client, engine, "C")
     assert current["tutor"]["mode"] == "system"
 
     assert ask(client, token, i, 2).status_code == 409  # no skipping
     assert shown_levels(ask(client, token, i, 1)) == [1]
+    clock.advance(30)
     assert shown_levels(ask(client, token, i, 2)) == [1, 2]
     assert ask(client, token, i, 4).status_code == 409
+    clock.advance(30)
     assert shown_levels(ask(client, token, i, 3)) == [1, 2, 3]
+    clock.advance(30)
     assert shown_levels(ask(client, token, i, 4)) == [1, 2, 3, 4]
+    assert state(client, token)["tutor"]["cooldown"] == {"available_at_ms": None, "remaining_ms": 0}
 
     payloads = [event.payload for event in query(engine, Event, type="help_requested")]
     assert payloads == [{"mode": "system", "level_shown": level, "answers": EMPTY} for level in (1, 2, 3, 4)]
 
 
-def test_learner_opens_any_level_in_any_order(client, engine):
+def test_learner_opens_any_level_in_any_order(client, engine, clock):
     token, current, i = first_training_problem(client, engine, "E")
     assert current["tutor"]["mode"] == "learner"
     assert shown_levels(ask(client, token, i, 3)) == [3]
+    clock.advance(30)
     assert shown_levels(ask(client, token, i, 1)) == [1, 3]  # always listed in level order
+    clock.advance(30)
     assert shown_levels(ask(client, token, i, 4)) == [1, 3, 4]
 
 
@@ -116,10 +128,11 @@ def test_invalid_level_is_rejected(client, engine, level):
 # --- state, refresh, reset -----------------------------------------------------------------------
 
 
-def test_open_hints_survive_a_refresh(client, engine):
+def test_open_hints_survive_a_refresh(client, engine, clock):
     token, current, i = first_training_problem(client, engine, "C")
-    ask(client, token, i, 1)
-    ask(client, token, i, 2)
+    assert shown_levels(ask(client, token, i, 1)) == [1]
+    clock.advance(30)
+    assert shown_levels(ask(client, token, i, 2)) == [1, 2]
     problem = get_problems()[current["problem"]["id"]]
     assert state(client, token)["tutor"]["revealed"] == [
         {"level": 1, "text": problem.hints["1"]},
@@ -143,7 +156,8 @@ def test_hints_reset_for_the_next_problem(client, engine):
     second = submit(client, token, i, answers=EMPTY).json()
     j = second["step"]["index"]
     assert second["step"]["type"] == "training"
-    assert second["tutor"] == {"mode": "system", "revealed": []}
+    assert second["tutor"] == {"mode": "system", "revealed": [],
+                               "cooldown": {"available_at_ms": None, "remaining_ms": 0}}
     assert ask(client, token, j, 2).status_code == 409  # starts again at level 1
     assert shown_levels(ask(client, token, j, 1)) == [1]
 
@@ -178,3 +192,63 @@ def test_training_deadline_closes_help_without_waiting_for_a_refresh(client, eng
     assert ask(client, token, i, 1).status_code == 409
     assert query(engine, Event, type="help_requested") == []
     assert state(client, token)["step"]["index"] == i + 1
+
+
+@pytest.mark.parametrize(("order", "first", "next_level"), [("C", 1, 2), ("E", 4, 2)])
+def test_cooldown_uses_persisted_server_time(client, engine, clock, order, first, next_level):
+    token, _, i = first_training_problem(client, engine, order)
+    started = clock.now
+    assert shown_levels(ask(client, token, i, first)) == [first]
+    clock.advance(29)
+    assert shown_levels(ask(client, token, i, first)) == [first]
+    clock.now += 999
+    expected = {"available_at_ms": started + 30_000, "remaining_ms": 1}
+    assert state(client, token)["tutor"]["cooldown"] == expected
+
+    forged_time = {"step_index": i, "level": next_level, "ts_client": clock.now + 600_000}
+    blocked = client.post(url(token, "help"), json=forged_time)
+    assert blocked.status_code == 429
+    assert blocked.json() == {"code": "hint_cooldown", **state(client, token)["tutor"]}
+    assert len(query(engine, Event, type="help_requested")) == 1
+    clock.now += 1
+    assert shown_levels(client.post(url(token, "help"), json=forged_time)) == sorted([first, next_level])
+    assert [event.ts_server for event in query(engine, Event, type="help_requested")] == [started, started + 30_000]
+
+
+def test_competing_revelations_share_the_database_lock(client, engine, clock, monkeypatch):
+    token, _, i = first_training_problem(client, engine, "E")
+    assert shown_levels(ask(client, token, i, 3)) == [3]
+    clock.advance(30)
+    # Simulate separate workers that share SQLite but have no shared Python lock.
+    monkeypatch.setattr(sessions, "session_lock", lambda _token: nullcontext())
+    gate = Barrier(2)
+
+    def request(level):
+        gate.wait(timeout=5)
+        return ask(client, token, i, level)
+
+    with ThreadPoolExecutor(2) as pool:
+        responses = list(pool.map(request, [1, 4]))
+    assert sorted(response.status_code for response in responses) == [200, 429]
+    reveals = query(engine, Event, type="help_requested")
+    assert len(reveals) == 2 and reveals[1].ts_server == reveals[0].ts_server + 30_000
+    winner = reveals[1].payload["level_shown"]
+    with ThreadPoolExecutor(2) as pool:
+        retries = list(pool.map(request, [winner, winner]))
+    assert all(shown_levels(response) == sorted([3, winner]) for response in retries)
+    assert len(query(engine, Event, type="help_requested")) == 2
+
+
+def test_exercise_expires_during_a_hint_cooldown(client, engine, clock):
+    token, _, i = first_training_problem(client, engine, "C")
+    clock.advance(170)
+    assert shown_levels(ask(client, token, i, 1)) == [1]
+    clock.advance(9)
+    assert ask(client, token, i, 2).status_code == 429
+    assert state(client, token)["remaining_ms"] == 1_000
+    clock.advance(1)
+    assert ask(client, token, i, 2).status_code == 409
+    assert len(query(engine, Event, type="help_requested")) == 1
+    next_step = state(client, token)
+    assert next_step["step"]["index"] == i + 1
+    assert shown_levels(ask(client, token, i + 1, 1)) == [1]

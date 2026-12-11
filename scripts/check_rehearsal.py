@@ -37,7 +37,15 @@ def check_provenance(session, frontend, expected_scale):
     assert snapshot["is_pilot"] is session["is_pilot"] is True
     assert runtime["time_scale"] == session["time_scale"] == expected_scale
     assert snapshot["plan_sha256"] == canonical_hash(session["plan"])
-    assert session["provenance_status"] == snapshot["schema_version"] == "session-provenance-v1"
+    assert session["provenance_status"] == snapshot["schema_version"]
+    assert snapshot["schema_version"] in {"session-provenance-v1", "session-provenance-v2"}
+    if snapshot["schema_version"] == "session-provenance-v2":
+        assert runtime["hint_cooldown"] == {
+            "policy": "elapsed-since-revelation-v1", "base_interval_ms": 30_000,
+            "effective_interval_ms": max(1, round(30_000 * expected_scale)), "conditions": ["system", "learner"],
+        }
+    else:
+        assert "hint_cooldown" not in runtime
     assert UUID(session["session_key"]).version == 4
     commit = build["commit"]
     assert build["frontend"]["commit"] == commit
@@ -136,15 +144,18 @@ def expected_block(session, block, attempts, responses, events, texts):
     assert not any(e["type"] in {"llm_message", "hint_unlocked", "hint_locked"} for e in events)
     requested = [[e for e in help_events if e["step_index"] == index] for index in training]
     levels = [[e["payload"]["level_shown"] for e in request] for request in requested]
-    assert levels == {
-        "answer_first": [[4], []], "system": [[1, 2, 3, 4], []], "learner": [[3], []],
-    }[version]
+    cooldown = session["provenance"]["runtime"].get("hint_cooldown")
+    learner_levels = [3, 1] if cooldown else [3]
+    assert levels == {"answer_first": [[4], []], "system": [[1, 2, 3, 4], []], "learner": [learner_levels, []]}[version]
     first_delays, next_delays = [], []
     for index, request in zip(training, requested):
         if request:
             shown = next(e for e in events if e["step_index"] == index and e["type"] == "problem_shown")
             first_delays.append(elapsed(shown, request[0]))
             next_delays.extend(elapsed(a, b) for a, b in zip(request, request[1:]))
+            if cooldown and version in cooldown["conditions"]:
+                assert all(b["ts_server"] - a["ts_server"] >= cooldown["effective_interval_ms"]
+                           for a, b in zip(request, request[1:]))
     expected.update(
         full_solution_share=sum(4 in values for values in levels) / len(training),
         jumped_to_solution_count=sum(values[:1] == [4] for values in levels),
@@ -268,7 +279,7 @@ def check_rehearsal(directory, frontend, expected_scale):
     assert len(submissions) == len(dump["attempts"]) == 16
     for attempt in dump["attempts"]:
         assert submissions[attempt["step_index"]] == {"answers": attempt["answers"], "reason": attempt["submit_reason"]}
-    if scorer_version == "semantic-context-v2":
+    if scorer_version in {"semantic-context-v2", "semantic-context-v3"}:
         accepted = [event for event in events if event["type"] == "problem_submission_pending"]
         by_step = {event["step_index"]: event for event in accepted}
         assert len(accepted) == len(by_step) == len(dump["attempts"])

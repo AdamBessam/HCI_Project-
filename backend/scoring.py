@@ -10,7 +10,7 @@ from backend.runner import RunnerUnavailable, run_function
 from backend.semantic_grading import assess_steps
 
 FLOAT_TOLERANCE = 1e-6
-SCORER_VERSION = "semantic-context-v2"
+SCORER_VERSION = "semantic-context-v3"
 
 
 @dataclass

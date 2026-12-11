@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import type { DebriefTexts, SubmitAnswers } from "../types";
+import { WithdrawalReference } from "./ConsentStep";
+import type { Transition } from "./Journey";
+import { useFormDraft } from "./drafts";
 import { FormActions } from "./form";
 
 const MAX_COMMENT_LENGTH = 2000; // same limit as the server
@@ -9,21 +12,25 @@ const MAX_COMMENT_LENGTH = 2000; // same limit as the server
 interface Props {
   texts: DebriefTexts;
   onSubmit: SubmitAnswers;
+  transition: Transition;
   participantCode: string;
   sessionKey: string;
+  token: string;
+  stepIndex: number;
 }
 
-export default function DebriefStep({ texts, onSubmit, participantCode, sessionKey }: Props) {
-  const [comment, setComment] = useState("");
+export default function DebriefStep({ texts, transition, onSubmit, participantCode, sessionKey, token, stepIndex }: Props) {
+  const [comment, updateComment] = useFormDraft(token, stepIndex, "");
   const [busy, setBusy] = useState(false);
 
   return (
     <section className="card narrow">
+      <p className="eyebrow">All three parts complete</p>
       <h1>{texts.title}</h1>
       {texts.paragraphs.map((paragraph, i) => (
         <p key={i}>{paragraph}</p>
       ))}
-      <p>Withdrawal reference <strong>{participantCode}</strong> · <code>{sessionKey}</code></p>
+      <WithdrawalReference code={participantCode} sessionKey={sessionKey} />
       <label className="question-label" htmlFor="comment">
         {texts.comment_label}
       </label>
@@ -32,10 +39,11 @@ export default function DebriefStep({ texts, onSubmit, participantCode, sessionK
         rows={4}
         maxLength={MAX_COMMENT_LENGTH}
         value={comment}
-        onChange={(event) => setComment(event.target.value)}
+        onChange={(event) => updateComment(() => event.target.value)}
       />
       <FormActions
-        buttonLabel={texts.button}
+        buttonLabel={transition.label}
+        detail={transition.detail}
         busy={busy}
         warning={null}
         onClick={() => {

@@ -19,7 +19,7 @@
     "blank_placeholder": "…",
     "run_button": "Run",
     "running": "Running...",
-    "run_shortcut": "Ctrl+Enter runs your code",
+    "run_shortcut": "Ctrl or ⌘ + Enter",
     "run_output_title": "Output on the example",
     "run_error_title": "Error",
     "fill_all_blanks": "Fill in all 4 blanks before running.",
@@ -29,8 +29,8 @@
     "confirm_many": "{n} blanks are empty. Submit anyway?",
     "confirm_submit": "Submit anyway",
     "confirm_cancel": "Keep working",
-    "submitted": "Answers submitted",
-    "timeout_submitted": "Time is up: your answers were submitted",
+    "submitted": "Previous exercise saved.",
+    "timeout_submitted": "Time ended on the previous exercise. Its saved answers were submitted.",
     "start_button": "Start",
     "continue_button": "Continue",
     "answer_all": "Please answer every question before continuing.",
@@ -49,13 +49,13 @@
     "steps": {
       "consent": "Consent",
       "background": "About you",
-      "tutorial": "Practice problem",
+      "tutorial": "Tutorial",
       "pre_test": "Pre-test",
-      "version_intro": "Introduction",
+      "version_intro": "Tutor instructions",
       "training": "Practice",
-      "prediction": "Questions",
+      "prediction": "Prediction",
       "post_test": "Post-test",
-      "questionnaire": "Questions",
+      "questionnaire": "Tutor questionnaire",
       "break": "Short break",
       "debrief": "Debriefing",
       "done": "Finished"
@@ -82,7 +82,7 @@
       "[Pending approval: who can access the records, where records and exports are stored, how long they are kept, who to contact for withdrawal and the deadline for withdrawing identifiable records.]",
       "Please stay in this window while you work and do not take or share screenshots, photos or copies of the exercises. Ask the experimenter if you have any questions before you decide whether to take part."
     ],
-    "button": "I agree"
+    "button": "I agree and continue"
   },
 
   "background": {
@@ -112,10 +112,54 @@
     }
   },
 
+  "guide": {
+    "_review": "DRAFT: check the wording of the session guide with the team.",
+    "_note": "Shown once, after the 'About you' questions and before the practice problem. The same for every participant: never describe the three tutor versions here (the version_intro screens do that), and stay neutral about using the tutor. The times match backend/plan.py TIME_LIMITS at TIME_SCALE=1.",
+    "title": "How this session works",
+    "intro": "Here is what to expect before you start. The session takes about 50 minutes.",
+    "sections": [
+      {
+        "heading": "Three parts",
+        "paragraphs": [
+          "The session has three parts. Each part is about a different programming technique, and they all follow the same steps. There is a short break before the last part."
+        ]
+      },
+      {
+        "heading": "In each part",
+        "steps": [
+          "One pre-test without the tutor (2 minutes).",
+          "A screen that explains how the tutor works in this part.",
+          "Two practice problems. The tutor is there if you want to use it (3 minutes each).",
+          "You predict your score on the next test.",
+          "Two post-test exercises without the tutor (2 minutes each).",
+          "A few questions about the tutor in this part."
+        ]
+      },
+      {
+        "heading": "Solving a problem",
+        "items": [
+          "Type in the four outlined blanks. The rest of the Python code is fixed. Use Tab to move forward or Shift+Tab to move back.",
+          "Once all four blanks are filled, select Run or press Ctrl+Enter (Command+Enter also works on Mac). The output shows the returned value or an error. Compare the returned value with the one in the example. Your score comes from separate grading.",
+          "Select Submit when you’re ready. You can submit a partial answer. At zero, the server submits the draft it received before the deadline. The next step opens automatically.",
+          "A blank can hold an expression or a Python statement, depending on the surrounding code. For example, label = \"notebook\" is one statement."
+        ]
+      },
+      {
+        "heading": "While you work",
+        "items": [
+          "Stay in this window, in full screen.",
+          "Pasting is disabled. Please do not take screenshots, photos or copies of the exercises."
+        ]
+      }
+    ],
+    "next": "The tutorial is unscored and lasts two minutes at standard study timing. Its timer starts as soon as the exercise opens. Ask the experimenter about the instructions before starting.",
+    "button": "Start timed tutorial"
+  },
+
   "version_intro": {
     "answer_first": "During practice, you can ask the tutor to show the full solution. You can also work independently.",
-    "system": "During practice, each request shows the next hint, from a small hint to the full solution in order. You can also work independently.",
-    "learner": "During practice, you can choose any of the four help levels, from a small hint to the full solution. You can also work independently."
+    "system": "During practice, you can request the first hint immediately. Each request shows the next hint in order, from a small hint to the full solution. After a hint appears, wait 30 seconds before requesting the next one. You can keep working while you wait and ask for help only when you want it.",
+    "learner": "During practice, you can choose any of the four help levels immediately. After a hint appears, wait 30 seconds before choosing another level. You can keep working while you wait and ask for help only when you want it."
   },
 
   "tutor": {
@@ -128,9 +172,9 @@
     "illustration": "How the tutor panel works during practice",
     "_empty_note": "Shown in the tutor panel before any help, one sentence per version. Keep them neutral: they must not push towards using the tutor more or less.",
     "empty": {
-      "answer_first": "Ask the tutor to see the full solution.",
-      "system": "Ask the tutor when you need help. Each time, it shows the next hint.",
-      "learner": "Open any of the 4 help levels when you need help."
+      "answer_first": "One request shows the full solution for this exercise.",
+      "system": "Each request reveals the next hint. Earlier hints stay visible.",
+      "learner": "Choose any of the four levels. You can open them in any order."
     },
     "level_labels": {"1": "Small hint", "2": "Hint", "3": "Detailed hint", "4": "Full solution"},
     "chat": {
@@ -146,7 +190,7 @@
 
   "prediction": {
     "question": "What score do you expect on the upcoming post-test?",
-    "unit_instruction": "You will solve two new problems without the tutor. Enter a whole number from 0 to 100. Your score is the average percentage of steps completed correctly on each problem.",
+    "unit_instruction": "You’ll complete two exercises without the tutor. Each exercise has four equally weighted solution steps, one per blank. Your post-test score is the average of the two exercise scores. Enter your estimate as a whole number from 0 to 100.",
     "input_label": "Predicted score (%)"
   },
 
@@ -174,13 +218,13 @@
 
   "break": {
     "title": "Short break",
-    "text": "Take a two-minute break: stand up, stretch, or relax. The last part starts as soon as you press Continue.",
-    "over": "The break is over. Press Continue when you are ready."
+    "text": "Take a two-minute break to stand up, stretch or relax. You can resume early or take a little longer.",
+    "over": "The countdown has ended. The session will wait here until you start Part 3."
   },
 
   "debrief": {
     "_review": "DRAFT: check the wording of the debriefing with the team.",
-    "title": "Thank you!",
+    "title": "Debrief",
     "paragraphs": [
       "The study compares three ways of offering help. In one part, the first request revealed the full solution. In another, each request showed the next hint. In the third, you could choose any of the four levels. The tutor showed prepared material for each problem.",
       "We compare pre-test and post-test scores to see what students learn with each way of receiving help. We also compare predicted and actual scores and examine how students used the tutor.",
@@ -191,5 +235,5 @@
     "button": "Finish"
   },
 
-  "done": "Thank you, please call the experimenter."
+  "done": "Please tell the experimenter you’ve finished. Thank you for taking part."
 }

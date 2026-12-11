@@ -18,6 +18,7 @@ RUBRIC_VERSION = "semantic-rubric-draft-v1"
 PAPER_PROTOCOL = "paper-aligned-v1"
 MEASUREMENT_VERSION = "block-metrics-v1"
 PROVENANCE_VERSION = "session-provenance-v1"
+COOLDOWN_PROVENANCE_VERSION = "session-provenance-v2"
 MANIFEST_VERSION = "study-release-v1"
 ROLE_BY_STEP = {"pre_test": "pre", "training": "train", "post_test": "post", "tutorial": "tutorial"}
 CONTENT_FIELDS = ("problems_sha256", "hidden_tests_sha256", "hints_sha256", "questionnaire_sha256", "participant_texts_sha256")
@@ -64,7 +65,8 @@ def duration(value, label):
 
 def release_invariants(provenance, measurement_version):
     """Project session setup fields shared within a release. The assignment and plan hash stay per session."""
-    if (provenance["schema_version"] != PROVENANCE_VERSION or provenance["protocol_version"] != PAPER_PROTOCOL
+    version = provenance["schema_version"]
+    if (version not in (PROVENANCE_VERSION, COOLDOWN_PROVENANCE_VERSION) or provenance["protocol_version"] != PAPER_PROTOCOL
             or measurement_version != MEASUREMENT_VERSION):
         raise ValueError("Unsupported provenance, protocol or measurement version")
     build = provenance["build"]
@@ -86,6 +88,20 @@ def release_invariants(provenance, measurement_version):
     runtime = {field: provenance["runtime"][field] for field in RUNTIME_FIELDS}
     for key in ("time_scale", "integrity_away_limit_s", "execution_timeout_s"):
         runtime[key] = duration(runtime[key], key)
+    if version == COOLDOWN_PROVENANCE_VERSION:
+        cooldown = provenance["runtime"].get("hint_cooldown")
+        expected = {
+            "policy": "elapsed-since-revelation-v1",
+            "base_interval_ms": 30_000,
+            "effective_interval_ms": max(1, round(30_000 * runtime["time_scale"])),
+            "conditions": ["system", "learner"],
+        }
+        if (cooldown != expected or type(cooldown["base_interval_ms"]) is not int
+                or type(cooldown["effective_interval_ms"]) is not int):
+            raise ValueError("Invalid or missing hint cooldown policy")
+        runtime["hint_cooldown"] = cooldown
+    elif "hint_cooldown" in provenance["runtime"]:
+        raise ValueError("Historical provenance cannot carry a hint cooldown policy")
     base, effective = runtime["base_time_limits_s"], runtime["effective_time_limits_s"]
     if (not isinstance(base, dict) or not isinstance(effective, dict) or set(base) != TIMED_STEPS
             or {key for key, value in effective.items() if value is not None} != TIMED_STEPS):
@@ -107,7 +123,7 @@ def release_invariants(provenance, measurement_version):
     elif runtime["code_runner"] != "local" or any(runtime[key] is not None for key in
                                                     ("code_runner_image", "runner_response_timeout_s", "docker_limits")):
         raise ValueError("Invalid runner configuration")
-    return {"schema_version": PROVENANCE_VERSION, "protocol_version": PAPER_PROTOCOL,
+    return {"schema_version": version, "protocol_version": PAPER_PROTOCOL,
             "measurement_version": MEASUREMENT_VERSION, "build": frozen_build, "content": content, "runtime": runtime}
 
 
@@ -170,9 +186,11 @@ def session_cohort(session):
 
 def session_invariants(session, measurement_version):
     provenance = session.get("provenance")
-    if not isinstance(provenance, dict) or session.get("provenance_status") != PROVENANCE_VERSION:
+    if (not isinstance(provenance, dict)
+            or session.get("provenance_status") not in (PROVENANCE_VERSION, COOLDOWN_PROVENANCE_VERSION)):
         raise ValueError("Missing session-time provenance")
-    if (provenance["is_pilot"] is not session["is_pilot"] or provenance["protocol_version"] != session["protocol_version"]
+    if (provenance["schema_version"] != session["provenance_status"]
+            or provenance["is_pilot"] is not session["is_pilot"] or provenance["protocol_version"] != session["protocol_version"]
             or provenance["runtime"]["time_scale"] != session["time_scale"]):
         raise ValueError("Session metadata conflicts with its provenance")
     plan = session["plan"]

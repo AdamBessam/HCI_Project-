@@ -95,7 +95,7 @@ export function LikertScale({ name, statement, minLabel, maxLabel, value, onChan
     <Question label={statement} missing={missing} missingText={missingText}>
       <div className="likert-row">
         <span className="likert-end" aria-hidden="true">
-          {minLabel}
+          <b>1</b> {minLabel}
         </span>
         <div
           className="choices likert-options"
@@ -118,7 +118,7 @@ export function LikertScale({ name, statement, minLabel, maxLabel, value, onChan
           ))}
         </div>
         <span className="likert-end" aria-hidden="true">
-          {maxLabel}
+          <b>7</b> {maxLabel}
         </span>
       </div>
       <p id={`${name}-ends`} className="sr-only">
@@ -131,13 +131,14 @@ export function LikertScale({ name, statement, minLabel, maxLabel, value, onChan
 interface FormActionsProps {
   buttonLabel: string;
   busy: boolean; // true after the click, until the next screen appears
+  detail?: string;
   warning: string | null; // e.g. "Please answer every question"
   disabled?: boolean;
   onClick: () => void;
 }
 
 /** The warning (if any) and the button at the bottom of a screen; a spinner while the server answers. */
-export function FormActions({ buttonLabel, busy, warning, disabled = false, onClick }: FormActionsProps) {
+export function FormActions({ buttonLabel, busy, warning, detail, disabled = false, onClick }: FormActionsProps) {
   return (
     <div className="form-actions">
       {warning && (
@@ -145,7 +146,19 @@ export function FormActions({ buttonLabel, busy, warning, disabled = false, onCl
           <Icon name="alert" size={16} /> {warning}
         </p>
       )}
-      <button type="button" className="primary" disabled={busy || disabled} aria-busy={busy} onClick={onClick}>
+      {detail && <p className="transition-detail" id="form-next">{detail}</p>}
+      <button
+        type="button"
+        className="primary"
+        aria-describedby={detail ? "form-next" : undefined}
+        disabled={busy || disabled}
+        aria-busy={busy}
+        onClick={(event) => {
+          const section = event.currentTarget.closest("section.card");
+          onClick();
+          requestAnimationFrame(() => section?.querySelector<HTMLElement>(".missing input")?.focus());
+        }}
+      >
         {busy && <Spinner />}
         {buttonLabel}
       </button>

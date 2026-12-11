@@ -7,13 +7,14 @@
 // paste in the blanks, the content is hidden while the window is not active and for 2 s after PrintScreen, a banner
 // asks to return to full screen, and the participant code is watermarked over the problem and the tutor.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { runCode } from "../api";
 import type { EventLogger } from "../events";
 import { highlight } from "../highlight";
 import { Icon, Spinner } from "../icons";
 import { copyBlockers, requestFullscreen, useFullscreen, usePrintScreen, Watermark } from "../protection";
 import type { ProtectionTexts, RunResult, SessionState, TutorTexts, UiTexts } from "../types";
+import type { Transition } from "./Journey";
 import CodeWithBlanks from "./CodeWithBlanks";
 import { Timer } from "./Timer";
 import TutorPanel from "./TutorPanel";
@@ -38,6 +39,9 @@ interface Props {
   state: SessionState; // this component is re-created for every step (key = step index)
   remainingMs: number; // the header's countdown: at 0 the answers are submitted
   texts: UiTexts;
+  transition: Transition;
+  submissionStatus: string | null;
+  lastSubmission: string | null;
   tutorTexts: TutorTexts;
   protectionTexts: ProtectionTexts;
   windowActive: boolean; // false while the participant is in another window or tab
@@ -47,16 +51,19 @@ interface Props {
 }
 
 export default function ProblemStep(props: Props) {
-  const { token, state, remainingMs, texts, tutorTexts, protectionTexts, windowActive, logger, onToast, onSubmit } =
+  const { token, state, remainingMs, texts, transition, submissionStatus, lastSubmission, tutorTexts, protectionTexts, windowActive, logger, onToast, onSubmit } =
     props;
   const problem = state.problem!;
   const step = state.step;
   const draftKey = `hci-draft:${token}`;
   const [answers, setAnswers] = useState(() => recoverDraft(draftKey, step.index, state.draft_answers!));
-  const [runResult, setRunResult] = useState<RunResult | null>(null);
+  const [lastRun, setLastRun] = useState<{ result: RunResult; answers: string[] } | null>(null);
   const [running, setRunning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [draftStatus, setDraftStatus] = useState(() => answers.some(Boolean) ? "Draft restored" : "");
   const [confirming, setConfirming] = useState(false); // "2 blanks are empty. Submit anyway?"
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const restoreSubmitFocus = useRef(false);
 
   // Refs hold values that the timer needs without re-creating callbacks.
   const answersRef = useRef(answers);
@@ -66,6 +73,8 @@ export default function ProblemStep(props: Props) {
   // --- Save blank edits to the server as they are typed. ---
   const pendingValues = useRef(new Map<number, string>());
   const pendingTimers = useRef(new Map<number, number>());
+  const unconfirmed = useRef(new Map<number, number>());
+  const revision = useRef(0);
 
   const logBlankNow = useCallback(
     (index: number) => {
@@ -74,7 +83,12 @@ export default function ProblemStep(props: Props) {
       const value = pendingValues.current.get(index);
       if (value === undefined) return;
       pendingValues.current.delete(index);
-      logger.log("blank_changed", step.index, { index, value });
+      const edit = unconfirmed.current.get(index);
+      logger.log("blank_changed", step.index, { index, value }, () => {
+        if (unconfirmed.current.get(index) !== edit) return;
+        unconfirmed.current.delete(index);
+        if (!unconfirmed.current.size && !alreadySubmitted.current) setDraftStatus("Draft saved to server");
+      });
     },
     [logger, step.index],
   );
@@ -86,7 +100,10 @@ export default function ProblemStep(props: Props) {
   useEffect(() => {
     logger.log("problem_shown", step.index, { problem_id: problem.id });
     answersRef.current.forEach((value, index) => {
-      if (value !== state.draft_answers?.[index]) pendingValues.current.set(index, value);
+      if (value !== state.draft_answers?.[index]) {
+        unconfirmed.current.set(index, ++revision.current);
+        pendingValues.current.set(index, value);
+      }
     });
     logAllPendingBlanks();
     void logger.flush();
@@ -102,10 +119,12 @@ export default function ProblemStep(props: Props) {
     const updated = answersRef.current.map((answer, i) => (i === index ? value : answer));
     answersRef.current = updated;
     setAnswers(updated);
+    unconfirmed.current.set(index, ++revision.current);
     try {
       sessionStorage.setItem(draftKey, JSON.stringify({ stepIndex: step.index, answers: updated }));
+      setDraftStatus("Saved in this tab · syncing draft");
     } catch {
-      // The server draft is still saved through the event log.
+      setDraftStatus("Saving draft through the server");
     }
     pendingValues.current.set(index, value);
     if (!pendingTimers.current.has(index)) {
@@ -147,19 +166,27 @@ export default function ProblemStep(props: Props) {
     else submit("submit");
   }
 
+  useLayoutEffect(() => {
+    if (!confirming && restoreSubmitFocus.current) {
+      restoreSubmitFocus.current = false;
+      if (!submitting) submitButton.current?.focus();
+    }
+  }, [confirming, submitting]);
+
   // --- Run (visible example only) ---
   async function run() {
     if (running || submitting) return;
+    const runAnswers = answers;
     if (emptyBlanks > 0) {
-      setRunResult({ output: "", error: texts.fill_all_blanks });
+      setLastRun({ answers: runAnswers, result: { output: "", error: texts.fill_all_blanks } });
       return;
     }
     setRunning(true);
     try {
-      const result = await runCode(token, step.index, answers);
-      setRunResult(result);
+      const result = await runCode(token, step.index, runAnswers);
+      setLastRun({ answers: runAnswers, result });
     } catch {
-      setRunResult({ output: "", error: texts.connection_problem });
+      setLastRun({ answers: runAnswers, result: { output: "", error: texts.connection_problem } });
     } finally {
       setRunning(false);
     }
@@ -206,13 +233,16 @@ export default function ProblemStep(props: Props) {
             )}
           </header>
 
-          {step.type === "tutorial" && <p className="note">{texts.tutorial_note}</p>}
           <p className="statement">{problem.statement}</p>
           <p className="example">
             <span className="example-label">{texts.example_label}</span>
             <code>{highlight(problem.example_call)}</code> <span aria-hidden="true">→</span> <code>{highlight(problem.example_result)}</code>
           </p>
 
+          <div className="editor-label">
+            <h2>Python workspace</h2>
+            <span>Four editable blanks · Tab to move</span>
+          </div>
           <CodeWithBlanks
             skeleton={problem.skeleton}
             answers={answers}
@@ -223,43 +253,54 @@ export default function ProblemStep(props: Props) {
             onPasteBlocked={pasteBlocked}
           />
 
-          {confirming ? (
-            <div className="confirm" role="alertdialog" aria-labelledby="confirm-text">
-              <p id="confirm-text" className="confirm-text">
-                <Icon name="alert" />
-                {emptyBlanks === 1 ? texts.confirm_one : texts.confirm_many.replace("{n}", String(emptyBlanks))}
-              </p>
-              <div className="confirm-buttons">
-                <button type="button" className="secondary" autoFocus onClick={() => setConfirming(false)}>
-                  {texts.confirm_cancel}
+          <div className="work-controls">
+            <RunOutput result={lastRun?.result} outdated={!!lastRun && lastRun.answers !== answers}
+              running={running} texts={texts} />
+            <div className="work-status" role="status">
+              {submissionStatus || (submitting ? "Submitting answers…" : draftStatus || lastSubmission)}
+            </div>
+            {confirming ? (
+              <div className="confirm" role="alertdialog" aria-labelledby="confirm-text">
+                <p id="confirm-text" className="confirm-text">
+                  <Icon name="alert" />
+                  {emptyBlanks === 1 ? texts.confirm_one : texts.confirm_many.replace("{n}", String(emptyBlanks))}
+                </p>
+                <div className="confirm-buttons">
+                  <button type="button" className="secondary" autoFocus onClick={() => {
+                    restoreSubmitFocus.current = true;
+                    setConfirming(false);
+                  }}>
+                    {texts.confirm_cancel}
+                  </button>
+                  <button type="button" className="primary" onClick={() => submit("submit")}>
+                    {transition.label}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="actions">
+                <span className="shortcut-hint">{texts.run_shortcut}</span>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => void run()}
+                  disabled={submitting || running}
+                  aria-busy={running}
+                  aria-keyshortcuts="Control+Enter"
+                >
+                  {running && <Spinner />}
+                  {running ? texts.running : texts.run_button}
                 </button>
-                <button type="button" className="primary" onClick={() => submit("submit")}>
-                  {texts.confirm_submit}
+                <button ref={submitButton} type="button" className="primary" onClick={askToSubmit} disabled={submitting}
+                  aria-busy={submitting} aria-describedby="problem-next">
+                  {submitting && <Spinner />}
+                  {submitting ? texts.submitting : transition.label}
                 </button>
               </div>
-            </div>
-          ) : (
-            <div className="actions">
-              <span className="shortcut-hint">{texts.run_shortcut}</span>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => void run()}
-                disabled={submitting || running}
-                aria-busy={running}
-                aria-keyshortcuts="Control+Enter"
-              >
-                {running && <Spinner />}
-                {running ? texts.running : texts.run_button}
-              </button>
-              <button type="button" className="primary" onClick={askToSubmit} disabled={submitting} aria-busy={submitting}>
-                {submitting && <Spinner />}
-                {submitting ? texts.submitting : texts.submit_button}
-              </button>
-            </div>
-          )}
+            )}
 
-          <RunOutput result={runResult} texts={texts} />
+            <p id="problem-next" className="transition-detail">{transition.detail}</p>
+          </div>
         </section>
 
         {tutor && (
@@ -299,11 +340,20 @@ export default function ProblemStep(props: Props) {
  * What Run printed on the visible example. Output and errors look different (icon, colour AND label), and it never
  * says whether the answer is correct.
  */
-function RunOutput({ result, texts }: { result: RunResult | null; texts: UiTexts }) {
-  if (!result) return null;
+function RunOutput({ result, outdated, running, texts }: {
+  result: RunResult | undefined;
+  outdated: boolean;
+  running: boolean;
+  texts: UiTexts;
+}) {
   return (
     <div className="run-output" aria-live="polite">
-      {(result.output || !result.error) && (
+      {running && <p className="result-placeholder">Running the public example…</p>}
+      {!running && !result && <p className="result-placeholder"><strong>Example output</strong> · Run to check this input. Scoring uses separate checks.</p>}
+      {!running && outdated && <p className="result-placeholder">
+        <strong>Outdated result</strong> · Code changed since this result. Select Run to check your current code.
+      </p>}
+      {!running && result && (result.output || !result.error) && (
         <div className="output-block">
           <p className="output-label">
             <Icon name="output" /> {texts.run_output_title}
@@ -311,7 +361,7 @@ function RunOutput({ result, texts }: { result: RunResult | null; texts: UiTexts
           <pre>{result.output}</pre>
         </div>
       )}
-      {result.error && (
+      {!running && result?.error && (
         <div className="output-block error">
           <p className="output-label">
             <Icon name="alert" /> {texts.run_error_title}

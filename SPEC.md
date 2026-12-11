@@ -5,6 +5,9 @@
 with this protocol are superseded. The local networking, common problem layout and integrity logging
 are carried forward.
 
+The candidate includes a proposed timing amendment for the two progressive conditions in §6.
+The team must confirm its scope before real participant collection.
+
 ## 1. Study design
 
 Each participant completes three blocks, each on a different Python subtopic (two pointers, sliding
@@ -14,8 +17,8 @@ window and prefix sums). Version order and topic assignment are counterbalanced 
 |---|---|
 | Prior knowledge | One timed, unaided `pre_test` in each block. |
 | Answer-first baseline | First help request shows the full solution (stored level 4). Further help levels are unavailable. |
-| System-controlled hints | Each request reveals the next stored level, 1 → 2 → 3 → 4. The server rejects skipped levels. |
-| Learner-controlled hints | Any stored level can be requested directly. Both progressive conditions read the same content. |
+| System-controlled hints | Each request reveals the next eligible stored level, 1 → 2 → 3 → 4. The first is immediate. Later requests are spaced by 30 seconds (§6). |
+| Learner-controlled hints | Choose any level initially or when the 30-second interval elapses (§6). Both progressive conditions read the same content. |
 | Learning gain | Average post-test percentage minus the pre-test percentage for the block. The two post-test problems are new and unaided. |
 | Full-solution exposure | Share of training problems where level 4 was revealed. |
 | Perceived learning | Integer percentage predicted immediately before the post-test. The gap is predicted minus actual post-test percentage. |
@@ -62,6 +65,17 @@ break
 block 3: same
 debrief → done
 ```
+
+After the background answers, the background step shows a "How this session works" guide (`guide` in
+`content/texts.json`), the same for every participant. The answers are sent when the participant leaves the guide,
+so the guide is not a step of its own and the tutorial timer starts after it.
+
+Before the tutorial, participants can return from the guide to their unsent background answers and
+reopen the study information. Tutor introductions can show the general workspace instructions for
+the current part. Predictions and questionnaires can be reviewed and edited up to final submission.
+The current form draft survives refresh in the same browser tab. These views stay within the
+current server step. A bookmarked URL or browser Back always loads the current step, with its
+original deadline if timed. Completed steps and earlier tutor conditions cannot be reopened.
 
 The backend stores the 30-step plan on creation. Each attempt stores the problem role `tutorial`,
 `pre`, `train` or `post`. The tutorial, pre-test and each post-test problem last 120 seconds. Each training
@@ -117,11 +131,19 @@ The experimenter can override order/rotation on the admin page **before** the se
 
 The `Tutor` panel reads the four predefined hint levels for the current training problem from
 `content/problems.json`. Level 4 is exactly the completed reference solution. `answer_first` and
-`system` share a single Ask button. The first request in `answer_first` reveals level 4, while each
-request in `system` advances one level with no wait or attempt requirement. `learner` has four buttons
-and can reveal any level. The server returns previously revealed content on refresh and treats
-duplicate requests for the same level as retries. Chat components and legacy log readers remain in the
-repository for historical reference.
+`system` share a single Ask button. The first request in `answer_first` immediately reveals level 4.
+In `system`, the first request immediately reveals level 1 and later requests stay in order.
+In `learner`, the first request and later eligible requests can select any unrevealed level.
+
+The proposed amendment gives participants 30 seconds to work with a hint before another level can
+be revealed in `system` or `learner`. The interval scales with `TIME_SCALE` and starts from the last
+successful revelation's server timestamp on the current exercise. The server checks availability
+and records the next revelation in one write transaction. Refresh restores the previously revealed
+hints and remaining wait, and repeat requests for those levels return the saved hints. Eligibility
+requires only elapsed time, and each eligible new revelation still requires a request. The exercise
+clock continues through the wait. The next exercise starts with its first hint immediately available.
+This amendment may change help uptake and the chance to reach a full solution before time expires.
+Confirm the interval and affected conditions with the team before real participant collection.
 
 ## 7. Problems and content
 
@@ -219,8 +241,9 @@ remaining isolation and pilot checks.
 
 ### 8.2 Semantic step scoring
 
-`semantic-context-v1` evaluates the four predefined steps in a coherent supported solution
-context. A separate run checks the full submission against hidden cases and direct-oracle inputs.
+`semantic-context-v3` evaluates the four predefined steps in a coherent supported solution
+context. In the unscored Largest value tutorial, the loop can visit indices or values directly.
+A separate run checks the full submission against hidden cases and direct-oracle inputs.
 The automatic score is 25 times the number of credited steps. The
 [grading manual](analysis/SCORING_MANUAL.md) and [validation report](analysis/GRADING_VALIDATION.md)
 describe the proposed rubric and its limits.
@@ -258,6 +281,9 @@ The existing event schema retains server and client timestamps, step, block, pro
 successful first reveal of a level is logged once. `problem_submitted` includes the scored raw answers
 and the server's `submit` or `timeout` reason. `prediction_submitted` and `questionnaire_submitted`
 retain raw values. See `backend/sessions.py` for the event list.
+The help endpoint returns the tutor state, including `cooldown.available_at_ms` and
+`cooldown.remaining_ms`. An early request for an eligible new level returns HTTP 429 with
+`code=hint_cooldown` and the same state. It creates no exposure event.
 
 ## 11. Derived metrics and export integration
 
@@ -285,11 +311,15 @@ build metadata, canonical SHA-256 hashes of the problems, hints, hidden tests an
 scoring implementation, semantic grader, grading profiles and direct-oracle source digests, and the runner configuration and time limits. It uses
 the same loaded content for scoring and participant display, and refuses to resume a session with
 a different snapshot. The saved plan has its own digest. A dirty checkout is explicitly marked.
+Sessions in the amendment record `session-provenance-v2` and
+`runtime.hint_cooldown` with the policy, base and effective millisecond intervals, and affected
+conditions. No-cooldown sessions use their original provenance schema and matching release manifest.
 
 The local, authenticated exports include this snapshot in `participants.csv` and `dump.json`. The latter
 also carries the plan and the export-time manifest. Historical provenance remains unversioned. Pilot
 skips are logged. There is no bulk deletion. Individual withdrawal requires the session UUID and PIN,
 and retired display numbers are not reused. See [the experimenter instructions](docs/experimenter-instructions.md).
+The completion screen shows the participant code and withdrawal reference with copy controls.
 
 The admin page displays assignment, progress, raw answers, automatic scores, whole-program
 correctness and review flags. Assignment overrides and manual step skips stay in the event log.

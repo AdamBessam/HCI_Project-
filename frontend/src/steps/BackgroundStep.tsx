@@ -1,8 +1,12 @@
 // Background questions (SPEC §9). No identifying data. All answers required (marked with *).
 
 import { useState } from "react";
-import type { BackgroundTexts, SubmitAnswers, UiTexts } from "../types";
+import type { BackgroundTexts, GuideTexts, SubmitAnswers, UiTexts } from "../types";
 import { ChoiceButtons, FormActions, Question } from "./form";
+import ConsentStep, { type StudyInformation } from "./ConsentStep";
+import { useFormDraft } from "./drafts";
+import { useViewHeading } from "./ReviewStep";
+import GuideStep from "./GuideStep";
 
 const MAX_YEARS = 60;
 
@@ -15,17 +19,28 @@ function parseYears(text: string): number | null {
 
 interface Props {
   texts: BackgroundTexts;
+  information: StudyInformation;
+  token: string;
+  stepIndex: number;
+  guide: GuideTexts;
   ui: UiTexts;
   onSubmit: SubmitAnswers;
 }
 
-export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
-  const [years, setYears] = useState("");
-  const [pythonLevel, setPythonLevel] = useState<number | null>(null);
-  const [known, setKnown] = useState<Partial<Record<string, string>>>({}); // technique -> familiarity
-  const [aiUse, setAiUse] = useState<string | null>(null);
+interface BackgroundDraft {
+  years: string;
+  pythonLevel: number | null;
+  known: Partial<Record<string, string>>;
+  aiUse: string | null;
+}
+
+export default function BackgroundStep({ texts, information, token, stepIndex, guide, ui, onSubmit }: Props) {
+  const [{ years, pythonLevel, known, aiUse }, update] = useFormDraft<BackgroundDraft>(token, stepIndex, {
+    years: "", pythonLevel: null, known: {}, aiUse: null,
+  });
   const [showMissing, setShowMissing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<"background" | "guide" | "information">("background");
+  const heading = useViewHeading(view);
 
   const techniques = Object.entries(texts.techniques); // [key, name]
   const yearsValue = parseYears(years);
@@ -38,20 +53,26 @@ export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
     return [level, String(level)];
   });
 
-  function submit() {
+  function openGuide() {
     if (!complete) {
       setShowMissing(true);
       return;
     }
+    setView("guide");
+  }
+
+  if (view === "information") {
+    return <ConsentStep {...information} onReturn={() => setView("background")} />;
+  }
+  if (view === "guide") {
     const answers: Record<string, unknown> = { years_programming: yearsValue, python_level: pythonLevel, ai_use: aiUse };
     for (const [key] of techniques) answers[`know_${key}`] = known[key];
-    setBusy(true);
-    void onSubmit(answers);
+    return <GuideStep texts={guide} onBack={() => setView("background")} onContinue={() => void onSubmit(answers)} />;
   }
 
   return (
     <section className="card form">
-      <h1>{texts.title}</h1>
+      <h1 tabIndex={-1} ref={heading}>{texts.title}</h1>
       <p className="muted">{texts.intro}</p>
       <p className="required-note">* {ui.required_note}</p>
 
@@ -59,7 +80,7 @@ export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
         label={texts.years_label}
         labelFor="years"
         missing={showMissing && yearsValue === null}
-        missingText={ui.missing_answer}
+        missingText={years.trim() ? "Enter a number between 0 and 60." : ui.missing_answer}
       >
         <input
           id="years"
@@ -68,8 +89,9 @@ export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
           inputMode="decimal"
           autoComplete="off"
           aria-required="true"
+          aria-invalid={showMissing && yearsValue === null}
           value={years}
-          onChange={(event) => setYears(event.target.value)}
+          onChange={(event) => update((old) => ({ ...old, years: event.target.value }))}
         />
       </Question>
 
@@ -79,7 +101,7 @@ export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
           label={texts.python_level_label}
           options={levelOptions}
           value={pythonLevel}
-          onChange={setPythonLevel}
+          onChange={(value) => update((old) => ({ ...old, pythonLevel: value }))}
         />
       </Question>
 
@@ -96,7 +118,7 @@ export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
               label={name}
               options={Object.entries(texts.familiarity_options)}
               value={known[key] ?? null}
-              onChange={(value) => setKnown((old) => ({ ...old, [key]: value }))}
+              onChange={(value) => update((old) => ({ ...old, known: { ...old.known, [key]: value } }))}
               prefixNames
             />
           </div>
@@ -109,16 +131,20 @@ export default function BackgroundStep({ texts, ui, onSubmit }: Props) {
           label={texts.ai_use_label}
           options={Object.entries(texts.ai_use_options)}
           value={aiUse}
-          onChange={setAiUse}
+          onChange={(value) => update((old) => ({ ...old, aiUse: value }))}
         />
       </Question>
 
-      <FormActions
-        buttonLabel={ui.continue_button}
-        busy={busy}
-        warning={showMissing && !complete ? ui.answer_all : null}
-        onClick={submit}
-      />
+      <div className="consent-actions">
+        <button type="button" className="secondary" onClick={() => setView("information")}>Back to study information</button>
+        <FormActions
+          buttonLabel="Review session guide"
+          detail="You’ll review the instructions before the tutorial timer starts."
+          busy={false}
+          warning={showMissing && !complete ? ui.answer_all : null}
+          onClick={openGuide}
+        />
+      </div>
     </section>
   );
 }

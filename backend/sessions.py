@@ -70,6 +70,11 @@ class HelpNotAllowed(Exception):
     """The requested hint level cannot be shown in this block's tutor mode (e.g. skipping a level in `system`)."""
 
 
+class HintCooldown(Exception):
+    def __init__(self, tutor: dict):
+        self.tutor = tutor
+
+
 class ChatNotAllowed(Exception):
     """A chat message outside the training steps of an answer_first block."""
 
@@ -418,21 +423,30 @@ def step_events(db: Session, participant: Participant, step_index: int, event_ty
     )
 
 
-def revealed_levels(db: Session, participant: Participant, step_index: int) -> list[int]:
-    """Hint levels already shown on this step, rebuilt from the help_requested events (so they survive a refresh)."""
-    return sorted({event.payload["level_shown"] for event in step_events(db, participant, step_index, "help_requested")})
+def tutor_state(participant: Participant, mode: str, problem: Problem, reveals: list[Event], checked_at: int) -> dict:
+    levels = sorted({event.payload["level_shown"] for event in reveals})
+    policy = participant.provenance["runtime"]["hint_cooldown"]
+    available_at = None
+    if reveals and mode in policy["conditions"] and len(levels) < len(HINT_LEVELS):
+        available_at = reveals[-1].ts_server + policy["effective_interval_ms"]
+    return {
+        "mode": mode,
+        "revealed": [{"level": level, "text": problem.hints[str(level)]} for level in levels],
+        "cooldown": {
+            "available_at_ms": available_at,
+            "remaining_ms": max(0, available_at - checked_at) if available_at is not None else 0,
+        },
+    }
 
 
-def hints_for_levels(problem: Problem, levels: list[int]) -> list[dict]:
-    return [{"level": level, "text": problem.hints[str(level)]} for level in levels]
-
-
-def require_current_problem(db: Session, participant: Participant, step_index: int) -> dict:
+def require_current_problem(db: Session, participant: Participant, step_index: int, *, checked_at=None) -> dict:
     step = current_step(participant)
     deadline = deadline_ms(participant)
     if step_index != participant.current_step or step["problem_id"] is None:
         raise StepConflict("This step is not the current problem.")
-    if deadline is not None and now_ms() >= deadline:
+    if checked_at is None:
+        checked_at = now_ms()
+    if deadline is not None and checked_at >= deadline:
         raise StepConflict("This problem's time limit has elapsed.")
     if pending_submission(db, participant) is not None:
         raise StepConflict("This problem is waiting to be scored.")
@@ -440,20 +454,26 @@ def require_current_problem(db: Session, participant: Participant, step_index: i
 
 
 def request_help(db: Session, participant: Participant, problems, step_index: int, level: int, ts_client=None, answers=None):
-    """Reveal a stored hint. Repeated requests for an already shown level are idempotent."""
-    step = require_current_problem(db, participant, step_index)
+    """Check and reveal inside the caller's write transaction."""
+    checked_at = now_ms()
+    step = require_current_problem(db, participant, step_index, checked_at=checked_at)
     if step["type"] != "training":
         raise HelpNotAllowed("Help is only available during training.")
     mode = step["version"]
-    levels = revealed_levels(db, participant, step_index)
-    if level not in levels:
-        if not level_allowed(mode, level, levels):
-            raise HelpNotAllowed(f"Level {level} cannot be shown now (mode '{mode}', already shown: {levels}).")
-        answers = list(answers) if answers is not None else draft_answers(db, participant, step_index)
-        payload = {"mode": mode, "level_shown": level, "answers": answers}
-        log_event(db, participant, "help_requested", payload, step_index, ts_client)
-        levels = sorted(levels + [level])
-    return hints_for_levels(problems[step["problem_id"]], levels)
+    problem = problems[step["problem_id"]]
+    reveals = step_events(db, participant, step_index, "help_requested")
+    tutor = tutor_state(participant, mode, problem, reveals, checked_at)
+    levels = [hint["level"] for hint in tutor["revealed"]]
+    if level in levels:
+        return tutor
+    if not level_allowed(mode, level, levels):
+        raise HelpNotAllowed(f"Level {level} cannot be shown now (mode '{mode}', already shown: {levels}).")
+    if tutor["cooldown"]["remaining_ms"] > 0:
+        raise HintCooldown(tutor)
+    answers = list(answers) if answers is not None else draft_answers(db, participant, step_index)
+    payload = {"mode": mode, "level_shown": level, "answers": answers}
+    reveals.append(log_event(db, participant, "help_requested", payload, step_index, ts_client, received_at_ms=checked_at))
+    return tutor_state(participant, mode, problem, reveals, checked_at)
 
 
 # --- historical chatbot (chat.py) ---------------------------------------------------------------
@@ -540,6 +560,7 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
     """Everything the browser needs to render the current step."""
     step = current_step(participant)
     deadline = deadline_ms(participant)
+    checked_at = now_ms()
     state = {
         "status": participant.status,
         "session_key": participant.session_key,
@@ -555,7 +576,7 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
         "ask_manip_check": True,
         "protocol_version": participant.protocol_version,
         "is_pilot": participant.is_pilot,
-        "remaining_ms": None if deadline is None else max(0, deadline - now_ms()),
+        "remaining_ms": None if deadline is None else max(0, deadline - checked_at),
         "problem": None,
         "draft_answers": None,
         "tutor": None,
@@ -565,9 +586,6 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
         state["problem"] = public_problem(problem)
         state["draft_answers"] = draft_answers(db, participant, step["index"])
         if step["type"] == "training":
-            levels = revealed_levels(db, participant, step["index"])
-            state["tutor"] = {
-                "mode": step["version"],
-                "revealed": hints_for_levels(problem, levels),
-            }
+            reveals = step_events(db, participant, step["index"], "help_requested")
+            state["tutor"] = tutor_state(participant, step["version"], problem, reveals, checked_at)
     return state
