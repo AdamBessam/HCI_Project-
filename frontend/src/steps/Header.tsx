@@ -29,8 +29,8 @@ export default function Header({ state, texts, ui, remainingMs }: Props) {
           <span className="site-header-step">{phase}</span>
         </p>
         {step.block_index && <PartPhases step={step} />}
-        <div className="session-tools">
-          <details className="session-help" key={step.index}>
+        <div className="session-tools" key={step.index}>
+          <details className="session-help">
             <summary>Session help</summary>
             <div className="notice">
               <p>Ask the experimenter if you need help with the session.</p>
@@ -39,7 +39,7 @@ export default function Header({ state, texts, ui, remainingMs }: Props) {
             </div>
           </details>
           {remainingMs !== null
-          ? <Timer key={step.index} remainingMs={remainingMs} texts={ui} warn={step.type !== "break"} />
+            ? <Timer remainingMs={remainingMs} texts={ui} warn={step.type !== "break"} />
             : <span className="untimed">Untimed</span>}
         </div>
       </div>

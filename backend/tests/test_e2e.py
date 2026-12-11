@@ -337,6 +337,12 @@ def test_full_session_in_a_real_browser(server, browser):
 
         elif kind == "tutorial":
             expect(page.get_by_role("timer")).to_be_visible()  # the countdown is in the header (SPEC §3.2)
+            help_control = page.get_by_text("Session help", exact=True)
+            expect(help_control).to_have_count(1)
+            help_control.click()
+            expect(page.get_by_text("The timer keeps running while this is open.")).to_be_visible()
+            expect(page.get_by_role("timer")).to_be_visible()
+            help_control.click()
             fill_blanks(problem.reference_blanks)
             first = page.get_by_label("Blank 1")
             first.focus()
@@ -409,6 +415,7 @@ def test_full_session_in_a_real_browser(server, browser):
 
         elif kind == "version_intro":
             wait_for(page.get_by_text(texts["version_intro"][step["version"]]))
+            expect(page.get_by_text("Session help", exact=True)).to_have_count(1)
             part = texts["header"]["part"].replace("{n}", str(step["block_index"])).replace("{total}", "3")
             expect(page.locator(".site-header-part")).to_have_text(part)  # "Part 1 of 3"
             instructions = page.get_by_text("Review workspace instructions", exact=True)
