@@ -146,6 +146,7 @@
 .participant .required-note span { float: right; color: var(--color-accent); }
 .participant .questionnaire .question { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) minmax(290px, .87fr); gap: 4px 18px; }
 .participant .questionnaire .question-label { margin: 0; }
+.participant .questionnaire .required { display: none; }
 .participant .questionnaire .missing-answer { grid-column: 1 / -1; }
 .participant .likert-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
 .participant .likert-end:first-child { text-align: left; }
@@ -154,6 +155,7 @@
 .participant .likert-options .choice span { min-width: 0; width: 100%; padding: 0; }
 .questionnaire-final { margin-top: 22px; }
 .questionnaire-final h2 { margin: 0 0 0 14px; }
+.participant :has(> .percentage-field) h1 { text-wrap: balance; }
 .percentage-field { display: inline-flex; gap: 10px; align-items: center; }
 .percentage-field .number-input { width: 7ch; font-size: 1.35rem; min-height: 51px; }
 .percentage-field span { color: var(--color-text-muted); font-weight: 600; }
@@ -191,6 +193,7 @@
 .editor-label { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
 .editor-label h2 { margin: 0; font-size: .94rem; }
 .editor-label span { color: var(--color-text-muted); font-size: .79rem; }
+.editor-overflow { margin: 4px 0 0; color: var(--color-text-muted); font-size: .79rem; }
 .participant .code {
   margin: 5px 0 0;
   padding: 9px clamp(8px, 1.7vw, 16px);
@@ -230,6 +233,7 @@
 .participant .output-block pre { padding: 5px 9px; max-height: 5em; overflow-y: auto; }
 .result-placeholder { color: var(--color-text-muted); background: var(--color-code-bg); padding: 6px 9px; border-radius: 5px; margin: 0; font-size: .83rem; }
 .result-placeholder strong { color: var(--color-text); }
+.work-status:empty { display: none; }
 .work-status { min-height: 1.3em; font-size: .79rem; color: var(--color-accent); margin-block: 2px; }
 .step-feedback { color: var(--color-accent); margin: 0 auto 6px; max-width: 900px; font-size: .9rem; }
 .participant .transition-detail { margin-top: 5px; }
@@ -275,8 +279,9 @@
 }
 
 @media (min-width: 701px) and (min-height: 560px) {
-  .participant .problem-layout { --workspace-offset: 142px; }
-  .participant .fullscreen-banner + .problem-layout { --workspace-offset: 184px; }
+  .participant .app:has(.problem-layout) { padding-top: 12px; }
+  .participant .problem-layout { --workspace-offset: 121px; }
+  .participant .fullscreen-banner + .problem-layout { --workspace-offset: 165px; }
   .participant .problem {
     display: flex;
     flex-direction: column;

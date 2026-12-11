@@ -3,6 +3,7 @@
 // shows "…" while empty. Ctrl+Enter (Cmd+Enter on a Mac) runs the code.
 // Paste and drop do nothing in the blanks: participants type their answers (SPEC §4.1).
 
+import { useLayoutEffect, useRef, useState } from "react";
 import { highlight } from "../highlight";
 
 interface Props {
@@ -21,9 +22,25 @@ export default function CodeWithBlanks(props: Props) {
   const { skeleton, answers, disabled, placeholder, onChange, onRun, onPasteBlocked } = props;
   // "a {{0}} b {{1}}".split(...) gives ["a ", "0", " b ", "1", ""]: odd positions are blank numbers.
   const parts = skeleton.split(/\{\{(\d+)\}\}/);
+  const editor = useRef<HTMLPreElement>(null);
+  const [overflow, setOverflow] = useState(false);
+
+  useLayoutEffect(() => {
+    const frame = editor.current;
+    if (!frame) return;
+    const measure = () => setOverflow(frame.scrollHeight > frame.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [answers]);
+
+
 
   return (
-    <pre className="code">
+    <>
+    <pre className="code" ref={editor} tabIndex={overflow ? 0 : undefined}
+      aria-label={overflow ? "Python code. Scroll inside this area for more lines." : undefined}>
       <code>
         {parts.map((part, position) => {
           if (position % 2 === 0) return <span key={position}>{highlight(part)}</span>;
@@ -64,5 +81,7 @@ export default function CodeWithBlanks(props: Props) {
         })}
       </code>
     </pre>
+    {overflow && <p className="editor-overflow">Scroll inside the editor for more lines.</p>}
+    </>
   );
 }
