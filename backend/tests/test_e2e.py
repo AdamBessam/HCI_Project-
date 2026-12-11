@@ -15,6 +15,7 @@ Needs (the test is SKIPPED otherwise):
 Only this test: pytest -m e2e        Everything else: pytest -m "not e2e"
 Set E2E_SCREENSHOT_DIR=<folder> to save screenshots.
 Set E2E_FULL_DURATION=1 for a full-duration technical rehearsal, including four natural timeouts.
+Set E2E_GRADING_OUTAGE=1 to fail the first pre-test grading call once.
 Set E2E_EXPORT_DIR=<folder> to save the six authenticated exports from the disposable session.
 """
 
@@ -42,6 +43,7 @@ expect = playwright_api.expect
 
 pytestmark = pytest.mark.e2e
 
+GRADING_OUTAGE = os.environ.get("E2E_GRADING_OUTAGE") == "1"
 FULL_DURATION = os.environ.get("E2E_FULL_DURATION") == "1"
 TIME_SCALE = 1.0 if FULL_DURATION else 0.1
 PIN = "e2e-pin"
@@ -70,10 +72,29 @@ def server(tmp_path):
         "ALLOW_REMOTE_ADMIN": "false",
     }
     env.pop("LLM_API_KEY", None)
-    process = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app", "--port", str(port)],
-        cwd=ROOT, env=env,
-    )
+    command = [sys.executable, "-m", "uvicorn", "backend.main:app", "--port", str(port)]
+    if GRADING_OUTAGE:
+        command = [sys.executable, "-c", """
+import sys
+import uvicorn
+from backend import sessions
+from backend.main import app
+from backend.runner import RunnerUnavailable
+
+score = sessions.score_answers
+failed = False
+
+def fail_once(problem, answers):
+    global failed
+    if problem.id == "tp_pre" and not failed:
+        failed = True
+        raise RunnerUnavailable("Synthetic grading outage")
+    return score(problem, answers)
+
+sessions.score_answers = fail_once
+uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[1]))
+""", str(port)]
+    process = subprocess.Popen(command, cwd=ROOT, env=env)
     base_url = f"http://127.0.0.1:{port}"
     try:
         for _ in range(100):
@@ -176,7 +197,7 @@ def test_full_session_in_a_real_browser(server, browser):
         elif kind == "background":
             background = texts["background"]
             wait_for(heading(background["title"]))
-            button(ui["continue_button"]).click()  # nothing answered yet: warning
+            button("Review session guide").click()  # nothing answered yet: warning
             wait_for(page.get_by_text(ui["answer_all"]))
             page.get_by_label(background["years_label"]).fill("2,5")  # decimal comma (French keyboard)
             page.get_by_role("radio", name="3", exact=True).check()
@@ -184,13 +205,43 @@ def test_full_session_in_a_real_browser(server, browser):
                 page.get_by_role("radio", name=f"{name}: {background['familiarity_options']['heard']}").check()
             page.get_by_role("radio", name=background["ai_use_options"]["weekly"], exact=True).check()
             snap(step)
-            button(ui["continue_button"]).click()
+            button("Review session guide").click()
+
+            wait_for(heading(texts["guide"]["title"]))
+            expect(page.get_by_role("timer")).to_have_count(0)
+            expect(page.locator(".code")).to_have_count(0)
+            if screenshot_dir:
+                page.screenshot(path=os.path.join(screenshot_dir, "01_guide.png"), full_page=True)
+            button("Back to background").click()
+            expect(page.get_by_label(background["years_label"])).to_have_value("2,5")
+            button("Review session guide").click()
+            wait_for(heading(texts["guide"]["title"]))
+            button(texts["guide"]["button"]).click()
 
         elif kind == "tutorial":
             expect(page.get_by_role("timer")).to_be_visible()  # the countdown is in the header (SPEC §3.2)
             fill_blanks(problem.reference_blanks)
-            page.get_by_label("Blank 4").press("Control+Enter")  # the keyboard shortcut for Run
+            first = page.get_by_label("Blank 1")
+            first.focus()
+            first.press("Tab")
+            expect(page.get_by_label("Blank 2")).to_be_focused()
+            last = page.get_by_label("Blank 4")
+            last.fill("values[i] / 0")
+            last.press("Control+Enter")
+            expect(page.locator(".run-output .error")).to_contain_text("ZeroDivisionError")
+            last.fill("0")
+            last.press("Control+Enter")
+            expect(page.locator(".run-output pre")).to_have_text("Returned: 0")
+            long_expression = "values[i]" + " + 0" * 75
+            last.fill(long_expression)
+            page.set_viewport_size({"width": 683, "height": 384})
+            assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+            expect(last).to_have_value(long_expression)
+            page.set_viewport_size({"width": 1366, "height": 768})
+            last.fill(problem.reference_blanks[3])
+            last.press("Control+Enter")  # the keyboard shortcut for Run
             expect(page.locator(".run-output pre")).to_have_text("Returned: 9")
+            expect(page.locator(".run-output pre")).to_be_in_viewport()
             snap(step)
             # Protection (SPEC §4.1): the statement cannot be selected, and a right-click does nothing (logged).
             statement = page.get_by_text(problem.statement)
@@ -234,14 +285,17 @@ def test_full_session_in_a_real_browser(server, browser):
             if FULL_DURATION and step["block_index"] == 1:
                 wait_for(page.get_by_text(ui["timeout_submitted"]))
             else:
-                button(ui["submit_button"]).click()
+                button("Submit & review tutor instructions").click()
+                if GRADING_OUTAGE and problem.id == "tp_pre":
+                    expect(page.get_by_role("status").filter(has_text="Grading is temporarily unavailable")).to_be_visible()
+                    expect(page.get_by_label("Blank 1")).to_be_disabled()
 
         elif kind == "version_intro":
             wait_for(page.get_by_text(texts["version_intro"][step["version"]]))
             part = texts["header"]["part"].replace("{n}", str(step["block_index"])).replace("{total}", "3")
             expect(page.locator(".site-header-part")).to_have_text(part)  # "Part 1 of 3"
             snap(step)
-            button(ui["start_button"]).click()
+            button("Start timed practice 1").click()
 
         elif kind == "training":
             first_problem = problem.id.endswith("train1")
@@ -249,15 +303,15 @@ def test_full_session_in_a_real_browser(server, browser):
             expect(page.get_by_role("complementary", name=tutor["title"])).to_be_visible()
             expect(hints).to_have_count(0)
             if step["version"] == "answer_first" and first_problem:
-                button(tutor["ask_button"]).click()
+                button("Show full solution").click()
                 expect(hints).to_have_count(1)
                 expect(hints.locator("pre")).to_contain_text(problem.reference_blanks[0])
-                expect(button(tutor["ask_button"])).to_be_disabled()
+                expect(button("Show full solution")).to_be_disabled()
             elif step["version"] == "system" and first_problem:
                 for level in range(1, 5):
-                    button(tutor["ask_button"]).click()
+                    button("Show next hint").click()
                     expect(hints).to_have_count(level)
-                expect(button(tutor["ask_button"])).to_be_disabled()
+                expect(button("Show next hint")).to_be_disabled()
             elif step["version"] == "learner" and first_problem:
                 button(tutor["level_labels"]["3"]).click()
                 wait_for(page.locator(".hint h3", has_text=tutor["level_labels"]["3"]))
@@ -271,7 +325,7 @@ def test_full_session_in_a_real_browser(server, browser):
             if FULL_DURATION and problem.id == "sw_train2":
                 wait_for(page.get_by_text(ui["timeout_submitted"]))
             else:
-                button(ui["submit_button"]).click()
+                button("Submit & start practice 2" if problem.id.endswith("1") else "Submit & go to prediction").click()
 
         elif kind == "post_test":
             answers = list(problem.reference_blanks)
@@ -300,51 +354,51 @@ def test_full_session_in_a_real_browser(server, browser):
             if FULL_DURATION and problem.id == "ps_post1":
                 wait_for(page.get_by_text(ui["timeout_submitted"]))
             else:
-                button(ui["submit_button"]).click()
+                button("Submit & start post-test 2" if problem.id.endswith("1") else "Submit & open questionnaire").click()
             if "" in answers:  # an empty blank: Submit asks first (error prevention), in the page, not a pop-up
                 wait_for(page.get_by_role("alertdialog", name=ui["confirm_one"]))
                 if screenshot_dir:
                     page.screenshot(path=os.path.join(screenshot_dir, f"{step['index']:02d}_post_test_confirm.png"))
-                button(ui["confirm_submit"]).click()
+                button("Submit & open questionnaire").click()
 
         elif kind == "prediction":
             wait_for(page.get_by_text(texts["prediction"]["question"]))
-            expect(button(ui["continue_button"])).to_be_disabled()  # nothing is pre-selected
+            expect(button("Save prediction & start post-test 1")).to_be_disabled()  # nothing is pre-selected
             estimate = page.get_by_role("spinbutton", name=texts["prediction"]["input_label"])
             expect(estimate).to_have_value("")
             estimate.fill("101")
-            expect(button(ui["continue_button"])).to_be_disabled()
+            expect(button("Save prediction & start post-test 1")).to_be_disabled()
             if step["block_index"] == 1:
                 estimate.fill("0")
-                expect(button(ui["continue_button"])).to_be_enabled()
+                expect(button("Save prediction & start post-test 1")).to_be_enabled()
             estimate.fill("90")
-            expect(button(ui["continue_button"])).to_be_enabled()
+            expect(button("Save prediction & start post-test 1")).to_be_enabled()
             snap(step)
-            button(ui["continue_button"]).click()
+            button("Save prediction & start post-test 1").click()
 
         elif kind == "questionnaire":
             questionnaire = texts["questionnaire"]
             wait_for(heading(questionnaire["title"]))
-            button(ui["continue_button"]).click()  # nothing answered yet: warning
+            button({1: "Save & start Part 2 pre-test", 2: "Save & take a break", 3: "Save & open debrief"}[step["block_index"]]).click()  # nothing answered yet: warning
             wait_for(page.get_by_text(ui["answer_all"]))
             statements = [item["text"] for item in questionnaire["items"]] + [questionnaire["manip_check"]["question"]]
             values = [6, 7, 5, 4, 3, 7, 2, 4] if FULL_DURATION else [4] * 8
             for statement, value in zip(statements, values):
                 page.get_by_role("radio", name=f"{statement}: {value}", exact=True).check()
             snap(step)
-            button(ui["continue_button"]).click()
+            button({1: "Save & start Part 2 pre-test", 2: "Save & take a break", 3: "Save & open debrief"}[step["block_index"]]).click()
 
         elif kind == "break":
             wait_for(heading(texts["break"]["title"]))
             expect(page.get_by_role("timer")).to_be_visible()
             snap(step)
-            button(ui["continue_button"]).click()
+            button("Start Part 3 pre-test").click()
 
         elif kind == "debrief":
             wait_for(heading(texts["debrief"]["title"]))
             page.get_by_label(texts["debrief"]["comment_label"]).fill("Automatic end-to-end test.")
             snap(step)
-            button(texts["debrief"]["button"]).click()
+            button("Save & finish session").click()
 
         elif kind == "done":
             wait_for(page.get_by_text(texts["done"]))

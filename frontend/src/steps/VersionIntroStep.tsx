@@ -1,36 +1,46 @@
-// The screen before each part (SPEC §3.2): what kind of help this part has (texts.json version_intro), a small
-// static picture of the tutor panel in this part, and Start. The three pictures have the same size and style and
-// never name the version; they only show how the panel is used. The picture is decorative (the text says the same),
-// so screen readers skip it.
-
 import { useState } from "react";
 import type { TutorTexts, Version } from "../types";
 import { FormActions } from "./form";
+import type { Transition } from "./Journey";
+
+const descriptions = {
+  answer_first: { action: "Show full solution", sequence: ["Full solution"], result: "Here is the complete set of directions for assembling the model." },
+  system: { action: "Show next hint", sequence: ["Small hint", "Hint", "Detailed hint", "Full solution"], result: "Small hint: Start with the base of the model." },
+  learner: { action: "Choose a level", sequence: ["Small hint", "Hint", "Detailed hint", "Full solution"], result: "If you choose Small hint: Start with the base of the model." },
+};
 
 interface Props {
   version: Version;
   text: string;
   tutorTexts: TutorTexts;
-  button: string;
+  transition: Transition;
   onContinue: () => Promise<void>;
 }
 
-export default function VersionIntroStep({ version, text, tutorTexts, button, onContinue }: Props) {
+export default function VersionIntroStep({ version, text, tutorTexts, transition, onContinue }: Props) {
   const [busy, setBusy] = useState(false);
+  const preview = descriptions[version];
+
   return (
     <section className="card narrow intro">
+      <p className="eyebrow">Before practice</p>
+      <h1>Tutor instructions for this part</h1>
       <p className="lead">{text}</p>
-      <figure className="illustration">
+      <figure className="tutor-demo">
         <figcaption>{tutorTexts.illustration}</figcaption>
-        <div className="mini-panel" aria-hidden="true">
-          <p className="mini-title">{tutorTexts.title}</p>
-          {version === "system" && <SystemPicture texts={tutorTexts} />}
-          {version === "learner" && <LearnerPicture texts={tutorTexts} />}
-          {version === "answer_first" && <AnswerPicture texts={tutorTexts} />}
-        </div>
+        <p>Illustration using an unrelated activity: assembling a model.</p>
+        <dl>
+          <div><dt>Control in practice</dt><dd>{preview.action}</dd></div>
+          <div>
+            <dt>{version === "system" ? "Reveal order" : "Available help"}</dt>
+            <dd>{preview.sequence.join(version === "system" ? " → " : " · ")}</dd>
+          </div>
+          <div><dt>Example response</dt><dd>{preview.result}</dd></div>
+        </dl>
       </figure>
       <FormActions
-        buttonLabel={button}
+        buttonLabel={transition.label}
+        detail={transition.detail}
         busy={busy}
         warning={null}
         onClick={() => {
@@ -39,60 +49,5 @@ export default function VersionIntroStep({ version, text, tutorTexts, button, on
         }}
       />
     </section>
-  );
-}
-
-/** A hint card: filled (shown) or dashed (not shown yet). */
-function MiniCard({ level, texts, filled, newest = false }: { level: number; texts: TutorTexts; filled: boolean; newest?: boolean }) {
-  const className = `mini-card${filled ? "" : " ghost"}${newest ? " newest" : ""}`;
-  return (
-    <div className={className}>
-      <span className="mini-card-title">
-        {texts.level.replace("{n}", String(level))} · {texts.level_labels[level]}
-      </span>
-      {filled && (
-        <>
-          <span className="mini-line" />
-          <span className="mini-line short" />
-        </>
-      )}
-    </div>
-  );
-}
-
-/** system: one button; each click shows the next level, in order. */
-function SystemPicture({ texts }: { texts: TutorTexts }) {
-  return (
-    <>
-      <div className="mini-button primary">{texts.ask_button}</div>
-      <MiniCard level={1} texts={texts} filled />
-      <MiniCard level={2} texts={texts} filled newest />
-      <MiniCard level={3} texts={texts} filled={false} />
-      <MiniCard level={4} texts={texts} filled={false} />
-    </>
-  );
-}
-
-/** learner: the four levels; any one can be opened. */
-function LearnerPicture({ texts }: { texts: TutorTexts }) {
-  return (
-    <>
-      {[1, 2, 3, 4].map((level) => (
-        <div key={level} className={level === 3 ? "mini-button shown" : "mini-button"}>
-          {level} · {texts.level_labels[level]}
-          {level === 3 && ` ✓ ${texts.shown}`}
-        </div>
-      ))}
-      <MiniCard level={3} texts={texts} filled newest />
-    </>
-  );
-}
-
-function AnswerPicture({ texts }: { texts: TutorTexts }) {
-  return (
-    <>
-      <div className="mini-button primary">{texts.ask_button}</div>
-      <MiniCard level={4} texts={texts} filled newest />
-    </>
   );
 }

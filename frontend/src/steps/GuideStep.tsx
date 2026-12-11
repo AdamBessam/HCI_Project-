@@ -1,50 +1,49 @@
-// "How this session works": an overview shown once, after the background questions and before the practice problem.
-// It is part of the background step (no step of its own), so the session plan and the data do not change.
-
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { GuideTexts } from "../types";
 import { FormActions } from "./form";
 
 interface Props {
   texts: GuideTexts;
   onContinue: () => void;
+  onBack: () => void;
 }
 
-export default function GuideStep({ texts, onContinue }: Props) {
+export default function GuideStep({ texts, onContinue, onBack }: Props) {
   const [busy, setBusy] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+  }, []);
 
   return (
     <section className="card narrow guide">
-      <h1>{texts.title}</h1>
+      <p className="eyebrow">Session guide · before the tutorial</p>
+      <h1 tabIndex={-1} ref={heading}>{texts.title}</h1>
       <p className="lead">{texts.intro}</p>
-
-      {texts.sections.map((section, i) => (
-        <div key={i} className="guide-section">
-          <h2>{section.heading}</h2>
-          {section.paragraphs?.map((paragraph, j) => <p key={j}>{paragraph}</p>)}
-          {section.steps && (
-            <ol className="guide-steps">
-              {section.steps.map((step, j) => <li key={j}>{step}</li>)}
-            </ol>
-          )}
-          {section.items && (
-            <ul className="guide-items">
-              {section.items.map((item, j) => <li key={j}>{item}</li>)}
-            </ul>
-          )}
-        </div>
-      ))}
-
-      <p className="guide-next">{texts.next}</p>
-      <FormActions
-        buttonLabel={texts.button}
-        busy={busy}
-        warning={null}
-        onClick={() => {
-          setBusy(true);
-          onContinue();
-        }}
-      />
+      <div className="reading-sections">
+        {texts.sections.map((section) => (
+          <section key={section.heading}>
+            <h2>{section.heading}</h2>
+            {section.paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            {section.steps && <ol className="guide-steps">{section.steps.map((step) => <li key={step}>{step}</li>)}</ol>}
+            {section.items && <ul className="guide-items">{section.items.map((item) => <li key={item}>{item}</li>)}</ul>}
+          </section>
+        ))}
+      </div>
+      <div className="consent-actions">
+        <button type="button" className="secondary" disabled={busy} onClick={onBack}>Back to background</button>
+        <FormActions
+          buttonLabel={texts.button}
+          busy={busy}
+          detail={texts.next}
+          warning={null}
+          onClick={() => {
+            setBusy(true);
+            onContinue();
+          }}
+        />
+      </div>
     </section>
   );
 }

@@ -1,6 +1,6 @@
 // Background questions (SPEC §9). No identifying data. All answers required (marked with *).
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { BackgroundTexts, GuideTexts, SubmitAnswers, UiTexts } from "../types";
 import { ChoiceButtons, FormActions, Question } from "./form";
 import GuideStep from "./GuideStep";
@@ -29,11 +29,6 @@ export default function BackgroundStep({ texts, guide, ui, onSubmit }: Props) {
   const [showMissing, setShowMissing] = useState(false);
   const [guideFor, setGuideFor] = useState<Record<string, unknown> | null>(null); // answers waiting for the guide
 
-  // The guide replaces the (long) form: start reading it from the top.
-  useEffect(() => {
-    if (guideFor) window.scrollTo(0, 0);
-  }, [guideFor]);
-
   const techniques = Object.entries(texts.techniques); // [key, name]
   const yearsValue = parseYears(years);
   const unknownTechniques = techniques.map(([key]) => key).filter((key) => !known[key]);
@@ -56,7 +51,7 @@ export default function BackgroundStep({ texts, guide, ui, onSubmit }: Props) {
   }
 
   if (guideFor) {
-    return <GuideStep texts={guide} onContinue={() => void onSubmit(guideFor)} />;
+    return <GuideStep texts={guide} onBack={() => { setGuideFor(null); window.scrollTo(0, 0); }} onContinue={() => void onSubmit(guideFor)} />;
   }
 
   return (
@@ -69,7 +64,7 @@ export default function BackgroundStep({ texts, guide, ui, onSubmit }: Props) {
         label={texts.years_label}
         labelFor="years"
         missing={showMissing && yearsValue === null}
-        missingText={ui.missing_answer}
+        missingText={years.trim() ? "Enter a number between 0 and 60." : ui.missing_answer}
       >
         <input
           id="years"
@@ -78,6 +73,7 @@ export default function BackgroundStep({ texts, guide, ui, onSubmit }: Props) {
           inputMode="decimal"
           autoComplete="off"
           aria-required="true"
+          aria-invalid={showMissing && yearsValue === null}
           value={years}
           onChange={(event) => setYears(event.target.value)}
         />
@@ -124,7 +120,8 @@ export default function BackgroundStep({ texts, guide, ui, onSubmit }: Props) {
       </Question>
 
       <FormActions
-        buttonLabel={ui.continue_button}
+        buttonLabel="Review session guide"
+        detail="You’ll review the instructions before the tutorial timer starts."
         busy={false}
         warning={showMissing && !complete ? ui.answer_all : null}
         onClick={submit}

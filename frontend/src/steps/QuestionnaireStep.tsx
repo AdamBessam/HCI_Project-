@@ -5,15 +5,17 @@
 
 import { useState } from "react";
 import type { QuestionnaireTexts, SubmitAnswers, UiTexts } from "../types";
+import type { Transition } from "./Journey";
 import { FormActions, LikertScale } from "./form";
 
 interface Props {
   texts: QuestionnaireTexts;
   ui: UiTexts;
+  transition: Transition;
   onSubmit: SubmitAnswers;
 }
 
-export default function QuestionnaireStep({ texts, ui, onSubmit }: Props) {
+export default function QuestionnaireStep({ texts, ui, transition, onSubmit }: Props) {
   const [answers, setAnswers] = useState<Partial<Record<string, number>>>({});
   const [showMissing, setShowMissing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,16 +54,20 @@ export default function QuestionnaireStep({ texts, ui, onSubmit }: Props) {
   }
 
   return (
-    <section className="card form">
+    <section className="card form questionnaire">
       <h1>{texts.title}</h1>
       <p>{texts.intro}</p>
-      <p className="required-note">* {ui.required_note}</p>
+      <p className="required-note">{ui.required_note} <span aria-live="polite">{allKeys.length - missingKeys.length} of {allKeys.length} answered</span></p>
 
       {texts.items.map((item) => scale(item.id, item.text, texts.scale_min_label, texts.scale_max_label))}
-      {scale("manip_check", manip.question, manip.scale_min_label, manip.scale_max_label)}
+      <section className="questionnaire-final">
+        <h2>Final question</h2>
+        {scale("manip_check", manip.question, manip.scale_min_label, manip.scale_max_label)}
+      </section>
 
       <FormActions
-        buttonLabel={ui.continue_button}
+        buttonLabel={transition.label}
+        detail={transition.detail}
         busy={busy}
         warning={showMissing && missingKeys.length > 0 ? ui.answer_all : null}
         onClick={submit}

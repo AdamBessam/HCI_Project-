@@ -32,8 +32,11 @@ export default function TutorPanel(props: Props) {
 
   useEffect(() => {
     if (newest === null) return;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    newestCard.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+    const card = newestCard.current;
+    const region = card?.parentElement;
+    if (card && region && region.scrollHeight > region.clientHeight) {
+      region.scrollTop += card.getBoundingClientRect().top - region.getBoundingClientRect().top;
+    }
   }, [newest]);
 
   async function ask(level: number) {
@@ -86,22 +89,26 @@ export default function TutorPanel(props: Props) {
       <>
         <button
           type="button"
-          className="primary tutor-ask"
+          className="secondary tutor-ask"
           disabled={busy || finished}
           aria-busy={asking !== null}
           onClick={() => ask(nextLevel)}
         >
           {asking !== null && <Spinner />}
-          {texts.ask_button}
+          {answerFirst ? "Show full solution" : "Show next hint"}
         </button>
         {finished && <p className="tutor-note">{answerFirst ? texts.solution_shown : texts.all_shown}</p>}
+        {!answerFirst && !finished && <p className="tutor-note">Next: {texts.level_labels[nextLevel]}</p>}
       </>
     );
   }
 
   return (
     <aside className="card tutor" aria-label={texts.title} data-area="hints">
-      <h2 className="tutor-title">{texts.title}</h2>
+      <header className="tutor-heading">
+        <h2 className="tutor-title">{texts.title}</h2><span>Optional</span>
+      </header>
+      <p className="tutor-instruction">{texts.empty[tutor.mode]}</p>
       <div className="tutor-controls">{controls}</div>
       {failed && (
         <p className="tutor-error" role="alert">
@@ -109,7 +116,6 @@ export default function TutorPanel(props: Props) {
         </p>
       )}
       <div className="tutor-hints" aria-live="polite">
-        {revealed.length === 0 && <p className="empty-state">{texts.empty[tutor.mode]}</p>}
         {revealed.map((hint) => (
           <article
             key={hint.level}

@@ -32,13 +32,13 @@ export async function request<T>(path: string, body?: unknown, method?: string, 
  * Repeat `action` until it succeeds. Network failures and server errors (5xx) are retried;
  * other errors (404, 409, ...) are thrown. `onRetry` is called before each new try.
  */
-export async function withRetry<T>(action: () => Promise<T>, onRetry?: () => void): Promise<T> {
+export async function withRetry<T>(action: () => Promise<T>, onRetry?: (error: unknown) => void): Promise<T> {
   for (;;) {
     try {
       return await action();
     } catch (error) {
       if (error instanceof HttpError && error.status < 500) throw error;
-      onRetry?.();
+      onRetry?.(error);
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
     }
   }

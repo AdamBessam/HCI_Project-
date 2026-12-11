@@ -1,14 +1,15 @@
 import { useState } from "react";
-import type { PredictionTexts, SubmitAnswers, UiTexts } from "../types";
+import type { PredictionTexts, SubmitAnswers } from "../types";
+import type { Transition } from "./Journey";
 import { FormActions } from "./form";
 
 interface Props {
   texts: PredictionTexts;
-  ui: UiTexts;
+  transition: Transition;
   onSubmit: SubmitAnswers;
 }
 
-export default function PredictionStep({ texts, ui, onSubmit }: Props) {
+export default function PredictionStep({ texts, transition, onSubmit }: Props) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const predicted = Number(value);
@@ -16,27 +17,33 @@ export default function PredictionStep({ texts, ui, onSubmit }: Props) {
 
   return (
     <section className="card narrow">
-      <h1 className="lead">{texts.question}</h1>
+      <p className="eyebrow">Before the post-test</p>
+      <h1>{texts.question}</h1>
       <p id="prediction-unit">{texts.unit_instruction}</p>
       <label className="question-label" htmlFor="predicted">{texts.input_label}</label>
-      <input
-        id="predicted"
-        className="number-input"
-        type="number"
-        min={0}
-        max={100}
-        step={1}
-        inputMode="numeric"
-        aria-describedby="prediction-unit"
-        value={value}
-        disabled={busy}
-        onChange={(event) => setValue(event.target.value)}
-      />
+      <div className="percentage-field">
+        <input
+          id="predicted"
+          className="number-input"
+          type="number"
+          min={0}
+          max={100}
+          step={1}
+          inputMode="numeric"
+          aria-describedby="prediction-unit"
+          value={value}
+          disabled={busy}
+          aria-invalid={value !== "" && !valid}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <span aria-hidden="true">%</span>
+      </div>
       <FormActions
-        buttonLabel={ui.continue_button}
+        buttonLabel={transition.label}
+        detail={transition.detail}
         busy={busy}
         disabled={!valid}
-        warning={null}
+        warning={value !== "" && !valid ? "Enter a whole number between 0 and 100." : null}
         onClick={() => {
           if (!valid) return;
           setBusy(true);

@@ -1,4 +1,4 @@
-// The code skeleton in a monospace block, with an inline text input for each {{n}} placeholder (SPEC §3.2).
+// The code skeleton in a monospace block, with an inline text area for each {{n}} placeholder (SPEC §3.2).
 // The inputs are in reading order, so Tab / Shift+Tab move between blanks; each one grows with its content and
 // shows "…" while empty. Ctrl+Enter (Cmd+Enter on a Mac) runs the code.
 // Paste and drop do nothing in the blanks: participants type their answers (SPEC §4.1).
@@ -15,7 +15,7 @@ interface Props {
   onPasteBlocked: (index: number, action: "paste" | "drop") => void;
 }
 
-const MIN_WIDTH_CH = 6;
+const MIN_WIDTH_CH = 12;
 
 export default function CodeWithBlanks(props: Props) {
   const { skeleton, answers, disabled, placeholder, onChange, onRun, onPasteBlocked } = props;
@@ -30,21 +30,22 @@ export default function CodeWithBlanks(props: Props) {
           const index = Number(part);
           const value = answers[index] ?? "";
           return (
-            <input
+            <textarea
               key={position}
               className="blank"
               aria-label={`Blank ${index + 1}`}
-              aria-keyshortcuts="Control+Enter"
+              aria-keyshortcuts="Control+Enter Meta+Enter"
               value={value}
               placeholder={placeholder}
               disabled={disabled}
-              autoFocus={index === 0}
+              rows={1}
+              maxLength={500}
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="off"
               spellCheck={false}
               style={{ width: `${Math.max(MIN_WIDTH_CH, value.length + 2)}ch` }}
-              onChange={(event) => onChange(index, event.target.value)}
+              onChange={(event) => onChange(index, event.target.value.replace(/[\r\n]/g, ""))}
               onKeyDown={(event) => {
                 if (event.key !== "Enter") return;
                 event.preventDefault(); // a blank is one line
