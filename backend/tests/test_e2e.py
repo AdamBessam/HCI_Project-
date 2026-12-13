@@ -533,7 +533,8 @@ def test_full_session_in_a_real_browser(server, browser):
             expect(page.locator(".run-output pre")).to_be_in_viewport()
             snap(step)
             # Protection (SPEC §4.1): the statement cannot be selected, and a right-click does nothing (logged).
-            statement = page.get_by_text(problem.statement)
+            statement = page.locator(".statement")
+            expect(statement).to_contain_text("Return the largest number in the list.")
             assert statement.evaluate("element => getComputedStyle(element).userSelect") == "none"
             statement.click(button="right")
             assert "P01" in page.locator(".watermark").get_attribute("style")  # the participant code, tiled
@@ -724,13 +725,17 @@ def test_full_session_in_a_real_browser(server, browser):
             for statement, value in zip(statements, values):
                 expect(page.get_by_role("radio", name=f"{statement}: {value}", exact=True)).to_be_checked()
             button("Review responses").click()
-            button({1: "Save & start Part 2 pre-test", 2: "Save & take a break", 3: "Save & open debrief"}[step["block_index"]]).click()
+            button({1: "Continue", 2: "Save & take a break", 3: "Save & open debrief"}[step["block_index"]]).click()
+            if step["block_index"] == 1:
+                wait_for(heading(texts["part_transition"]["title"]))
+                snap(step)
+                button(texts["part_transition"]["button"]).click()
 
         elif kind == "break":
             wait_for(heading(texts["break"]["title"]))
             expect(page.get_by_role("timer")).to_be_visible()
             snap(step)
-            button("Start Part 3 pre-test").click()
+            button("Start Part 3").click()
 
         elif kind == "debrief":
             wait_for(heading(texts["debrief"]["title"]))

@@ -230,12 +230,16 @@ def take(page, out: Path) -> int:
             if block == 1:
                 shoot("questionnaire")
             button("Review responses").click()
-            button({1: "Save & start Part 2 pre-test", 2: "Save & take a break", 3: "Save & open debrief"}[step["block_index"]]).click()
+            button({1: "Continue", 2: "Save & take a break", 3: "Save & open debrief"}[step["block_index"]]).click()
+            if step["block_index"] == 1:
+                wait_for(page.get_by_role("heading", name=texts["part_transition"]["title"]))
+                shoot("part_transition")
+                button(texts["part_transition"]["button"]).click()
 
         elif kind == "break":
             wait_for(page.get_by_role("heading", name=texts["break"]["title"]))
             shoot("break")
-            button("Start Part 3 pre-test").click()
+            button("Start Part 3").click()
 
         elif kind == "debrief":
             wait_for(page.get_by_role("heading", name=texts["debrief"]["title"]))

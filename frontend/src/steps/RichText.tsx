@@ -49,6 +49,15 @@ export function HintText({ text }: { text: string }) {
   );
 }
 
+/** A problem statement: one line per part ("**Task:** ..."), with **bold** and `code`. */
+export function StatementText({ text }: { text: string }) {
+  return (
+    <div className="statement">
+      {text.split("\n").map((line, i) => (line.trim() === "" ? null : <p key={i}>{inline(line.trim(), true)}</p>))}
+    </div>
+  );
+}
+
 export function Markdown({ text }: { text: string }) {
   return <>{codeBlocks(text, (piece, key) => <MarkdownBlocks key={key} text={piece} />)}</>;
 }

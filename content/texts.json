@@ -189,9 +189,9 @@
   },
 
   "prediction": {
-    "question": "What score do you expect on the upcoming post-test?",
-    "unit_instruction": "You’ll complete two exercises without the tutor. Each exercise has four equally weighted solution steps, one per blank. Your post-test score is the average of the two exercise scores. Enter your estimate as a whole number from 0 to 100.",
-    "input_label": "Predicted score (%)"
+    "question": "What score do you think you will get on the next test?",
+    "unit_instruction": "Next you will solve 2 exercises on your own, without the tutor. Each exercise has 4 blanks, and each correct blank is worth 25% of that exercise. Your test score is the average of the 2 exercises. Type a whole number from 0 (nothing correct) to 100 (everything correct).",
+    "input_label": "My expected score (0–100)"
   },
 
   "questionnaire": {
@@ -219,9 +219,21 @@
   "break": {
     "title": "Short break",
     "text": "Take a two-minute break to stand up, stretch or relax. You can resume early or take a little longer.",
+    "next": "Next: Part 3, the last part. It is about a new technique and starts with a short timed pre-test. The timer starts only when you press “Start Part 3”.",
     "over": "The countdown has ended. The session will wait here until you start Part 3."
   },
 
+  "part_transition": {
+    "_note": "Shown after the Part 1 questionnaire is reviewed, before its answers are saved. Saving starts the Part 2 pre-test timer, so the participant can pause here as long as needed.",
+    "eyebrow": "Part 1 complete",
+    "title": "Part 1 is complete",
+    "paragraphs": [
+      "Well done. You can take a moment before you continue.",
+      "Part 2 is about a new programming technique, and the tutor works differently. It starts with a short timed pre-test without the tutor."
+    ],
+    "timer_note": "The timer starts only when you press “Begin Part 2”.",
+    "button": "Begin Part 2"
+  },
   "debrief": {
     "_review": "DRAFT: check the wording of the debriefing with the team.",
     "title": "Debrief",
@@ -231,7 +243,7 @@
       "If you want to request withdrawal of your records, keep your study code and session identifier and contact the study team. [Pending approval: contact details, withdrawal deadlines, access to the records and retention period.]",
       "Please wait until the study is finished before sharing the exercises or details of the tutor with other students."
     ],
-    "comment_label": "Do you have any comments about the study? (optional)",
+    "comment_label": "Is there anything you want to tell us about the study? For example, something that was unclear, too fast or too hard. (optional)",
     "button": "Finish"
   },
 

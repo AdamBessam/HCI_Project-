@@ -553,6 +553,7 @@ def public_problem(problem: Problem) -> dict:
         "skeleton": problem.skeleton,
         "example_call": example_call,
         "example_result": example_result,
+        "example_note": problem.example_note,
     }
 
 

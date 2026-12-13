@@ -206,6 +206,7 @@ export default function ParticipantApp({ token, logger }: Props) {
             ui={ui}
             transition={transition}
             onSubmit={submitAnswers}
+            pause={step.block_index === 1 ? currentTexts.part_transition : undefined}
           />
         );
       case "break":

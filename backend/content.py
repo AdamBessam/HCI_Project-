@@ -71,6 +71,7 @@ class Problem(BaseModel):
     reference_blanks: list[str]
     example: Example  # the visible example (used by the Run button)
     example_display: ExampleDisplay | None = None  # default: written from `example`
+    example_note: str | None = None  # shown under the example: how its result is obtained
     tests: list[Example]  # hidden tests (used for scoring)
     hints: dict[str, str] | None  # {"1".."4"} for train problems, None otherwise
     round_decimals: int | None = None  # set when the statement says "round to N decimals"

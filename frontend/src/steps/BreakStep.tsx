@@ -21,6 +21,7 @@ export default function BreakStep({ remainingMs, texts, transition, onSubmit }: 
       <p className="eyebrow">Parts 1 and 2 complete</p>
       <h1>{texts.title}</h1>
       <p className="lead">{texts.text}</p>
+      <p><strong>{texts.next}</strong></p>
       {remainingMs === 0 && <p className="notice">{texts.over}</p>}
       <FormActions
         buttonLabel={transition.label}

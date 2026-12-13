@@ -53,10 +53,10 @@ export function nextStep(step: Step, problemId?: string): Transition {
       ? { label: "Submit & start post-test 2", detail: "The second post-test timer starts when this submission is saved." }
       : { label: "Submit & open questionnaire", detail: "Next is an untimed questionnaire about the tutor." };
     case "questionnaire":
-      if (step.block_index === 1) return { label: "Save & start Part 2 pre-test", detail: "The next pre-test timer starts when your ratings are saved." };
+      if (step.block_index === 1) return { label: "Continue", detail: "Next is a short pause. Your ratings are saved when you begin Part 2." };
       if (step.block_index === 2) return { label: "Save & take a break", detail: "Next is a short break. You choose when to resume." };
       return { label: "Save & open debrief", detail: "Next is an untimed debrief and optional comment." };
-    case "break": return { label: "Start Part 3 pre-test", detail: "This opens the final part and starts its pre-test timer immediately." };
+    case "break": return { label: "Start Part 3", detail: "This opens the final part and starts its pre-test timer immediately." };
     case "debrief": return { label: "Save & finish session", detail: "You’ll see a confirmation once the session is saved." };
     case "done": return { label: "", detail: "" };
   }

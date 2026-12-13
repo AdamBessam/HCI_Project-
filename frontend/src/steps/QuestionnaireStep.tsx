@@ -4,7 +4,7 @@
 // Each statement is a row of 7 large buttons with the meaning of 1 and 7 written at both ends (SPEC §3.2).
 
 import { useState } from "react";
-import type { QuestionnaireTexts, SubmitAnswers, UiTexts } from "../types";
+import type { PartTransitionTexts, QuestionnaireTexts, SubmitAnswers, UiTexts } from "../types";
 import type { Transition } from "./Journey";
 import { useFormDraft } from "./drafts";
 import ReviewStep, { useViewHeading } from "./ReviewStep";
@@ -17,13 +17,18 @@ interface Props {
   ui: UiTexts;
   transition: Transition;
   onSubmit: SubmitAnswers;
+  /** After Part 1 only: a pause screen between the review and saving, because saving starts the next timer. */
+  pause?: PartTransitionTexts;
 }
 
-export default function QuestionnaireStep({ texts, token, stepIndex, ui, transition, onSubmit }: Props) {
+export default function QuestionnaireStep({ texts, token, stepIndex, ui, transition, onSubmit, pause }: Props) {
   const [answers, update] = useFormDraft<Partial<Record<string, number>>>(token, stepIndex, {});
   const [showMissing, setShowMissing] = useState(false);
   const [review, setReview] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [busy, setBusy] = useState(false);
   const heading = useViewHeading(review);
+  const pauseHeading = useViewHeading(paused ? "pause" : "");
 
   const manip = texts.manip_check;
   const allKeys = [...texts.items.map((item) => item.id), "manip_check"];
@@ -57,9 +62,30 @@ export default function QuestionnaireStep({ texts, token, stepIndex, ui, transit
     );
   }
 
+  if (pause && paused) {
+    return (
+      <section className="card narrow">
+        <p className="eyebrow">{pause.eyebrow}</p>
+        <h1 tabIndex={-1} ref={pauseHeading}>{pause.title}</h1>
+        {pause.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+        <p><strong>{pause.timer_note}</strong></p>
+        <FormActions
+          buttonLabel={pause.button}
+          busy={busy}
+          warning={null}
+          onClick={() => {
+            setBusy(true);
+            void onSubmit(answers);
+          }}
+        />
+      </section>
+    );
+  }
+
   if (review) {
+    const submit = pause ? async () => setPaused(true) : () => onSubmit(answers);
     return <ReviewStep title="Review your questionnaire" editLabel="Back to questionnaire"
-      onEdit={() => setReview(false)} transition={transition} onSubmit={() => onSubmit(answers)}>
+      onEdit={() => setReview(false)} transition={transition} onSubmit={submit}>
       <dl className="response-review">
         {texts.items.map((item) => (
           <div key={item.id}><dt>{item.text}</dt><dd>{answers[item.id]} / 7</dd></div>

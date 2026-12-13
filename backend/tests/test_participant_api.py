@@ -70,6 +70,7 @@ def test_problem_state_never_contains_the_solution(client, token):
         "skeleton": current["problem"]["skeleton"],
         "example_call": "largest([7, 3, 9, 2])",
         "example_result": "9",
+        "example_note": current["problem"]["example_note"],
     }
     assert "{{0}}" in current["problem"]["skeleton"]
     assert current["draft_answers"] == ["", "", "", ""]

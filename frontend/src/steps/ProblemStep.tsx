@@ -16,6 +16,7 @@ import { copyBlockers, requestFullscreen, useFullscreen, usePrintScreen, Waterma
 import type { ProtectionTexts, RunResult, SessionState, TutorTexts, UiTexts } from "../types";
 import type { Transition } from "./Journey";
 import CodeWithBlanks from "./CodeWithBlanks";
+import { StatementText } from "./RichText";
 import { Timer } from "./Timer";
 import TutorPanel from "./TutorPanel";
 
@@ -233,11 +234,12 @@ export default function ProblemStep(props: Props) {
             )}
           </header>
 
-          <p className="statement">{problem.statement}</p>
+          <StatementText text={problem.statement} />
           <p className="example">
             <span className="example-label">{texts.example_label}</span>
             <code>{highlight(problem.example_call)}</code> <span aria-hidden="true">→</span> <code>{highlight(problem.example_result)}</code>
           </p>
+          {problem.example_note && <p className="example-note">Why: {problem.example_note}</p>}
 
           <div className="editor-label">
             <h2>Python workspace</h2>

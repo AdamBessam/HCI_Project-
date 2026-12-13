@@ -32,6 +32,7 @@ export interface PublicProblem {
   skeleton: string; // code with {{0}}..{{3}} where the blanks go
   example_call: string;
   example_result: string;
+  example_note: string | null; // how the example's result is obtained, shown under it
 }
 
 export interface RevealedHint {
@@ -206,7 +207,17 @@ export interface QuestionnaireTexts {
 export interface BreakTexts {
   title: string;
   text: string;
+  next: string;
   over: string;
+}
+
+/** The pause screen after the Part 1 questionnaire, before the Part 2 pre-test timer starts. */
+export interface PartTransitionTexts {
+  eyebrow: string;
+  title: string;
+  paragraphs: string[];
+  timer_note: string;
+  button: string;
 }
 
 export interface DebriefTexts {
@@ -251,6 +262,7 @@ export interface Texts {
   prediction: PredictionTexts;
   questionnaire: QuestionnaireTexts;
   break: BreakTexts;
+  part_transition: PartTransitionTexts;
   debrief: DebriefTexts;
   done: string;
 }

@@ -64,6 +64,8 @@ def system_prompt(template: str, problem: Problem, answers: list[str]) -> str:
     """The prompt of content/llm_prompts.json with the problem and the participant's current blanks filled in."""
     shown = sessions.public_problem(problem)
     statement = f"{problem.title}\n{problem.statement}\nExample: {shown['example_call']} returns {shown['example_result']}"
+    if problem.example_note:
+        statement += f" ({problem.example_note})"
     skeleton = BLANK_PATTERN.sub(lambda match: f"____{int(match.group(1)) + 1}____", problem.skeleton)
     blanks = "\n".join(f"Blank {i + 1}: {clean_answer(answer) or '(empty)'}" for i, answer in enumerate(answers))
     return (
