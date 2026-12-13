@@ -75,7 +75,7 @@
     "_review": "DRAFT: replace with the consent text approved for the study.",
     "title": "Information and consent",
     "paragraphs": [
-      "You are invited to take part in a study about how students learn programming techniques with a tutor. We expect the session to take about 50 minutes.",
+      "You are invited to take part in a study about how students learn programming techniques with a tutor. We expect the session to take about 65 minutes.",
       "In each of the three parts, you will complete a timed pre-test without the tutor, practise with optional tutor help, predict your post-test score and take a timed post-test without the tutor. You will answer questions about your programming background and the tutor.",
       "The app saves your answers and comments, scores, timing, tutor requests and logs of actions such as leaving the study window, attempting to paste or pressing PrintScreen. These records are linked to a study code and session identifier. The app does not ask for your name. Please leave names and contact details out of your answers and comments.",
       "Taking part is voluntary. You can stop at any time without giving a reason. Tell the experimenter if you want to stop or request withdrawal of your data. Keep the study code and session identifier if you want the team to locate your records later.",
@@ -116,7 +116,7 @@
     "_review": "DRAFT: check the wording of the session guide with the team.",
     "_note": "Shown once, after the 'About you' questions and before the practice problem. The same for every participant: never describe the three tutor versions here (the version_intro screens do that), and stay neutral about using the tutor. The times match backend/plan.py TIME_LIMITS at TIME_SCALE=1.",
     "title": "How this session works",
-    "intro": "Here is what to expect before you start. The session takes about 50 minutes.",
+    "intro": "Here is what to expect before you start. The session takes about 65 minutes.",
     "sections": [
       {
         "heading": "Three parts",
@@ -127,11 +127,11 @@
       {
         "heading": "In each part",
         "steps": [
-          "One pre-test without the tutor (2 minutes).",
+          "One pre-test without the tutor (3 minutes).",
           "A screen that explains how the tutor works in this part.",
-          "Two practice problems. The tutor is there if you want to use it (3 minutes each).",
+          "Two practice problems. The tutor is there if you want to use it (4 minutes each).",
           "You predict your score on the next test.",
-          "Two post-test exercises without the tutor (2 minutes each).",
+          "Two post-test exercises without the tutor (3 minutes each).",
           "A few questions about the tutor in this part."
         ]
       },
@@ -152,14 +152,14 @@
         ]
       }
     ],
-    "next": "The tutorial is unscored and lasts two minutes at standard study timing. Its timer starts as soon as the exercise opens. Ask the experimenter about the instructions before starting.",
+    "next": "The tutorial is unscored and lasts three minutes at standard study timing. Its timer starts as soon as the exercise opens. Ask the experimenter about the instructions before starting.",
     "button": "Start timed tutorial"
   },
 
   "version_intro": {
     "answer_first": "During practice, you can ask the tutor to show the full solution. You can also work independently.",
     "system": "During practice, you can request the first hint immediately. Each request shows the next hint in order, from a small hint to the full solution. After a hint appears, wait 30 seconds before requesting the next one. You can keep working while you wait and ask for help only when you want it.",
-    "learner": "During practice, you can choose any of the four help levels immediately. After a hint appears, wait 30 seconds before choosing another level. You can keep working while you wait and ask for help only when you want it."
+    "learner": "During practice, you can choose any of the four help levels at any time, in any order. You can keep working and ask for help only when you want it."
   },
 
   "tutor": {

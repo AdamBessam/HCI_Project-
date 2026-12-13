@@ -61,12 +61,12 @@ def test_time_limits():
     assert limits == {
         "consent": None,
         "background": None,
-        "tutorial": 120,
-        "pre_test": 120,
+        "tutorial": 180,
+        "pre_test": 180,
         "version_intro": None,
-        "training": 180,
+        "training": 240,
         "prediction": None,
-        "post_test": 120,
+        "post_test": 180,
         "questionnaire": None,
         "break": 120,
         "debrief": None,
@@ -77,4 +77,4 @@ def test_time_limits():
 def test_time_scale_shortens_every_timer():
     plan = build_plan(assign(1)[2], time_scale=0.1)
     limits = {step["type"]: step["time_limit_s"] for step in plan if step["time_limit_s"] is not None}
-    assert limits == pytest.approx({"tutorial": 12, "pre_test": 12, "training": 18, "post_test": 12, "break": 12})
+    assert limits == pytest.approx({"tutorial": 18, "pre_test": 18, "training": 24, "post_test": 18, "break": 12})

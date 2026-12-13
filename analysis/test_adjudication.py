@@ -114,12 +114,13 @@ def test_review_roster_counts_enrolled_session_without_an_attempt(tmp_path, prep
 
 
 @pytest.mark.parametrize("material", ["content", "rubric", "texts"])
-def test_rejects_changed_adjudication_materials(tmp_path, material, historical_texts, prepare_historical):
+def test_rejects_changed_adjudication_materials(tmp_path, material, historical_texts, historical_content,
+                                                prepare_historical):
     source = tmp_path / "dump.json"
     write_json(source, generated_dump())
     path = tmp_path / material
     if material == "content":
-        data = read_json(release.CONTENT)
+        data = read_json(historical_content)
         data[0]["statement"] += " Changed."
         write_json(path, data)
     elif material == "texts":

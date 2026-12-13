@@ -147,23 +147,23 @@ def test_full_session_can_be_completed(client, engine, token):
 
 def test_timer_resumes_after_a_refresh(client, token, clock):
     current = go_to_step(client, token, "tutorial")
-    assert current["remaining_ms"] == 120_000
+    assert current["remaining_ms"] == 180_000
     clock.advance(30)
-    assert state(client, token)["remaining_ms"] == 90_000  # refresh: same step, timer kept running
+    assert state(client, token)["remaining_ms"] == 150_000  # refresh: same step, timer kept running
     clock.advance(200)
     assert state(client, token)["step"]["type"] != "tutorial"  # long gone: forced timeout
 
 
-def test_training_has_180_seconds(client, token):
-    assert go_to_step(client, token, "training")["remaining_ms"] == 180_000
+def test_training_has_240_seconds(client, token):
+    assert go_to_step(client, token, "training")["remaining_ms"] == 240_000
 
 
 def test_pre_test_submission_and_refresh(client, engine, token, clock, problems):
     current = go_to_step(client, token, "pre_test")
     assert current["problem"]["id"] == "tp_pre"
-    assert current["remaining_ms"] == 120_000
+    assert current["remaining_ms"] == 180_000
     assert current["tutor"] is None
-    clock.advance(119.999)
+    clock.advance(179.999)
     assert state(client, token)["remaining_ms"] == 1
     answers = problems["tp_pre"].reference_blanks
     response = submit(client, token, current["step"]["index"], answers=answers)
@@ -178,7 +178,7 @@ def test_pre_test_submission_and_refresh(client, engine, token, clock, problems)
 def test_late_submission_scores_only_the_pre_deadline_draft(client, engine, token, clock, problems):
     i = go_to_step(client, token, "pre_test")["step"]["index"]
     answers = problems["tp_pre"].reference_blanks
-    clock.advance(119.999)
+    clock.advance(179.999)
     events = [{"type": "blank_changed", "step_index": i, "payload": {"index": 0, "value": answers[0]}}]
     assert client.post(url(token, "events"), json={"events": events}).json()["stored"] == 1
     clock.advance(0.001)
@@ -192,7 +192,7 @@ def test_late_submission_scores_only_the_pre_deadline_draft(client, engine, toke
     [attempt] = query(engine, Attempt, role="pre")
     assert attempt.answers == [answers[0], "", "", ""]
     assert attempt.score == 25
-    assert attempt.submitted_at_ms - attempt.started_at_ms == 120_000
+    assert attempt.submitted_at_ms - attempt.started_at_ms == 180_000
     retry = submit(client, token, i, answers=answers)
     assert retry.status_code == 200 and retry.json()["submit_reason"] == "timeout"
     assert len(query(engine, Attempt, role="pre")) == 1
@@ -207,18 +207,18 @@ def test_server_forces_timeout_at_deadline_when_browser_never_submits(client, en
     ]
     assert client.post(url(token, "events"), json={"events": events}).json()["stored"] == 3
     assert submit(client, token, i, reason="timeout").status_code == 409
-    clock.advance(120)
+    clock.advance(180)
     after = state(client, token)
     assert after["step"]["type"] == "pre_test"
-    assert after["remaining_ms"] == 120_000
+    assert after["remaining_ms"] == 180_000
     [attempt] = query(engine, Attempt)
     assert attempt.answers == ["values[0]", "", "values[i] > best", ""]
     assert attempt.submit_reason == "timeout"
     assert attempt.step_results == [True, False, True, False]
     [accepted] = query(engine, Event, type="problem_submission_pending")
     assert accepted.payload == {"answers": attempt.answers, "reason": "timeout",
-                                "submitted_at_ms": START_MS + 120_000}
-    assert accepted.ts_server == START_MS + 120_000
+                                "submitted_at_ms": START_MS + 180_000}
+    assert accepted.ts_server == START_MS + 180_000
 
 
 def test_break_and_untimed_steps_are_never_forced(client, token, clock):

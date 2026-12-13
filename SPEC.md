@@ -5,8 +5,9 @@
 with this protocol are superseded. The local networking, common problem layout and integrity logging
 are carried forward.
 
-The candidate includes a proposed timing amendment for the two progressive conditions in §6.
-The team must confirm its scope before real participant collection.
+The candidate includes a timing amendment after pilots P01 and P02, who timed out on 8/16 and 15/16
+problems: longer problem timers (§4) and a 30-second hint interval in the system-controlled condition
+only (§6). As in the paper, the learner can request any level at any time. The paper sets no timers.
 
 ## 1. Study design
 
@@ -18,7 +19,7 @@ window and prefix sums). Version order and topic assignment are counterbalanced 
 | Prior knowledge | One timed, unaided `pre_test` in each block. |
 | Answer-first baseline | First help request shows the full solution (stored level 4). Further help levels are unavailable. |
 | System-controlled hints | Each request reveals the next eligible stored level, 1 → 2 → 3 → 4. The first is immediate. Later requests are spaced by 30 seconds (§6). |
-| Learner-controlled hints | Choose any level initially or when the 30-second interval elapses (§6). Both progressive conditions read the same content. |
+| Learner-controlled hints | Choose any level at any time, in any order, with no waiting interval (§6). Both progressive conditions read the same content. |
 | Learning gain | Average post-test percentage minus the pre-test percentage for the block. The two post-test problems are new and unaided. |
 | Full-solution exposure | Share of training problems where level 4 was revealed. |
 | Perceived learning | Integer percentage predicted immediately before the post-test. The gap is predicted minus actual post-test percentage. |
@@ -78,8 +79,9 @@ current server step. A bookmarked URL or browser Back always loads the current s
 original deadline if timed. Completed steps and earlier tutor conditions cannot be reopened.
 
 The backend stores the 30-step plan on creation. Each attempt stores the problem role `tutorial`,
-`pre`, `train` or `post`. The tutorial, pre-test and each post-test problem last 120 seconds. Each training
-problem lasts 180 seconds. The 120-second break is advisory. `TIME_SCALE` scales these durations.
+`pre`, `train` or `post`. The tutorial, pre-test and each post-test problem last 180 seconds. Each training
+problem lasts 240 seconds. The 120-second break is advisory. These replace the 120 and 180 seconds of
+the first pilots; the pre-test and post-test keep the same limit so that the learning gain stays comparable. `TIME_SCALE` scales these durations.
 
 The server checks whether an edit, Run, help request or submission is in time while processing it
 under the session lock. At the deadline the server rejects additional draft edits, Run and help for that
@@ -135,15 +137,16 @@ The `Tutor` panel reads the four predefined hint levels for the current training
 In `system`, the first request immediately reveals level 1 and later requests stay in order.
 In `learner`, the first request and later eligible requests can select any unrevealed level.
 
-The proposed amendment gives participants 30 seconds to work with a hint before another level can
-be revealed in `system` or `learner`. The interval scales with `TIME_SCALE` and starts from the last
+The amendment gives participants 30 seconds to work with a hint before another level can
+be revealed in `system`. `learner` has no interval: any level can be revealed at any time (paper §2.6).
+The first pilots also applied the interval to `learner`; their provenance records that policy. The interval scales with `TIME_SCALE` and starts from the last
 successful revelation's server timestamp on the current exercise. The server checks availability
 and records the next revelation in one write transaction. Refresh restores the previously revealed
 hints and remaining wait, and repeat requests for those levels return the saved hints. Eligibility
 requires only elapsed time, and each eligible new revelation still requires a request. The exercise
 clock continues through the wait. The next exercise starts with its first hint immediately available.
 This amendment may change help uptake and the chance to reach a full solution before time expires.
-Confirm the interval and affected conditions with the team before real participant collection.
+Level 4 stays reachable after 90 seconds of a 240-second training problem.
 
 ## 7. Problems and content
 

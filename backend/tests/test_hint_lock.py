@@ -1,4 +1,4 @@
-"""The cooldown uses elapsed time and the same stored hints in both progressive modes."""
+"""The system-controlled cooldown uses elapsed time; both progressive modes read the same stored hints."""
 
 import pytest
 

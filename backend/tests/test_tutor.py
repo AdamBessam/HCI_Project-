@@ -187,16 +187,16 @@ def test_help_for_a_finished_problem_is_refused(client, engine):
 
 def test_training_deadline_closes_help_without_waiting_for_a_refresh(client, engine, clock):
     token, current, i = first_training_problem(client, engine, "C")
-    assert current["remaining_ms"] == 180_000
-    clock.advance(180)
+    assert current["remaining_ms"] == 240_000
+    clock.advance(240)
     assert ask(client, token, i, 1).status_code == 409
     assert query(engine, Event, type="help_requested") == []
     assert state(client, token)["step"]["index"] == i + 1
 
 
-@pytest.mark.parametrize(("order", "first", "next_level"), [("C", 1, 2), ("E", 4, 2)])
-def test_cooldown_uses_persisted_server_time(client, engine, clock, order, first, next_level):
-    token, _, i = first_training_problem(client, engine, order)
+def test_cooldown_uses_persisted_server_time(client, engine, clock):
+    first, next_level = 1, 2
+    token, _, i = first_training_problem(client, engine, "C")
     started = clock.now
     assert shown_levels(ask(client, token, i, first)) == [first]
     clock.advance(29)
@@ -216,8 +216,8 @@ def test_cooldown_uses_persisted_server_time(client, engine, clock, order, first
 
 
 def test_competing_revelations_share_the_database_lock(client, engine, clock, monkeypatch):
-    token, _, i = first_training_problem(client, engine, "E")
-    assert shown_levels(ask(client, token, i, 3)) == [3]
+    token, _, i = first_training_problem(client, engine, "C")
+    assert shown_levels(ask(client, token, i, 1)) == [1]
     clock.advance(30)
     # Simulate separate workers that share SQLite but have no shared Python lock.
     monkeypatch.setattr(sessions, "session_lock", lambda _token: nullcontext())
@@ -228,20 +228,30 @@ def test_competing_revelations_share_the_database_lock(client, engine, clock, mo
         return ask(client, token, i, level)
 
     with ThreadPoolExecutor(2) as pool:
-        responses = list(pool.map(request, [1, 4]))
-    assert sorted(response.status_code for response in responses) == [200, 429]
+        responses = list(pool.map(request, [2, 2]))
+    assert all(shown_levels(response) == [1, 2] for response in responses)
     reveals = query(engine, Event, type="help_requested")
     assert len(reveals) == 2 and reveals[1].ts_server == reveals[0].ts_server + 30_000
-    winner = reveals[1].payload["level_shown"]
+    clock.advance(1)
     with ThreadPoolExecutor(2) as pool:
-        retries = list(pool.map(request, [winner, winner]))
-    assert all(shown_levels(response) == sorted([3, winner]) for response in retries)
+        retries = list(pool.map(request, [3, 3]))
+    assert sorted(response.status_code for response in retries) == [429, 429]
     assert len(query(engine, Event, type="help_requested")) == 2
+
+
+def test_learner_can_request_any_level_at_any_time(client, engine, clock):
+    token, _, i = first_training_problem(client, engine, "E")
+    for level, shown in [(3, [3]), (1, [1, 3]), (4, [1, 3, 4]), (2, [1, 2, 3, 4])]:
+        response = ask(client, token, i, level)
+        assert response.status_code == 200
+        assert shown_levels(response) == shown
+        assert response.json()["cooldown"] == {"available_at_ms": None, "remaining_ms": 0}
+    assert len({event.ts_server for event in query(engine, Event, type="help_requested")}) == 1
 
 
 def test_exercise_expires_during_a_hint_cooldown(client, engine, clock):
     token, _, i = first_training_problem(client, engine, "C")
-    clock.advance(170)
+    clock.advance(230)
     assert shown_levels(ask(client, token, i, 1)) == [1]
     clock.advance(9)
     assert ask(client, token, i, 2).status_code == 429

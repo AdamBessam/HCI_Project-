@@ -12,5 +12,10 @@ def historical_texts():
 
 
 @pytest.fixture
-def prepare_historical(historical_texts):
-    return partial(prepare, texts=historical_texts)
+def historical_content():
+    return Path(__file__).parent / "grading_fixtures" / "semantic-context-v1-problems.json"
+
+
+@pytest.fixture
+def prepare_historical(historical_texts, historical_content):
+    return partial(prepare, texts=historical_texts, content=historical_content)

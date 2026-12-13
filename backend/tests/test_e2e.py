@@ -354,7 +354,9 @@ def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
         assert response.ok
         other_context.close()
         another_hint.click()
-        expect(page.get_by_role("timer", name="Time until another hint is available")).to_be_visible()
+        # Learner control has no wait: the stale tab shows both levels, the other tab's and its own.
+        expect(page.locator(".hint")).to_have_count(2)
+        expect(page.get_by_role("timer", name="Time until another hint is available")).to_have_count(0)
         expect(page.locator(".tutor-error")).to_have_count(0)
         expect(page.locator(".tutor pre")).to_be_visible()
         page.goto("about:blank")
@@ -363,7 +365,7 @@ def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
         page.reload()
         expect(page.locator(".tutor pre")).to_be_visible()
         assert state()["step"]["index"] == 5
-        assert len(state()["tutor"]["revealed"]) == 1
+        assert [hint["level"] for hint in state()["tutor"]["revealed"]] == [1, 4]
         expect(page.locator(".tutor pre")).to_be_visible()
         assert api.post(skip, json={"step_index": 5}).is_success
         assert api.post(skip, json={"step_index": 6}).is_success
@@ -397,7 +399,7 @@ def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
         dump = api.get("/api/admin/export/dump.json").json()
         assert [row["problem_id"] for row in dump["attempts"]] == ["tutorial"]
         assert dump["attempts"][0]["answers"] == answers
-        assert sum(event["type"] == "help_requested" for event in dump["events"]) == 1
+        assert sum(event["type"] == "help_requested" for event in dump["events"]) == 2  # level 4, then level 1
         responses = {row["step_index"]: row["data"] for row in dump["step_responses"]}
         assert responses == {
             0: VALID_ANSWERS["consent"], 1: VALID_ANSWERS["background"],
@@ -625,12 +627,10 @@ def test_full_session_in_a_real_browser(server, browser):
                 wait_for(page.locator(".hint h3", has_text=tutor["level_labels"]["3"]))
                 expect(hints).to_have_count(1)
                 another_hint = button(tutor["level_labels"]["1"])
-                expect(another_hint).to_be_disabled()
-                expect(page.get_by_role("timer", name="Time until another hint is available")).to_be_visible()
+                expect(another_hint).to_be_enabled()  # any level at any time: no wait in this version
+                expect(page.get_by_role("timer", name="Time until another hint is available")).to_have_count(0)
                 if screenshot_dir:
-                    page.screenshot(path=os.path.join(screenshot_dir, "learner_hint_cooldown.png"))
-                expect(another_hint).to_be_enabled(timeout=WAIT_MS)
-                expect(hints).to_have_count(1)
+                    page.screenshot(path=os.path.join(screenshot_dir, "learner_no_wait.png"))
                 another_hint.click()
                 expect(hints).to_have_count(2)
             training_answers = problem.reference_blanks
@@ -797,7 +797,7 @@ def test_full_session_in_a_real_browser(server, browser):
     ]
     assert [int(block["help_requests"]) for block in blocks] == [1, 4, 2]
     for before, after in zip(help_events, help_events[1:]):
-        if before["step_index"] == after["step_index"]:
+        if before["step_index"] == after["step_index"] and json.loads(before["payload"])["mode"] == "system":
             assert int(after["ts_server"]) - int(before["ts_server"]) >= round(30_000 * TIME_SCALE)
     questionnaires = [json.loads(e["payload"]) for e in events if e["type"] == "questionnaire_submitted"]
     raw_imi = [6, 7, 5, 4, 3, 7, 2] if FULL_DURATION else [4] * 7
@@ -860,5 +860,5 @@ def test_full_session_in_a_real_browser(server, browser):
             (Path(export_dir) / filename).write_bytes(response.body())
     if FULL_DURATION:
         durations = {row["problem_id"]: float(row["duration_s"]) for row in attempts if row["submit_reason"] == "timeout"}
-        assert durations == {"tutorial": 120, "tp_pre": 120, "sw_train2": 180, "ps_post1": 120}
+        assert durations == {"tutorial": 180, "tp_pre": 180, "sw_train2": 240, "ps_post1": 180}
         assert time.monotonic() - rehearsal_start >= sum(durations.values())

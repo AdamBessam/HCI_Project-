@@ -15,7 +15,8 @@ from backend.scoring import SCORER_VERSION
 SCORING_MODULES = ("scoring", "semantic_grading", "grading_profiles", "grading_oracles")
 SCHEMA_VERSION = "session-provenance-v2"
 HINT_COOLDOWN_MS = 30_000
-HINT_COOLDOWN_CONDITIONS = ("system", "learner")
+# Only the system-controlled version spaces its hints: the learner can request any level at any time (paper §2.6).
+HINT_COOLDOWN_CONDITIONS = ("system",)
 
 
 def canonical_hash(value) -> str:

@@ -22,7 +22,7 @@ def test_session_uses_creation_snapshot_for_export_and_recovery(client, engine, 
     assert provenance["schema_version"] == "session-provenance-v2"
     assert provenance["runtime"]["hint_cooldown"] == {
         "policy": "elapsed-since-revelation-v1", "base_interval_ms": 30_000, "effective_interval_ms": 30_000,
-        "conditions": ["system", "learner"],
+        "conditions": ["system"],
     }
     assert provenance["plan_sha256"] == digest(participant.plan)
     assert provenance["build"]["scoring_implementation"] == SCORER_VERSION == "semantic-context-v3"
@@ -41,7 +41,7 @@ def test_session_uses_creation_snapshot_for_export_and_recovery(client, engine, 
         "questionnaire_sha256": digest({key: texts[key] for key in ("prediction", "questionnaire")}),
         "participant_texts_sha256": digest(texts),
     }
-    assert provenance["runtime"]["effective_time_limits_s"]["pre_test"] == 120
+    assert provenance["runtime"]["effective_time_limits_s"]["pre_test"] == 180
     assert provenance["is_pilot"] is True
     assert state(client, participant.token)["session_key"] == participant.session_key
     monkeypatch.setattr(config, "INTEGRITY_AWAY_LIMIT_S", 99)

@@ -2,7 +2,7 @@
 
 A step is a plain dict:
     {"index": 4, "type": "training", "block_index": 1, "version": "system",
-     "subtopic": "sliding_window", "problem_id": "sw_train1", "time_limit_s": 180.0}
+     "subtopic": "sliding_window", "problem_id": "sw_train1", "time_limit_s": 240.0}
 
 `time_limit_s` is already multiplied by TIME_SCALE, and is None for untimed steps.
 Only steps with a `problem_id` have an enforced timer; the break countdown is soft.
@@ -10,10 +10,10 @@ Only steps with a `problem_id` have an enforced timer; the break countdown is so
 
 # Base time limits in seconds, before TIME_SCALE. Step types not listed here are untimed.
 TIME_LIMITS = {
-    "tutorial": 120,
-    "pre_test": 120,
-    "training": 180,  # per problem
-    "post_test": 120,  # per problem
+    "tutorial": 180,
+    "pre_test": 180,
+    "training": 240,  # per problem
+    "post_test": 180,  # per problem
     "break": 120,  # soft: "Continue" is always available
 }
 

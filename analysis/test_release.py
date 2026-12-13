@@ -150,12 +150,13 @@ def test_cooldown_provenance_cannot_be_pooled_with_the_historical_release(study,
         analyze.load_data(malformed, "synthetic", manifest=historical, exclude_other_releases=True)
 
 
-def test_freeze_is_reproducible_without_copying_session_fields(study, historical_texts):
+def test_freeze_is_reproducible_without_copying_session_fields(study, historical_texts, historical_content):
     _, dump, manifest = study
     participant = dump["participants"][0]
     participant.update(data_origin="recorded", is_pilot=True)
     participant["provenance"]["is_pilot"] = True
-    assert release.freeze(dump, participant["session_key"], texts=historical_texts) == manifest
+    frozen = release.freeze(dump, participant["session_key"], texts=historical_texts, content=historical_content)
+    assert frozen == manifest
     assert "plan_sha256" not in str(manifest) and "is_pilot" not in str(manifest)
 
 

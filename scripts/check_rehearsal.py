@@ -42,7 +42,7 @@ def check_provenance(session, frontend, expected_scale):
     if snapshot["schema_version"] == "session-provenance-v2":
         assert runtime["hint_cooldown"] == {
             "policy": "elapsed-since-revelation-v1", "base_interval_ms": 30_000,
-            "effective_interval_ms": max(1, round(30_000 * expected_scale)), "conditions": ["system", "learner"],
+            "effective_interval_ms": max(1, round(30_000 * expected_scale)), "conditions": ["system"],
         }
     else:
         assert "hint_cooldown" not in runtime
@@ -87,7 +87,7 @@ def check_provenance(session, frontend, expected_scale):
     }
     assert runtime["manipulation_check"] and not runtime["external_tutor"]
     assert runtime["code_runner"] == "docker" and "@sha256:" in runtime["code_runner_image"]
-    assert runtime["base_time_limits_s"] == {"tutorial": 120, "pre_test": 120, "training": 180, "post_test": 120, "break": 120}
+    assert runtime["base_time_limits_s"] == {"tutorial": 180, "pre_test": 180, "training": 240, "post_test": 180, "break": 120}
     for step in session["plan"]:
         assert step["time_limit_s"] == runtime["effective_time_limits_s"][step["type"]]
         base_limit = runtime["base_time_limits_s"].get(step["type"])

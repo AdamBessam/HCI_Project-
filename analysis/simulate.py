@@ -119,6 +119,11 @@ def snapshot(participants, blocks, manifest=None):
     for person in participants:
         plan = build_plan(blocks_for(person["order_letter"], person["rotation"]), person["time_scale"])
         provenance = copy.deepcopy(manifest["experiment"])
+        # Use the timers frozen in the release, not the app's current ones.
+        base_limits = provenance["runtime"]["base_time_limits_s"]
+        for step in plan:
+            if step["type"] in base_limits:
+                step["time_limit_s"] = base_limits[step["type"]] * person["time_scale"]
         provenance.pop("measurement_version")
         provenance.update(is_pilot=person["is_pilot"], plan_sha256=release.canonical_hash(plan))
         stamped.append({**person, "plan": plan, "provenance": provenance, "provenance_status": provenance["schema_version"]})
