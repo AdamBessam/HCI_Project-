@@ -145,9 +145,18 @@ export interface ProtectionTexts {
   fullscreen_button: string;
 }
 
+export interface StudyContact {
+  name: string;
+  email: string;
+}
+
 export interface ConsentTexts {
   title: string;
   paragraphs: string[];
+  /** The study team, also shown on the debrief: each name reveals its email address when selected. */
+  contacts_heading: string;
+  contacts_hint: string;
+  contacts: StudyContact[];
   button: string;
 }
 

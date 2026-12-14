@@ -52,13 +52,12 @@
 .reading-sections h2 { margin-bottom: var(--space-2); }
 .reading-sections > section > :last-child { margin-bottom: 0; }
 
-.reading-sections .draft-terms {
-  margin-top: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-left: 2px solid var(--color-warning);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  background: var(--color-warning-soft);
-}
+.study-team { margin: var(--space-3) 0 var(--space-4); }
+.study-team h3 { margin: 0 0 var(--space-1); font-size: 1rem; }
+.study-team p { margin: 0 0 var(--space-2); }
+.study-team ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.study-team summary { width: fit-content; color: var(--color-accent); cursor: pointer; }
+.study-team a { display: inline-block; margin: var(--space-1) 0 0 var(--space-4); overflow-wrap: anywhere; }
 
 .withdrawal-reference { margin: var(--space-2) 0 var(--space-4); color: var(--color-text-muted); }
 .withdrawal-reference summary { width: fit-content; color: var(--color-accent); cursor: pointer; }

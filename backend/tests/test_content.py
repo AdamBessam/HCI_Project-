@@ -71,13 +71,19 @@ def test_texts_file():
 def test_validator_checks_the_texts(tmp_path):
     real = run_validator()
     assert "OK       texts.json" in real.stdout
-    assert "texts.json consent: DRAFT" in real.stdout  # consent and debrief await the team's wording
+    assert "texts.json consent: Data handling filled in" in real.stdout  # consent and debrief await the instructor
+
 
     texts = load_texts()
     del texts["break"]
     path = tmp_path / "texts.json"
     path.write_text(json.dumps(texts), encoding="utf-8")
     assert "missing sections: break" in run_validator("--texts", str(path)).stdout
+
+    texts = load_texts()
+    texts["consent"]["contacts"][0]["email"] = "not an email"
+    path.write_text(json.dumps(texts), encoding="utf-8")
+    assert "consent.contacts #1 (Heba Sleiman) needs a valid email" in run_validator("--texts", str(path)).stdout
 
     texts = load_texts()
     texts["background"]["ai_use_options"] = {"never": "Never", "sometimes": "Sometimes"}

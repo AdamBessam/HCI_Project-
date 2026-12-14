@@ -72,15 +72,25 @@
   },
 
   "consent": {
-    "_review": "DRAFT: replace with the consent text approved for the study.",
+    "_review": "Data handling filled in by the team; awaiting the instructor's approval. Remove this line once approved.",
     "title": "Information and consent",
     "paragraphs": [
       "You are invited to take part in a study about how students learn programming techniques with a tutor. We expect the session to take about 65 minutes.",
       "In each of the three parts, you will complete a timed pre-test without the tutor, practise with optional tutor help, predict your post-test score and take a timed post-test without the tutor. You will answer questions about your programming background and the tutor.",
       "The app saves your answers and comments, scores, timing, tutor requests and logs of actions such as leaving the study window, attempting to paste or pressing PrintScreen. These records are linked to a study code and session identifier. The app does not ask for your name. Please leave names and contact details out of your answers and comments.",
       "Taking part is voluntary. You can stop at any time without giving a reason. Tell the experimenter if you want to stop or request withdrawal of your data. Keep the study code and session identifier if you want the team to locate your records later.",
-      "[Pending approval: who can access the records, where records and exports are stored, how long they are kept, who to contact for withdrawal and the deadline for withdrawing identifiable records.]",
+      "Only the project team and the course instructor can access the records. They are stored on the study laptop, and exports are shared only through the team's university accounts. All records are deleted when the course ends. To ask a question or withdraw your data, contact any member of the study team below with your study code and session identifier before the course ends.",
       "Please stay in this window while you work and do not take or share screenshots, photos or copies of the exercises. Ask the experimenter if you have any questions before you decide whether to take part."
+    ],
+    "contacts_heading": "Study team",
+    "contacts_hint": "Select a name to show their email address.",
+    "contacts": [
+      { "name": "Heba Sleiman", "email": "heba.sleiman@etu.univ-grenoble-alpes.fr" },
+      { "name": "Fady Abi-Rached", "email": "fady.abi-rached@grenoble-inp.org" },
+      { "name": "Anas Ait-El-Hadj", "email": "anas.ait-el-hadj@grenoble-inp.org" },
+      { "name": "Maram Marsaoui", "email": "maram.marsaoui@etu.univ-grenoble-alpes.fr" },
+      { "name": "Adam Bessam", "email": "adam.bessam@grenoble-inp.org" },
+      { "name": "Salah-Eddine Chahma", "email": "salah-eddine.chahma@grenoble-inp.fr" }
     ],
     "button": "I agree and continue"
   },
@@ -139,8 +149,8 @@
         "heading": "Solving a problem",
         "items": [
           "Type in the four outlined blanks. The rest of the Python code is fixed. Use Tab to move forward or Shift+Tab to move back.",
-          "Once all four blanks are filled, select Run or press Ctrl+Enter (Command+Enter also works on Mac). The output shows the returned value or an error. Compare the returned value with the one in the example. Your score comes from separate grading.",
-          "Select Submit when you’re ready. You can submit a partial answer. At zero, the server submits the draft it received before the deadline. The next step opens automatically.",
+          "Once all four blanks are filled, select Run or press Ctrl+Enter (Command+Enter also works on Mac). The output shows the returned value or an error. Compare the returned value with the one in the example. Run only checks the example; your answer is also checked on other cases.",
+          "Select Submit when you’re ready. You can submit a partial answer. When the timer reaches zero, your answer is submitted for you. The next step opens automatically.",
           "A blank can hold an expression or a Python statement, depending on the surrounding code. For example, label = \"notebook\" is one statement."
         ]
       },
@@ -235,12 +245,12 @@
     "button": "Begin Part 2"
   },
   "debrief": {
-    "_review": "DRAFT: check the wording of the debriefing with the team.",
+    "_review": "Data handling filled in by the team; awaiting the instructor's approval. Remove this line once approved.",
     "title": "Debrief",
     "paragraphs": [
       "The study compares three ways of offering help. In one part, the first request revealed the full solution. In another, each request showed the next hint. In the third, you could choose any of the four levels. The tutor showed prepared material for each problem.",
       "We compare pre-test and post-test scores to see what students learn with each way of receiving help. We also compare predicted and actual scores and examine how students used the tutor.",
-      "If you want to request withdrawal of your records, keep your study code and session identifier and contact the study team. [Pending approval: contact details, withdrawal deadlines, access to the records and retention period.]",
+      "If you want to withdraw your records, contact any member of the study team below with your study code and session identifier before the course ends. Only the project team and the course instructor can access the records, and they are deleted when the course ends.",
       "Please wait until the study is finished before sharing the exercises or details of the tutor with other students."
     ],
     "comment_label": "Is there anything you want to tell us about the study? For example, something that was unclear, too fast or too hard. (optional)",

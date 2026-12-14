@@ -21,6 +21,26 @@ export function WithdrawalReference({ code, sessionKey }: { code: string; sessio
   );
 }
 
+/** The study team's names; selecting a name shows that person's email address. */
+export function StudyTeamContacts({ texts }: { texts: ConsentTexts }) {
+  return (
+    <div className="study-team">
+      <h3>{texts.contacts_heading}</h3>
+      <p className="muted">{texts.contacts_hint}</p>
+      <ul>
+        {texts.contacts.map((contact) => (
+          <li key={contact.email}>
+            <details>
+              <summary>{contact.name}</summary>
+              <a href={`mailto:${contact.email}`}>{contact.email}</a>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 type Props = StudyInformation & (
   { onSubmit: SubmitAnswers; onReturn?: never } | { onSubmit?: never; onReturn: () => void }
 );
@@ -28,7 +48,7 @@ type Props = StudyInformation & (
 export default function ConsentStep({ texts, onSubmit, onReturn, participantCode, sessionKey, pilot }: Props) {
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState(false);
-  const [intro, activities, data, voluntary, pending, rules] = texts.paragraphs;
+  const [intro, activities, data, voluntary, access, rules] = texts.paragraphs;
   const heading = useViewHeading(declined);
 
   if (declined) {
@@ -56,8 +76,8 @@ export default function ConsentStep({ texts, onSubmit, onReturn, participantCode
         <section><h2>Your choice and withdrawal</h2><p>{voluntary}</p>
           <WithdrawalReference code={participantCode} sessionKey={sessionKey} />
         </section>
-        <section className="draft-terms"><h2>Consent terms pending approval</h2>
-          <p>{pending}</p><p>This draft is for technical review. Recruitment requires approved consent terms.</p>
+        <section><h2>Who can see your data</h2><p>{access}</p>
+          <StudyTeamContacts texts={texts} />
         </section>
         <section><h2>During the session</h2><p>{rules}</p></section>
       </div>

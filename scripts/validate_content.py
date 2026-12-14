@@ -209,6 +209,7 @@ def check_texts(texts: dict) -> tuple[list[str], list[str]]:
         errors.append(f"protection needs a non-empty text for: {', '.join(missing_protection)}")
     errors += check_ui_texts(texts)
     errors += check_guide_sections(texts["guide"].get("sections"))
+    errors += check_contacts(texts["consent"])
 
     warnings = [
         f"texts.json {name}: {section['_review']}"
@@ -216,6 +217,21 @@ def check_texts(texts: dict) -> tuple[list[str], list[str]]:
         if isinstance(section, dict) and "_review" in section
     ]
     return errors, warnings
+
+
+def check_contacts(consent: dict) -> list[str]:
+    """consent.contacts: the study team shown on the consent and debrief screens, each with a name and an email."""
+    errors = [f"consent needs a non-empty text for: {key}" for key in ("contacts_heading", "contacts_hint")
+              if not str(consent.get(key, "")).strip()]
+    contacts = consent.get("contacts")
+    if not isinstance(contacts, list) or not contacts:
+        return errors + ["consent.contacts needs at least one {name, email}"]
+    for number, contact in enumerate(contacts, start=1):
+        if not isinstance(contact, dict) or not str(contact.get("name", "")).strip():
+            errors.append(f"consent.contacts #{number} needs a name")
+        elif not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", str(contact.get("email", ""))):
+            errors.append(f"consent.contacts #{number} ({contact['name']}) needs a valid email")
+    return errors
 
 
 def check_guide_sections(sections) -> list[str]:
