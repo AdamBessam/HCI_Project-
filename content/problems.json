@@ -81,8 +81,8 @@
     ],
     "hints": {
       "1": "The list is sorted. Start with one index at the beginning and one at the end. If the two numbers add up to too little, which index should move to make the sum bigger?",
-      "2": "Use `left = 0` and `right = len(numbers) - 1`, and keep going while `left < right` (the two indexes have not met). If `current` is smaller than `target`, the sum must grow: move `left` one step to the right. Otherwise move `right` one step to the left.",
-      "3": "Example with [1, 3, 4, 6, 9] and target 13: 1 + 9 = 10 is too small, so left moves; 3 + 9 = 12 is still too small, so left moves again; 4 + 9 = 13 is the answer.\n```python\nleft, right = 0, len(numbers) - 1\nwhile left < right:\n    current = numbers[left] + numbers[right]\n    # equal: return the pair\n    # too small: move left; else move right\n```",
+      "2": "Put one index on the first number and one on the last number, and keep going as long as they point to two different positions. Add the two numbers. If the sum is too small, the only way to make it bigger is to move the left index one step to the right. If it is too big, move the right index one step to the left.",
+      "3": "Example with [1, 3, 5, 6] and target 8: 1 + 6 = 7 is too small, so the left index moves past 1. 3 + 6 = 9 is too big, so the right index moves past 6. 3 + 5 = 8 is the pair. The search stops before both indexes reach the same position.\n```python\nleft, right = 0, len(numbers) - 1\nwhile left < right:\n    current = numbers[left] + numbers[right]\n    # equal: return the pair\n    # too small: move left; else move right\n```",
       "4": "def pair_with_sum(numbers, target):\n    left, right = 0, len(numbers) - 1\n    while left < right:\n        current = numbers[left] + numbers[right]\n        if current == target:\n            return (numbers[left], numbers[right])\n        if current < target:\n            left += 1\n        else:\n            right -= 1\n    return None\n"
     },
     "review_status": "draft"
@@ -113,8 +113,8 @@
     ],
     "hints": {
       "1": "Compare the first letter with the last one, then the second with the second-to-last, and so on. As soon as two letters differ, the word is not a palindrome.",
-      "2": "Use `left = 0` and `right = len(word) - 1`, and continue while `left < right`. If `word[left]` and `word[right]` are different, return False. Otherwise move both indexes one step towards the middle.",
-      "3": "Example with \"level\": compare l and l (indexes 0 and 4), then e and e (1 and 3). Now left = right = 2, so the loop stops and the answer is True. With \"lever\", l and r differ at once: False.\n```python\nleft, right = 0, len(word) - 1\nwhile left < right:\n    # different letters: return False\n    # then move both indexes inwards\n```",
+      "2": "Use one index on the first letter and one on the last letter. While they have not met in the middle, compare the two letters they point to. If the letters are different, the word is not a palindrome. If they are the same, move both indexes one step towards the middle.",
+      "3": "Example with \"radar\": r and r match, then a and a match, and only the middle d is left, so the answer is True. With \"redar\", r and r match, but e and a differ, so the answer is False.\n```python\nleft, right = 0, len(word) - 1\nwhile left < right:\n    # different letters: return False\n    # then move both indexes inwards\n```",
       "4": "def is_palindrome(word):\n    left, right = 0, len(word) - 1\n    while left < right:\n        if word[left] != word[right]:\n            return False\n        left, right = left + 1, right - 1\n    return True\n"
     },
     "review_status": "draft"
@@ -224,8 +224,8 @@
     ],
     "hints": {
       "1": "Do not add up every group of k hours from scratch. Keep the total of the current window of k hours and update it as the window slides one hour to the right.",
-      "2": "The first window total is `sum(visits[:k])`. Then, for each next hour `i` from `k` to the end of the list, add the hour that enters (`visits[i]`) and subtract the hour that leaves (`visits[i - k]`). Keep the highest total; the average is computed at the end.",
-      "3": "Example with [4, 2, 7, 1, 5] and k = 3: first window 4 + 2 + 7 = 13; slide: + 1 - 4 = 10; slide: + 5 - 2 = 13. The highest total is 13, so the answer is round(13 / 3, 2) = 4.33.\n```python\nwindow = sum(visits[:k])\nbest = window\nfor i in range(k, len(visits)):\n    # window: add new hour, remove old one\n    # keep the highest window in best\n```",
+      "2": "Add up the first k hours once. Then move the window one hour at a time to the right: the new total is the old total plus the hour that comes in, minus the hour that drops out on the left. After each move, remember the highest total so far. Divide by k only at the very end.",
+      "3": "Example with [6, 2, 1, 8] and k = 2: the first total is 6 + 2 = 8. Next, 1 comes in and 6 leaves: 8 + 1 - 6 = 3. Next, 8 comes in and 2 leaves: 3 + 8 - 2 = 9. The highest total is 9, so the highest average is 9 / 2 = 4.5.\n```python\nwindow = sum(visits[:k])\nbest = window\nfor i in range(k, len(visits)):\n    # window: add new hour, remove old one\n    # keep the highest window in best\n```",
       "4": "def best_average(visits, k):\n    window = sum(visits[:k])\n    best = window\n    for i in range(k, len(visits)):\n        window = window + visits[i] - visits[i - k]\n        best = max(best, window)\n    return round(best / k, 2)\n"
     },
     "round_decimals": 2,
@@ -257,8 +257,8 @@
     ],
     "hints": {
       "1": "Slide a window of k hours along the list and keep its total up to date as it moves, instead of adding k numbers again each time. Then count the windows that are busy enough.",
-      "2": "The first total is `sum(visits[:k])`. For each next hour `i` from `k` to the end of the list, add `visits[i]` and subtract `visits[i - k]`, the hour that leaves the window. At the end, count the totals that are at least `minimum` (at least means `>=`).",
-      "3": "Example with [4, 2, 7, 1, 5], k = 2 and minimum 8: the window totals are 6, 9, 8 and 6, so the answer is 2 (9 and 8).\n```python\nwindow = sum(visits[:k])\ntotals = [window]\nfor i in range(k, len(visits)):\n    # update window, then add it to totals\n# return how many totals are >= minimum\n```",
+      "2": "Add up the first k hours once and keep that total. Then move the window one hour at a time: add the hour that comes in, subtract the hour that drops out, and keep every window total. At the end, count how many totals are at least minimum. A total exactly equal to minimum counts.",
+      "3": "Example with [2, 3, 4, 1], k = 2 and minimum 5: the window totals are 5, 7 and 5. All three count, because 5 is \"at least 5\", so the answer is 3.\n```python\nwindow = sum(visits[:k])\ntotals = [window]\nfor i in range(k, len(visits)):\n    # update window, then add it to totals\n# return how many totals are >= minimum\n```",
       "4": "def busy_windows(visits, k, minimum):\n    window = sum(visits[:k])\n    totals = [window]\n    for i in range(k, len(visits)):\n        window = window + visits[i] - visits[i - k]\n        totals.append(window)\n    return sum(1 for total in totals if total >= minimum)\n"
     },
     "review_status": "draft"
@@ -370,8 +370,8 @@
     ],
     "hints": {
       "1": "Build once a list of running totals (prefix sums). Then the total of any range of months is found with one subtraction, instead of adding up the months again for every query.",
-      "2": "Make `prefix` one element longer than `expenses`, filled with zeros: `[0] * (len(expenses) + 1)`. For each month, `prefix[month + 1]` is `prefix[month]` plus `expenses[month]`. The total from month a to month b (both included) is `prefix[b + 1] - prefix[a]`.",
-      "3": "Example with [100, 250, 80, 120, 50]: prefix = [0, 100, 350, 430, 550, 600]. Query (1, 3): prefix[4] - prefix[1] = 550 - 100 = 450.\n```python\nprefix = [0] * (len(expenses) + 1)\nfor month in range(len(expenses)):\n    # prefix[month + 1] = total so far\n```",
+      "2": "Make a list of running totals that is one longer than the expenses and starts with 0. Each new running total is the previous running total plus this month's expense. The total from month a to month b is the running total at the end of month b, minus the running total just before month a.",
+      "3": "Example with [9, 2, 5]: the running totals are 0, 9, 11, 16. Months 1 to 2 cost 16 - 9 = 7: the total through month 2 minus the total before month 1.\n```python\nprefix = [0] * (len(expenses) + 1)\nfor month in range(len(expenses)):\n    # prefix[month + 1] = total so far\n```",
       "4": "def range_expenses(expenses, queries):\n    prefix = [0] * (len(expenses) + 1)\n    for month in range(len(expenses)):\n        prefix[month + 1] = prefix[month] + expenses[month]\n    totals = []\n    for a, b in queries:\n        totals.append(prefix[b + 1] - prefix[a])\n    return totals\n"
     },
     "review_status": "draft"
@@ -402,8 +402,8 @@
     ],
     "hints": {
       "1": "First build a list of running totals (prefix sums). The sum of any range is then one subtraction, and the average is that sum divided by the number of positions in the range.",
-      "2": "`prefix` has one more element than `scores` and starts with 0; `prefix[pos + 1] = prefix[pos] + scores[pos]`. The sum from i to j (both included) is `prefix[j + 1] - prefix[i]`, and this range has `j - i + 1` positions.",
-      "3": "Example with [12, 15, 9, 18]: prefix = [0, 12, 27, 36, 54]. Query (1, 3): (54 - 12) / 3 = 14.0.\n```python\nprefix = [0] * (len(scores) + 1)\nfor pos in range(len(scores)):\n    # prefix[pos + 1] = running total\n# each query: range sum / range length\n```",
+      "2": "Build the running totals as for a sum: one more value than the scores, starting at 0, each one the previous total plus the next score. For a range from i to j, first get the range total with one subtraction, then divide by the number of positions in the range. Both ends are included, so count them both.",
+      "3": "Example with [6, 9, 12, 3]: the running totals are 0, 6, 15, 27, 30. Positions 1 to 3 total 30 - 6 = 24 and hold 3 values, so the average is 24 / 3 = 8.0.\n```python\nprefix = [0] * (len(scores) + 1)\nfor pos in range(len(scores)):\n    # prefix[pos + 1] = running total\n# each query: range sum / range length\n```",
       "4": "def range_averages(scores, queries):\n    prefix = [0] * (len(scores) + 1)\n    for pos in range(len(scores)):\n        prefix[pos + 1] = prefix[pos] + scores[pos]\n    averages = []\n    for i, j in queries:\n        averages.append(round((prefix[j + 1] - prefix[i]) / (j - i + 1), 2))\n    return averages\n"
     },
     "round_decimals": 2,
