@@ -138,7 +138,7 @@ In `system`, the first request immediately reveals level 1 and later requests st
 In `learner`, the first request and later eligible requests can select any unrevealed level.
 
 The amendment gives participants 30 seconds to work with a hint before another level can
-be revealed in `system`. `learner` has no interval: any level can be revealed at any time (paper §2.6).
+be revealed in `system`. `HINT_COOLDOWN_CONDITIONS` in `.env` sets which conditions wait (`system`, `system,learner` or `none`); the choice is recorded per session. `learner` has no interval: any level can be revealed at any time (paper §2.6).
 The first pilots also applied the interval to `learner`; their provenance records that policy. The interval scales with `TIME_SCALE` and starts from the last
 successful revelation's server timestamp on the current exercise. The server checks availability
 and records the next revelation in one write transaction. Refresh restores the previously revealed

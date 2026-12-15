@@ -1,3 +1,5 @@
+> **Historical (written for the 120 s timers).** The current timers and protocol are in [SPEC.md](../SPEC.md); open content decisions are in [approvals.md](approvals.md).
+
 # Content and pilot review
 
 We read the statements, code skeletons, reference blanks, examples and hidden tests of all 16

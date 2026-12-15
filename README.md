@@ -4,6 +4,8 @@ Local web app for our HCI lab study. [SPEC.md](SPEC.md) describes the corrected 
 Each block starts with an unaided pre-test, then gives optional help during practice, asks for a prediction
 from 0 to 100%, and ends with an unaided post-test and questionnaire.
 
+**On a session day, follow [docs/study-day.md](docs/study-day.md).** `Project_description.pdf` is a 5 Dec 2026 snapshot (2-minute timers, 194 tests) and is historical.
+
 The app and analysis implement the corrected protocol on the integration branch. [Content and pilot review](docs/content-review.md)
 lists the approvals still needed before recruitment.
 
@@ -200,6 +202,7 @@ in `docs/screenshots/` and `DESIGN.md` describe the earlier interface.
 | `CODE_RUNNER` | `docker` | Restricted container. Use `local` for trusted inputs in development. |
 | `CODE_RUNNER_IMAGE` | Pinned Python image digest in `.env.example` | Install the exact image locally. The runner requires a digest. |
 | `ALLOW_REMOTE_ADMIN` | `false` | Allow the experimenter page from other machines. |
+| `HINT_COOLDOWN_CONDITIONS` | `system` | Which tutors wait 30 s between two hint reveals: `system`, `system,learner` or `none` (decision R01). |
 | `INTEGRITY_AWAY_LIMIT_S` | `20` | Time away from one post-test above which the experimenter page flags the session, scaled with `TIME_SCALE`. |
 
 ## Editing content
