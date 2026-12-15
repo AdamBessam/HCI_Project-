@@ -73,6 +73,16 @@ ALLOW_REMOTE_ADMIN = _flag("ALLOW_REMOTE_ADMIN", "false")
 # one post-test problem (seconds, x TIME_SCALE like the post-test itself).
 INTEGRITY_AWAY_LIMIT_S = float(os.environ.get("INTEGRITY_AWAY_LIMIT_S", "20"))
 
+# Which tutor conditions wait 30 s between two hint reveals (R01). One of:
+#   "system"          only the system-controlled tutor waits (amendment of 13 Dec 2026)
+#   "system,learner"  both progressive tutors wait the same (equal pacing; the first pilots)
+#   "none"            no wait anywhere (paper §2.6)
+HINT_COOLDOWN_CHOICES = {"system": ("system",), "system,learner": ("system", "learner"), "none": ()}
+_cooldown = os.environ.get("HINT_COOLDOWN_CONDITIONS", "system").strip().lower().replace(" ", "")
+if _cooldown not in HINT_COOLDOWN_CHOICES:
+    raise SystemExit(f"HINT_COOLDOWN_CONDITIONS must be one of {sorted(HINT_COOLDOWN_CHOICES)}, not {_cooldown!r}")
+HINT_COOLDOWN_CONDITIONS = HINT_COOLDOWN_CHOICES[_cooldown]
+
 # --- Historical chatbot module (inactive in the experiment) ---
 LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai_compatible")  # or "fake": canned replies, no network
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1")

@@ -113,14 +113,15 @@ def test_homogeneous_release_accepts_assignment_variation(tmp_path, prepare_hist
     assert len(prepare_historical(source, source.parent / "review", "synthetic", manifest=manifest)["entries"]) == 162
 
 
-def test_cooldown_provenance_cannot_be_pooled_with_the_historical_release(study, prepare_historical):
+@pytest.mark.parametrize("conditions", [["system", "learner"], ["system"], []])  # the three R01 options
+def test_cooldown_provenance_cannot_be_pooled_with_the_historical_release(study, prepare_historical, conditions):
     source, dump, historical = study
     amendment = copy.deepcopy(historical)
     experiment = amendment["experiment"]
     experiment["schema_version"] = release.COOLDOWN_PROVENANCE_VERSION
     experiment["runtime"]["hint_cooldown"] = {
         "policy": "elapsed-since-revelation-v1", "base_interval_ms": 30_000, "effective_interval_ms": 30_000,
-        "conditions": ["system", "learner"],
+        "conditions": conditions,
     }
     manifest_path = source.parent / "amendment.json"
     write_json(manifest_path, amendment)

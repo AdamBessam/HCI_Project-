@@ -62,3 +62,13 @@ def client(engine, clock):
     with TestClient(main.app, client=LOCAL_CLIENT) as test_client:
         yield test_client
     main.app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def default_hint_pacing(request, monkeypatch):
+    """Unit tests use the default pacing whatever .env says (R01); test_hint_pacing_options varies it.
+    Browser tests keep the configured value: they check the build that will run in the study."""
+    if request.node.get_closest_marker("e2e"):
+        return
+    monkeypatch.setattr("backend.provenance.HINT_COOLDOWN_CONDITIONS", ("system",))
+    monkeypatch.setenv("HINT_COOLDOWN_CONDITIONS", "system")  # restarted servers in subprocesses must agree

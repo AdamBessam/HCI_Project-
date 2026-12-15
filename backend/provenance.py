@@ -16,7 +16,7 @@ SCORING_MODULES = ("scoring", "semantic_grading", "grading_profiles", "grading_o
 SCHEMA_VERSION = "session-provenance-v2"
 HINT_COOLDOWN_MS = 30_000
 # Only the system-controlled version spaces its hints: the learner can request any level at any time (paper §2.6).
-HINT_COOLDOWN_CONDITIONS = ("system",)
+HINT_COOLDOWN_CONDITIONS = config.HINT_COOLDOWN_CONDITIONS  # set in .env (R01)
 
 
 def canonical_hash(value) -> str:

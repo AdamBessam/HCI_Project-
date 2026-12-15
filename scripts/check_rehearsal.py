@@ -29,7 +29,7 @@ def read_rows(directory, name):
         return list(csv.DictReader(file))
 
 
-def check_provenance(session, frontend, expected_scale):
+def check_provenance(session, frontend, expected_scale, expected_cooldown=("system",)):
     snapshot = session["provenance"]
     runtime = snapshot["runtime"]
     build = snapshot["build"]
@@ -42,7 +42,8 @@ def check_provenance(session, frontend, expected_scale):
     if snapshot["schema_version"] == "session-provenance-v2":
         assert runtime["hint_cooldown"] == {
             "policy": "elapsed-since-revelation-v1", "base_interval_ms": 30_000,
-            "effective_interval_ms": max(1, round(30_000 * expected_scale)), "conditions": ["system"],
+            "effective_interval_ms": max(1, round(30_000 * expected_scale)),
+            "conditions": list(expected_cooldown),
         }
     else:
         assert "hint_cooldown" not in runtime
@@ -207,13 +208,13 @@ def check_csv(actual, expected):
         assert actual[key] == cell, (key, actual[key], cell)
 
 
-def check_rehearsal(directory, frontend, expected_scale):
+def check_rehearsal(directory, frontend, expected_scale, expected_cooldown=("system",)):
     dump = json.loads((directory / "dump.json").read_bytes())
     [session] = dump["participants"]
     assert session["status"] == "completed" and session["started_at_ms"] < session["completed_at_ms"]
     assert "token" not in session
     assert (session["order_letter"], session["rotation"], len(session["plan"])) == ("A", 0, 30)
-    texts = check_provenance(session, frontend, expected_scale)
+    texts = check_provenance(session, frontend, expected_scale, expected_cooldown)
     scorer_version = session["provenance"]["build"]["scoring_implementation"]
     [participant_csv] = read_rows(directory, "participants")
     responses = {(r["block_index"], r["step_type"]): r["data"] for r in dump["step_responses"]}
@@ -321,5 +322,8 @@ if __name__ == "__main__":
     parser.add_argument("export_dir", type=Path)
     parser.add_argument("--frontend-dist", type=Path, default=ROOT / "frontend" / "dist")
     parser.add_argument("--time-scale", type=float, default=1.0)
+    parser.add_argument("--hint-cooldown", choices=("system", "system,learner", "none"), default="system",
+                        help="the HINT_COOLDOWN_CONDITIONS used for the rehearsal (decision R01)")
     args = parser.parse_args()
-    check_rehearsal(args.export_dir, args.frontend_dist, args.time_scale)
+    cooldown = () if args.hint_cooldown == "none" else tuple(args.hint_cooldown.split(","))
+    check_rehearsal(args.export_dir, args.frontend_dist, args.time_scale, cooldown)

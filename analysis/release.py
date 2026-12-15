@@ -95,9 +95,10 @@ def release_invariants(provenance, measurement_version):
             "base_interval_ms": 30_000,
             "effective_interval_ms": max(1, round(30_000 * runtime["time_scale"])),
         }
-        # ["system", "learner"]: the first pilots. ["system"]: the learner may request any level at any time.
+        # ["system", "learner"]: equal pacing (first pilots). ["system"]: the learner may request any level at
+        # any time. []: no interval in any condition (paper §2.6).
         conditions = cooldown.get("conditions") if isinstance(cooldown, dict) else None
-        if conditions in (["system", "learner"], ["system"]):
+        if conditions in (["system", "learner"], ["system"], []):
             expected["conditions"] = conditions
         if (cooldown != expected or type(cooldown["base_interval_ms"]) is not int
                 or type(cooldown["effective_interval_ms"]) is not int):
