@@ -187,3 +187,24 @@ def test_counterbalance_default_and_offline_schedule():
         assert len(default_period) == n // 2
     after_dropout = Counter(pair for slot in proposed[:5] for pair in blocks_for(slot["order_letter"], slot["rotation"]))
     assert set(after_dropout.values()) == {1, 2}
+
+
+def test_primary_gain_option_swaps_primary_and_secondary(tmp_path):
+    """Decision R18: --primary-gain post1 makes post-test 1 minus pre-test the central contrast."""
+    import subprocess, sys, json as _json
+    from pathlib import Path as _Path
+    root = _Path(__file__).resolve().parent.parent
+    data = tmp_path / "sim"
+    subprocess.run([sys.executable, str(root / "analysis/simulate.py"), "--n", "12", "--seed", "5", "--out", str(data)],
+                   check=True, capture_output=True)
+    tests = {}
+    for choice in ("mean_post", "post1"):
+        out = tmp_path / choice
+        subprocess.run([sys.executable, str(root / "analysis/analyze.py"), "--cohort", "synthetic", "--data", str(data),
+                        "--out", str(out), "--primary-gain", choice], check=True, capture_output=True)
+        assert _json.loads((out / "run.json").read_text())["primary_learning_gain"] == choice
+        rows = list(csv.DictReader(open(out / "tests.csv", encoding="utf-8")))
+        tests[choice] = {(r["analysis"], r["comparison"]): r for r in rows}
+    central = ("RQ1 learning gain", "system minus learner")
+    assert tests["mean_post"][("RQ1 secondary matched post1", "system minus learner")]["p"] == tests["post1"][central]["p"]
+    assert tests["post1"][("RQ1 secondary mean of both post-tests", "system minus learner")]["p"] == tests["mean_post"][central]["p"]

@@ -421,13 +421,20 @@ def exposure_analysis(blocks):
     return results
 
 
-def run_tests(blocks):
+# Decision R18: which learning gain is primary. "mean_post" (paper §2.6): mean of both post-tests minus the
+# pre-test. "post1": post-test 1 minus the pre-test, with the mean of both post-tests as the secondary measure.
+PRIMARY_GAINS = {"mean_post": ("learning_gain", "matched_learning_gain", "RQ1 secondary matched post1"),
+                 "post1": ("matched_learning_gain", "learning_gain", "RQ1 secondary mean of both post-tests")}
+
+
+def run_tests(blocks, primary_gain="mean_post"):
     flagged = {b["session_key"] for b in blocks if any(b[flag] for flag in FLAGS)}
     pair = CENTRAL_PAIR
+    primary, secondary, secondary_label = PRIMARY_GAINS[primary_gain]
     return [
-        *omnibus_and_pairs(blocks, "learning_gain", "RQ1 learning gain", central=True),
-        wilcoxon_test(by_participant(blocks, "matched_learning_gain", pair), *pair, "RQ1 secondary matched post1"),
-        wilcoxon_test(by_participant([b for b in blocks if b["session_key"] not in flagged], "learning_gain", pair),
+        *omnibus_and_pairs(blocks, primary, "RQ1 learning gain", central=True),
+        wilcoxon_test(by_participant(blocks, secondary, pair), *pair, secondary_label),
+        wilcoxon_test(by_participant([b for b in blocks if b["session_key"] not in flagged], primary, pair),
                       *pair, "RQ1 sensitivity without flagged sessions"),
         *exposure_analysis(blocks),
         *omnibus_and_pairs(blocks, "gap", "RQ2 signed calibration gap"),
@@ -561,6 +568,8 @@ def main(argv=None):
     parser.add_argument("--release", type=Path, help="frozen release manifest, required for recorded and pilot runs")
     parser.add_argument("--exclude-other-releases", action="store_true", help="select this release from a mixed dump and report exclusions")
     parser.add_argument("--score-mode", choices=("automatic", "adjudicated"), default="automatic")
+    parser.add_argument("--primary-gain", choices=tuple(PRIMARY_GAINS), default="mean_post",
+                        help="primary learning gain (decision R18): mean of both post-tests (paper) or post-test 1 only")
     parser.add_argument("--judgments", type=Path, help="private resolved result bundle, or restrict automatic comparison to its paired sample")
     args = parser.parse_args(argv)
     if args.release is None and (args.cohort != "synthetic" or args.exclude_other_releases):
@@ -587,11 +596,12 @@ def main(argv=None):
            "judgments_sha256": release.digest(args.judgments) if args.judgments else None,
            "cohort": args.cohort, "completeness": args.completeness, "excluded_other_releases": args.exclude_other_releases,
            "unaided_score_source": args.score_mode, "training_score_source": "automatic",
+           "primary_learning_gain": args.primary_gain,
            "scorer_version": manifest["experiment"]["build"]["scoring_implementation"], "rubric": manifest["rubric"],
            "analysis_files_sha256": {name: release.digest(HERE / name) for name in ("analyze.py", "release.py", "adjudicate.py")}}
     (args.out / "run.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
     descriptives = describe(blocks)
-    results = run_tests(blocks)
+    results = run_tests(blocks, args.primary_gain)
     write_csv(args.out / "descriptives.csv", descriptives)
     write_csv(args.out / "tests.csv", results)
     write_csv(args.out / "participant_blocks.csv", blocks)
