@@ -149,7 +149,7 @@
         "heading": "Solving a problem",
         "items": [
           "Type in the four outlined blanks. The rest of the Python code is fixed. Use Tab to move forward or Shift+Tab to move back.",
-          "Once all four blanks are filled, select Run or press Ctrl+Enter (Command+Enter also works on Mac). The output shows the returned value or an error. Compare the returned value with the one in the example. Run only checks the example; your answer is also checked on other cases.",
+          "Once all four blanks are filled, select Run or press Ctrl+Enter (Command+Enter also works on Mac). The output shows the returned value or an error. Compare the returned value with the one in the example. Run only checks the example; your answer is also checked on other cases. Each blank is scored on the method described in the task, not only on the final result.",
           "Select Submit when you’re ready. You can submit a partial answer. When the timer reaches zero, your answer is submitted for you. The next step opens automatically.",
           "A blank can hold an expression or a Python statement, depending on the surrounding code. For example, label = \"notebook\" is one statement."
         ]
