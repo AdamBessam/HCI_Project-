@@ -5,6 +5,7 @@ import ast
 import csv
 import json
 import subprocess
+import traceback
 from collections import Counter
 from hashlib import sha256
 from pathlib import Path
@@ -326,4 +327,11 @@ if __name__ == "__main__":
                         help="the HINT_COOLDOWN_CONDITIONS used for the rehearsal (decision R01)")
     args = parser.parse_args()
     cooldown = () if args.hint_cooldown == "none" else tuple(args.hint_cooldown.split(","))
-    check_rehearsal(args.export_dir, args.frontend_dist, args.time_scale, cooldown)
+    if not __debug__:  # python -O removes every assert, so nothing would be checked (R13)
+        raise SystemExit("Run this checker without -O: its checks are assert statements.")
+    try:
+        check_rehearsal(args.export_dir, args.frontend_dist, args.time_scale, cooldown)
+    except AssertionError as error:  # name the failed check instead of a bare AssertionError (R13)
+        frame = traceback.extract_tb(error.__traceback__)[-1]
+        raise SystemExit(f"Rehearsal check FAILED at {Path(frame.filename).name}:{frame.lineno} "
+                         f"in {frame.name}():\n    {frame.line}") from None
