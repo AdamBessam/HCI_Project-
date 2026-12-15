@@ -75,7 +75,12 @@ def main() -> None:
     if not output["error"]:
         output["calls"] = [call_function(func, args) for args in request["args_list"]]
 
-    print(RESULT_MARKER + json.dumps(output))
+    # Write the result straight to file descriptor 1, then stop at once (R11): participant code may have
+    # replaced sys.stdout, and an exit handler or thread could otherwise print a second result line after it.
+    data = ("\n" + RESULT_MARKER + json.dumps(output) + "\n").encode()
+    while data:
+        data = data[os.write(1, data):]
+    os._exit(0)
 
 
 if __name__ == "__main__":
