@@ -41,7 +41,7 @@ def test_packet_excludes_private_fields_and_keeps_originals(packet):
     assert blind_blank('"BLIND-1" # identifying comment', {"BLIND-1"}) == ('"[redacted]"', True)
 
 
-def test_adjudication_records_disagreement_and_uses_same_paired_sample(tmp_path, packet):
+def test_adjudication_records_disagreement_and_uses_same_paired_sample(tmp_path, packet, historical_rubric):
     _, paths, key = packet
     review_id = next(case for case, record in key["entries"].items() if record["automatic_score"] == 25)
     rows = [{"review_id": case, "reviewer": "reader-b", "step_1": 0 if case == review_id else 1,
@@ -49,7 +49,7 @@ def test_adjudication_records_disagreement_and_uses_same_paired_sample(tmp_path,
     paths[3].unlink()
     write_table(paths[3], RATING_FIELDS, rows)
     pending = tmp_path / "pending"
-    assert resolve(*paths, pending)["unresolved_cases"] == 1
+    assert resolve(*paths, pending, rubric=historical_rubric)["unresolved_cases"] == 1
     pending_path = pending / "results_PRIVATE.json"
     automatic, auto_flow = analyze.load_data(tmp_path, "synthetic", judgments_file=pending_path)
     adjudicated, flow = analyze.load_data(tmp_path, "synthetic", score_mode="adjudicated", judgments_file=pending_path)
@@ -61,7 +61,7 @@ def test_adjudication_records_disagreement_and_uses_same_paired_sample(tmp_path,
     judgment = tmp_path / "resolution.csv"
     write_table(judgment, RESOLUTION_FIELDS, [{"review_id": review_id, "step": "step_1", "resolver": "reader-c",
                                             "decision": 0, "reason": "Fixture resolution"}])
-    assert resolve(*paths, final, judgment)["unresolved_cases"] == 0
+    assert resolve(*paths, final, judgment, rubric=historical_rubric)["unresolved_cases"] == 0
     record = read_json(final / "results_PRIVATE.json")["results"][review_id]
     assert (record["automatic_score"], record["adjudicated_score"]) == (25, 0)
     assert record["resolutions"]["step_1"]["reason"] == "Fixture resolution"
@@ -83,13 +83,13 @@ def test_adjudication_records_disagreement_and_uses_same_paired_sample(tmp_path,
         analyze.load_data(tmp_path, "synthetic", score_mode="adjudicated", judgments_file=partial_path)
 
 
-def test_refuses_same_reviewer_or_tampered_packet(tmp_path, packet):
+def test_refuses_same_reviewer_or_tampered_packet(tmp_path, packet, historical_rubric):
     _, (key, packet_path, a, _), _ = packet
     with pytest.raises(ValueError, match="Two independent"):
-        resolve(key, packet_path, a, a, tmp_path / "out")
+        resolve(key, packet_path, a, a, tmp_path / "out", rubric=historical_rubric)
     packet_path.write_text(packet_path.read_text() + " ", encoding="utf-8")
     with pytest.raises(ValueError, match="frozen bundle"):
-        resolve(key, packet_path, a, a, tmp_path / "out")
+        resolve(key, packet_path, a, a, tmp_path / "out", rubric=historical_rubric)
 
 
 def test_rejects_legacy_source(tmp_path, prepare_historical):

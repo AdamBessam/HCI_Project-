@@ -211,7 +211,7 @@ def test_validator_checks_the_example_display(tmp_path, problems):
     wrong_result["example_display"]["result"] = "(8, 5)"
     wrong_call = problems["ps_pre"].model_dump()
     wrong_call["example_display"]["call"] = "range_sales([4, 2, 6, 1, 3], [(0, 2)])"
-    not_python = problems["tp_post1"].model_dump()
+    not_python = problems["tp_train1"].model_dump()
     not_python["example_display"]["result"] = "ten and fourteen"
 
     path = tmp_path / "problems.json"
@@ -219,7 +219,7 @@ def test_validator_checks_the_example_display(tmp_path, problems):
     out = run_validator("--file", str(path)).stdout
     assert "tp_pre: example_display.result shows (8, 5), but example.expected is [5, 8]" in out
     assert "ps_pre: example_display.call shows" in out
-    assert "tp_post1: example_display is not valid Python values" in out
+    assert "tp_train1: example_display is not valid Python values" in out
 
 
 def test_validator_rejects_repeated_and_public_hidden_inputs(tmp_path, problems):

@@ -1,21 +1,22 @@
 """Supported step contexts for the fixed study scaffolds."""
 
-PAIR_SUM = {"tp_pre", "tp_train1", "tp_post1"}
-PAIR_DATA = {"tp_pre": "prices", "tp_train1": "numbers", "tp_post1": "weights"}
-MIRROR = {"tp_train2": "word", "tp_post2": "numbers"}
+# Replacement post-tests (R17) have no semantic profile yet: scored by reference substitution and always
+# flagged for the blinded adjudication that is the proposed primary score for unaided pre/post attempts.
+GENERIC_REVIEW_TASKS = frozenset({"tp_post1", "tp_post2", "sw_post1", "ps_post1", "ps_post2"})
+
+PAIR_SUM = {"tp_pre", "tp_train1"}
+PAIR_DATA = {"tp_pre": "prices", "tp_train1": "numbers"}
+MIRROR = {"tp_train2": "word"}
 WINDOWS = {
     "sw_pre": ("steps", "total", "best", "max"),
     "sw_train1": ("visits", "window", "best", "max"),
     "sw_train2": ("visits", "window", None, None),
-    "sw_post1": ("rain", "total", "best", "max"),
     "sw_post2": ("usage", "total", "lowest", "min"),
 }
 PREFIX = {
     "ps_pre": ("sales", "day", "i", "j"),
     "ps_train1": ("expenses", "month", "a", "b"),
     "ps_train2": ("scores", "pos", "i", "j"),
-    "ps_post1": ("rain", "day", "i", "j"),
-    "ps_post2": ("visitors", "day", "i", "j"),
 }
 TUTORIAL_VALUE_PROFILES = {
     "scan including the first value": ["values[0]", "values", "i > best", "i"],

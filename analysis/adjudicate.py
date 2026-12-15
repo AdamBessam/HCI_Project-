@@ -17,7 +17,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT))
 
 from analysis import release  # noqa: E402
-from analysis.release import CONTENT, RUBRIC, RUBRIC_VERSION, TEXTS, digest, read_json  # noqa: E402
+from analysis.release import CONTENT, KNOWN_RUBRIC_VERSIONS, RUBRIC, TEXTS, digest, read_json, rubric_version  # noqa: E402
 
 STEPS = tuple(f"step_{i}" for i in range(1, 5))
 RATING_FIELDS = ("review_id", "reviewer", *STEPS, "note")
@@ -134,11 +134,11 @@ def prepare(source, out, cohort, content=CONTENT, rubric=RUBRIC, *, texts=TEXTS,
     custody.mkdir(mode=0o700)
     packet = reviewers / "packet.json"
     release_id = release.canonical_hash(manifest)
-    write_json(packet, {"release_id": release_id, "rubric_version": RUBRIC_VERSION,
+    write_json(packet, {"release_id": release_id, "rubric_version": rubric_version(rubric),
                         "rubric_sha256": digest(rubric), "records": packets})
     readable_packet(reviewers / "packet.md", packets)
     write_table(reviewers / "rating_template.csv", RATING_FIELDS, [{"review_id": row["review_id"]} for row in packets])
-    key = {"release_id": release_id, "rubric_version": RUBRIC_VERSION, "rubric_sha256": digest(rubric),
+    key = {"release_id": release_id, "rubric_version": rubric_version(rubric), "rubric_sha256": digest(rubric),
            "source_sha256": digest(source), "packet_sha256": digest(packet), "cohort": cohort,
            "release_flow": release_flow, "manual_privacy_check_ids": privacy_checks,
            "roster": roster, "entries": entries}
@@ -180,7 +180,7 @@ def resolve(key_path, packet, first, second, out, resolution_path=None, *, rubri
     if key["packet_sha256"] != digest(packet) or key["rubric_sha256"] != digest(rubric):
         raise ValueError("Review packet or scoring manual differs from the frozen bundle")
     packet_fields = read_json(packet)
-    if (key["rubric_version"] != RUBRIC_VERSION
+    if (key["rubric_version"] not in KNOWN_RUBRIC_VERSIONS or key["rubric_version"] != rubric_version(rubric)
             or any(packet_fields[field] != key[field] for field in ("release_id", "rubric_version", "rubric_sha256"))):
         raise ValueError("Review packet release differs from the frozen bundle")
     review_ids = set(key["entries"])

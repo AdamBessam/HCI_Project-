@@ -17,5 +17,10 @@ def historical_content():
 
 
 @pytest.fixture
-def prepare_historical(historical_texts, historical_content):
-    return partial(prepare, texts=historical_texts, content=historical_content)
+def historical_rubric():
+    return Path(__file__).parent / "grading_fixtures" / "semantic-rubric-draft-v1.md"
+
+
+@pytest.fixture
+def prepare_historical(historical_texts, historical_content, historical_rubric):
+    return partial(prepare, texts=historical_texts, content=historical_content, rubric=historical_rubric)

@@ -151,12 +151,14 @@ def test_cooldown_provenance_cannot_be_pooled_with_the_historical_release(study,
         analyze.load_data(malformed, "synthetic", manifest=historical, exclude_other_releases=True)
 
 
-def test_freeze_is_reproducible_without_copying_session_fields(study, historical_texts, historical_content):
+def test_freeze_is_reproducible_without_copying_session_fields(study, historical_texts, historical_content,
+                                                              historical_rubric):
     _, dump, manifest = study
     participant = dump["participants"][0]
     participant.update(data_origin="recorded", is_pilot=True)
     participant["provenance"]["is_pilot"] = True
-    frozen = release.freeze(dump, participant["session_key"], texts=historical_texts, content=historical_content)
+    frozen = release.freeze(dump, participant["session_key"], texts=historical_texts, content=historical_content,
+                            rubric=historical_rubric)
     assert frozen == manifest
     assert "plan_sha256" not in str(manifest) and "is_pilot" not in str(manifest)
 
@@ -178,7 +180,8 @@ def test_freeze_rejects_an_accelerated_rehearsal(study):
         release.freeze(dump, participant["session_key"])
 
 
-def test_adjudicated_scores_reach_all_outcomes_without_changing_training_or_exposure(tmp_path, prepare_historical):
+def test_adjudicated_scores_reach_all_outcomes_without_changing_training_or_exposure(tmp_path, prepare_historical,
+                                                                                    historical_rubric):
     dump = simulate.snapshot(*simulate.simulate(18, seed=3))
     source = tmp_path / "dump.json"
     write_json(source, dump)
@@ -203,7 +206,7 @@ def test_adjudicated_scores_reach_all_outcomes_without_changing_training_or_expo
         write_table(tmp_path / f"{reviewer}.csv", RATING_FIELDS, [{**r, "reviewer": reviewer} for r in ratings])
     out = tmp_path / "resolved"
     summary = resolve(frozen / "custody/key.json", frozen / "reviewers/packet.json",
-                      tmp_path / "a.csv", tmp_path / "b.csv", out)
+                      tmp_path / "a.csv", tmp_path / "b.csv", out, rubric=historical_rubric)
     assert summary["cases"] == 162
     judgments = out / "results_PRIVATE.json"
     automatic, auto_flow = analyze.load_data(tmp_path, "synthetic", judgments_file=judgments)

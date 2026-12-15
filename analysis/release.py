@@ -14,7 +14,17 @@ CANDIDATE = HERE / "release_manifest.json"
 CONTENT = ROOT / "content/problems.json"
 TEXTS = ROOT / "content/texts.json"
 RUBRIC = HERE / "SCORING_MANUAL.md"
-RUBRIC_VERSION = "semantic-rubric-draft-v1"
+RUBRIC_VERSION = "semantic-rubric-draft-v2"  # replacement post-tests (R17)
+# Frozen releases may name an earlier manual; its archived copy must then be supplied with --rubric.
+KNOWN_RUBRIC_VERSIONS = {"semantic-rubric-draft-v1", RUBRIC_VERSION}
+
+
+def rubric_version(path) -> str:
+    """The version named in the manual's own first line, so a record can never claim another manual."""
+    match = re.search(r"Version `(semantic-rubric-[\w.-]+)`", Path(path).read_text(encoding="utf-8"))
+    if not match or match.group(1) not in KNOWN_RUBRIC_VERSIONS:
+        raise ValueError(f"Unknown scoring manual version in {path}")
+    return match.group(1)
 PAPER_PROTOCOL = "paper-aligned-v1"
 MEASUREMENT_VERSION = "block-metrics-v1"
 PROVENANCE_VERSION = "session-provenance-v1"
@@ -139,7 +149,7 @@ def load_manifest(path=CANDIDATE):
         experiment = manifest["experiment"]
         if release_invariants(experiment, experiment["measurement_version"]) != experiment:
             raise ValueError("Unexpected or missing fields in release manifest")
-        if manifest["rubric"]["version"] != RUBRIC_VERSION:
+        if manifest["rubric"]["version"] not in KNOWN_RUBRIC_VERSIONS:
             raise ValueError("Unknown rubric version")
         fingerprint(manifest["rubric"]["sha256"], "rubric")
         canonical_hash(manifest)
@@ -175,7 +185,7 @@ def validate_materials(manifest, content=CONTENT, texts=TEXTS, rubric=RUBRIC):
     changed = differing_fields(manifest["experiment"]["content"], materials_fingerprints(content, texts))
     if changed:
         raise ValueError("Frozen task or participant material mismatch: " + ", ".join(changed))
-    if digest(rubric) != manifest["rubric"]["sha256"]:
+    if digest(rubric) != manifest["rubric"]["sha256"] or rubric_version(rubric) != manifest["rubric"]["version"]:
         raise ValueError("Scoring manual differs from the frozen release rubric")
 
 
@@ -291,7 +301,7 @@ def freeze(dump, session_key, content=CONTENT, texts=TEXTS, rubric=RUBRIC):
         raise ValueError("Freeze a completed, scored full-duration technical rehearsal on the pinned Docker runner")
     validate_attempts(witnesses[0], attempts, experiment["build"]["scoring_implementation"])
     manifest = {"manifest_version": MANIFEST_VERSION, "experiment": experiment,
-                "rubric": {"version": RUBRIC_VERSION, "sha256": digest(rubric)}}
+                "rubric": {"version": rubric_version(rubric), "sha256": digest(rubric)}}
     validate_materials(manifest, content, texts, rubric)
     return manifest
 
