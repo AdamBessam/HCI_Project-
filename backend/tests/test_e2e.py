@@ -829,7 +829,7 @@ def test_full_session_in_a_real_browser(server, browser):
         if before["step_index"] == after["step_index"] and mode in config.HINT_COOLDOWN_CONDITIONS:
             assert int(after["ts_server"]) - int(before["ts_server"]) >= round(config.HINT_COOLDOWN_SECONDS * 1000 * TIME_SCALE)
     questionnaires = [json.loads(e["payload"]) for e in events if e["type"] == "questionnaire_submitted"]
-    raw_imi = [6, 7, 5, 4, 3, 7, 2] if FULL_DURATION else [4] * 7
+    raw_imi = [6, 7, 5, 4] if FULL_DURATION else [4] * 4
     assert questionnaires == [{**{f"imi_pc_{i}": v for i, v in enumerate(raw_imi, 1)}, "manip_check": 4}] * 3
     protection_log = [(e["type"], json.loads(e["payload"])) for e in events if e["step_index"] == "2"]  # the tutorial
     assert ("copy_attempt", {"action": "context_menu", "area": "problem"}) in protection_log

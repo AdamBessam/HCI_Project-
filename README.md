@@ -171,7 +171,7 @@ The validator fails if one of the 16 problems is missing, and the app refuses to
 
 The Playwright test starts the built app in Chrome (Edge on Windows) with a disposable database. It
 creates a session through the admin page, completes all 27 steps, and checks raw attempts and logged help.
-It covers pre-test refresh, optional assistance, the percentage input, all seven IMI items, the separate
+It covers pre-test refresh, optional assistance, the percentage input, four IMI Perceived Choice items, the separate
 manipulation check and the original browser protections.
 
 ```bash
@@ -215,7 +215,7 @@ in `docs/screenshots/` and `DESIGN.md` describe the earlier interface.
 - `content/texts.json`: participant-facing texts. Restart the backend after an edit, since sessions are tied to the loaded wording.
   - Change the labels freely, but **do not rename option keys** such as `never_heard` or `weekly`: the analysis uses them.
     The validator checks them.
-  - The seven statements use the fixed `imi_pc_1` through `imi_pc_7` identifiers and the paper's order.
+  - The four statements use the fixed `imi_pc_1` through `imi_pc_4` identifiers and the original IMI order.
     Items 2, 3, 4, 5 and 7 use `8 - raw` in the derived score.
   - Keys starting with `_` are internal. The `_review` entries on consent and debrief mark drafts that still need approval.
   - Keep the existing placeholders in the headers and messages. The validator checks them.

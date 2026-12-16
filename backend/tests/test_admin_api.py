@@ -287,7 +287,7 @@ def test_scaled_session_is_always_a_pilot(admin, monkeypatch):
     assert (result["is_pilot"], result["time_scale"]) == (True, 0.1)
 
 
-def test_corrected_block_metrics_use_percentage_gain_and_seven_items(admin, problems):
+def test_corrected_block_metrics_use_percentage_gain_and_four_items(admin, problems):
     from backend.tests.api_helpers import VALID_ANSWERS
 
     token = token_of(create(admin))
@@ -301,7 +301,7 @@ def test_corrected_block_metrics_use_percentage_gain_and_seven_items(admin, prob
         elif step["type"] == "prediction":
             body = {"data": {"predicted": 60}}
         elif step["type"] == "questionnaire":
-            values = [6, 7, 5, 4, 3, 7, 2]
+            values = [6, 7, 5, 4]
             body = {"data": {**{f"imi_pc_{i}": value for i, value in enumerate(values, 1)}, "manip_check": 2}}
         else:
             body = {"data": VALID_ANSWERS.get(step["type"], {})}

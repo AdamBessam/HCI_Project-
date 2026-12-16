@@ -191,10 +191,10 @@ def check_control_items(items) -> list[str]:
             errors.append(f"{name}: text must not be empty")
         if item_id != f"imi_pc_{number}":
             errors.append(f"{name}: expected id imi_pc_{number}")
-        if item["reversed"] is not (number in {2, 3, 4, 5, 7}):
-            errors.append(f"{name}: reversed must be {str(number in {2, 3, 4, 5, 7}).lower()}")
-    if len(items) != 7:
-        errors.append("questionnaire.items must contain all seven Perceived Choice statements")
+        if item["reversed"] is not (number in {2, 3}):
+            errors.append(f"{name}: reversed must be {str(number in {2, 3}).lower()}")
+    if len(items) != 4:
+        errors.append("questionnaire.items must contain all four Perceived Choice statements")
     return errors
 
 

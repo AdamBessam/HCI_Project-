@@ -23,7 +23,7 @@ window and prefix sums). Version order and topic assignment are counterbalanced 
 | Learning gain | Post-test percentage minus the pre-test percentage for the block. Since the pilot amendment of 16 Dec 2026 each block has one new, unaided post-test (earlier builds: the mean of two). |
 | Full-solution exposure | Share of training problems where level 4 was revealed. |
 | Perceived learning | Integer percentage predicted immediately before the post-test. The gap is predicted minus actual post-test percentage. |
-| Perceived choice and manipulation check | Seven adapted IMI statements and a separate manipulation check, all rated 1–7 (§9). |
+| Perceived choice and manipulation check | Four adapted IMI Perceived Choice statements and a separate manipulation check, all rated 1–7 (§9). |
 | Help-seeking | The same event records help in every condition, including level shown, problem and timestamps (§10). |
 
 Help is optional throughout training. The tutor uses the existing stored content in each condition. The
@@ -276,9 +276,7 @@ each technique, and frequency of using AI tools in coursework.
 Prediction is submitted as `{"predicted": integer}`. The entry starts empty and the server accepts whole
 numbers from 0 to 100 inclusive. The question uses the upcoming two-problem post-test percentage.
 
-The seven adapted IMI Perceived Choice statements in `content/texts.json` reproduce the paper's wording
-and order. The API stores raw values under `imi_pc_1` through `imi_pc_7`. In derived scoring, reverse
-items 2, 3, 4, 5 and 7 with `8 - raw`, then average the seven values. The separate `manip_check` asks
+The four adapted IMI Perceived Choice statements in `content/texts.json` use the original IMI wording and order (the three most redundant of the seven original items were dropped). The API stores raw values under `imi_pc_1` through `imi_pc_4`. In derived scoring, reverse items 2 and 3 with `8 - raw`, then average the four values. The separate `manip_check` asks
 “How much did the tutor let you decide what to do next?” Each Perceived Choice item uses “not at all
 true” to “very true”. The manipulation check uses “not at all” to “completely”. All eight responses
 are required. The historical `pc_1` through `pc_3` responses belong to a different instrument.
@@ -302,7 +300,7 @@ keeps pilot, synthetic, legacy and study cohorts distinct.
 - Group by session and block. Use `pre` and `post` attempt roles to compute the respective scores on
   the same 0–100 scale. Use the actual number of scheduled problems when deciding completeness.
 - Derive learning gain as `post_score - pre_score` and calibration as `predicted - post_score`.
-- Compute Perceived Choice from the seven raw values and reversal flags. Retain the manipulation check separately.
+- Compute Perceived Choice from the four raw values and reversal flags. Retain the manipulation check separately.
 - Compute help counts, initial help latency, highest revealed level and first-request level-4 events
   from `help_requested` in every corrected condition. Read historic chat and lock events only for their own protocols.
 - Carry `protocol_version` and `is_pilot` into exports. Filter analyses by both fields.

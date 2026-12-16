@@ -121,7 +121,7 @@ def validated_block(row):
             or (forms == 1 and math.isfinite(post2))
             or (math.isfinite(post) and not same_measure((post1 + post2) / 2 if forms == 2 else post1, post))):
         raise ValueError("Post-test mean does not match the two rubric scores")
-    raw_items = [number(row[f"imi_pc_{i}"]) for i in range(1, 8)]
+    raw_items = [number(row[f"imi_pc_{i}"]) for i in range(1, 5)]
     valid_imi = all(value in range(1, 8) for value in raw_items)
     imi = sum(value if index in (1, 6) else 8 - value for index, value in enumerate(raw_items, 1)) / 7
     expected = {
