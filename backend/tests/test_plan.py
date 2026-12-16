@@ -34,13 +34,13 @@ def test_block_steps_carry_the_assignment():
 
 
 def test_problem_ids_follow_the_subtopics():
-    plan = build_plan(assign(7)[2])  # order A, rotation 1: sliding_window, prefix_sums, two_pointers
+    plan = build_plan(assign(7)[2])  # order A, rotation 1: lists, strings, loops
     problem_ids = [step["problem_id"] for step in plan if step["problem_id"]]
     assert problem_ids == [
         "tutorial",
-        "sw_pre", "sw_train1", "sw_train2", "sw_post1",
-        "ps_pre", "ps_train1", "ps_train2", "ps_post1",
-        "tp_pre", "tp_train1", "tp_train2", "tp_post1",
+        "ls_pre", "ls_train1", "ls_train2", "ls_post1",
+        "st_pre", "st_train1", "st_train2", "st_post1",
+        "lp_pre", "lp_train1", "lp_train2", "lp_post1",
     ]
 
 

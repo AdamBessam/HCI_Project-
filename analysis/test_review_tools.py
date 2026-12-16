@@ -29,9 +29,9 @@ def test_pilot_gates_report_every_gate(simulated):
 def test_pilot_gates_flag_a_problem_that_mostly_times_out(simulated):
     dump = json.loads(json.dumps(simulated))
     for attempt in dump["attempts"]:
-        attempt["submit_reason"] = "timeout" if attempt["problem_id"] == "sw_pre" else "submit"
+        attempt["submit_reason"] = "timeout" if attempt["problem_id"] == "ls_pre" else "submit"
     gate = dict((name, (result, detail)) for name, result, detail in pilot_gates.gates(dump))["1. Timeouts"]
-    assert gate[0] == "REVIEW" and "sw_pre" in gate[1]
+    assert gate[0] == "REVIEW" and "ls_pre" in gate[1]
 
 
 def test_model_recovers_an_injected_gain_difference(simulated):

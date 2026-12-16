@@ -16,7 +16,8 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-TOPIC_PREFIXES = {"tp": "two_pointers", "sw": "sliding_window", "ps": "prefix_sums"}
+TOPIC_PREFIXES = {"lp": "loops", "ls": "lists", "st": "strings",  # since 16 Dec 2026
+                  "tp": "two_pointers", "sw": "sliding_window", "ps": "prefix_sums"}  # earlier builds
 
 
 def form(attempt):

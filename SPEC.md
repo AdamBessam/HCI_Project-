@@ -184,12 +184,10 @@ Each problem is a Python function with **exactly 4 blanks**. Each blank is one s
 
 ### 7.2 The 15 study problems + tutorial (examples are verified)
 
-> **Pilot amendment of 16 Dec 2026.** The table below describes the earlier content. The current content
-> (`content/problems.json`, 12 study problems + tutorial) has one post-test per topic (`*_post1`; the `*_post2`
-> problems were dropped), simpler code scaffolds (one short step per blank, no tuple updates, generator expressions
-> or inline conditionals), a new two-pointers post-test (`tp_post1` Best pair within budget), and the prefix-sums
-> pre-test and post-test (`ps_pre`, `ps_post1`) as quizzes of four multiple-choice questions (25 points each, scored
-> by the answer key). Practice problems stay code with the tutor and offer one optional extra minute.
+> **Pilot amendment of 16 Dec 2026.** The table below describes the earlier content (two pointers, sliding window,
+> prefix sums). The current content (`content/problems.json`, 12 study problems + tutorial) teaches three beginner
+> topics: loops (`lp_*`), lists (`ls_*`) and strings (`st_*`), each with a pre-test, two practice problems and one
+> post-test, all as code with four short blanks. Practice problems offer one optional extra minute.
 > See `docs/pilot-amendment-2026-12-16.md`.
 
 The plan uses the existing three pre-tests. See the [content review](docs/content-review.md) for comparability and approval decisions.

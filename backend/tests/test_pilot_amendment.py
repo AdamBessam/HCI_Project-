@@ -21,42 +21,39 @@ def test_one_post_test_per_block():
         assert [step["problem_id"] for step in steps if step["type"] == "post_test"][0].endswith("_post1")
 
 
-def test_prefix_sums_tests_are_quizzes_and_practice_stays_code(problems):
-    assert [pid for pid, p in problems.items() if p.is_quiz] == ["ps_pre", "ps_post1"]
-    assert not problems["ps_train1"].is_quiz and not problems["ps_train2"].is_quiz
+QUIZ = {
+    "id": "x_pre", "subtopic": None, "role": "pre", "kind": "quiz", "title": "Example quiz",
+    "statement": "Answer the four questions.",
+    "questions": [{"prompt": f"Question {i}", "options": ["a", "b", "c", "d"], "answer": i % 4} for i in range(4)],
+    "reference_blanks": ["0", "1", "2", "3"], "hints": None, "review_status": "draft",
+}
 
 
-def test_quiz_scores_25_per_correct_answer(problems):
-    quiz = problems["ps_pre"]
-    key = quiz.reference_blanks
-    assert score_answers(quiz, key).score == 100
+def test_current_content_is_beginner_code_only(problems):
+    """Team decision (16 Dec 2026): loops, lists and strings, all as short code blanks, no quiz."""
+    assert {p.subtopic for p in problems.values()} == {None, "loops", "lists", "strings"}
+    assert not any(p.is_quiz for p in problems.values())
+
+
+def test_quiz_format_stays_available_and_scores_25_per_answer():
+    quiz = Problem.model_validate(QUIZ)
+    assert score_answers(quiz, quiz.reference_blanks).score == 100
     assert score_answers(quiz, [""] * NUM_BLANKS).score == 0
-    one_wrong = [key[0], key[1], key[2], str((int(key[3]) + 1) % 4)]
-    result = score_answers(quiz, one_wrong)
+    result = score_answers(quiz, ["0", "1", "2", "0"])
     assert (result.score, result.step_results, result.needs_review) == (75, [True, True, True, False], False)
+    payload = public_problem(quiz)
+    assert payload["kind"] == "quiz" and all(set(q) == {"prompt", "options"} for q in payload["questions"])
+    assert run_example(quiz, ["0"] * NUM_BLANKS)["error"]
 
 
-def test_quiz_payload_hides_the_answers(problems):
-    payload = public_problem(problems["ps_post1"])
-    assert payload["kind"] == "quiz" and len(payload["questions"]) == NUM_BLANKS
-    assert all(set(question) == {"prompt", "options"} for question in payload["questions"])
-    assert run_example(problems["ps_post1"], ["0"] * NUM_BLANKS)["error"]
-
-
-def test_matched_quiz_answers_are_in_different_positions(problems):
-    pre, post = problems["ps_pre"].questions, problems["ps_post1"].questions
-    assert all(a.answer != b.answer for a, b in zip(pre, post))
-
-
-def test_quiz_needs_four_questions_and_no_code_fields(problems):
-    raw = problems["ps_pre"].model_dump()
+def test_quiz_needs_four_questions_and_no_code_fields():
     with pytest.raises(ValueError):
-        Problem.model_validate({**raw, "questions": raw["questions"][:3], "reference_blanks": raw["reference_blanks"][:3]})
+        Problem.model_validate({**QUIZ, "questions": QUIZ["questions"][:3], "reference_blanks": ["0", "1", "2"]})
     with pytest.raises(ValueError):
-        Problem.model_validate({**raw, "skeleton": "def f():\n    {{0}}\n"})
+        Problem.model_validate({**QUIZ, "skeleton": "def f():\n    {{0}}\n"})
 
 
-@pytest.mark.parametrize("problem_id", [pid for pid in EXPECTED_PROBLEM_IDS if pid not in ("tutorial", "ps_pre", "ps_post1")])
+@pytest.mark.parametrize("problem_id", [pid for pid in EXPECTED_PROBLEM_IDS if pid != "tutorial"])
 def test_simpler_code_problems(problems, problem_id):
     problem = problems[problem_id]
     assert not has_semantic_profile(problem)  # new skeletons: reference substitution, then blind review
@@ -71,7 +68,7 @@ def test_simpler_code_problems(problems, problem_id):
 
 
 def test_no_post_test_repeats_its_pre_test(problems):
-    for prefix in ("tp", "sw"):
+    for prefix in ("lp", "ls", "st"):
         pre, post = problems[f"{prefix}_pre"], problems[f"{prefix}_post1"]
         assert pre.function_name != post.function_name and pre.statement != post.statement
         assert pre.reference_blanks != post.reference_blanks

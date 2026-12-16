@@ -29,7 +29,7 @@ SUBTOPIC_BY_PREFIX = {prefix: subtopic for subtopic, prefix in PROBLEM_PREFIX.it
 
 
 def expected_subtopic_and_role(problem_id: str):
-    """'sw_train1' -> ('sliding_window', 'train');  'tutorial' -> (None, 'tutorial')."""
+    """'ls_train1' -> ('lists', 'train');  'tutorial' -> (None, 'tutorial')."""
     if problem_id == "tutorial":
         return None, "tutorial"
     prefix, suffix = problem_id.split("_", 1)
@@ -78,7 +78,8 @@ class Problem(BaseModel):
     model_config = ConfigDict(extra="forbid")  # a typo in a field name is an error
 
     id: str
-    subtopic: Literal["two_pointers", "sliding_window", "prefix_sums"] | None  # None for the tutorial
+    # None for the tutorial; the last three are the topics of the earlier builds (kept to read their content).
+    subtopic: Literal["loops", "lists", "strings", "two_pointers", "sliding_window", "prefix_sums"] | None
     role: Literal["pre", "train", "post", "tutorial"]
     # "code": fill 4 blanks in a Python skeleton. "quiz": answer 4 multiple-choice questions (pilot amendment of
     # 16 Dec 2026, used for the prefix-sums pre-test and post-test). Each blank or question is worth 25 points; a

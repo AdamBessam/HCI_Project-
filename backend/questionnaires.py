@@ -8,7 +8,7 @@ they are defined in texts.json (each with an `id` and a `reversed` flag) so the 
 What each screen sends as `data` (all fields required unless noted):
     consent        {"agreed": true}
     background     {"years_programming": 0-60 (decimals allowed), "python_level": 1-5,
-                    "know_two_pointers" / "know_sliding_window" / "know_prefix_sums": FAMILIARITY_VALUES,
+                    "know_loops" / "know_lists" / "know_strings": FAMILIARITY_VALUES,
                     "ai_use": AI_USE_VALUES}
     prediction     {"predicted": integer}   (0–100 percent, inclusive)
     questionnaire  {"<item id>": 1-7 for each perceived-control item (e.g. "imi_pc_1"),
@@ -19,7 +19,7 @@ What each screen sends as `data` (all fields required unless noted):
 
 from backend.content import study_texts
 
-TECHNIQUES = ["two_pointers", "sliding_window", "prefix_sums"]
+TECHNIQUES = ["loops", "lists", "strings"]  # the topics of the three parts (16 Dec 2026)
 FAMILIARITY_VALUES = ["never_heard", "heard", "used"]
 AI_USE_VALUES = ["never", "monthly", "weekly", "daily"]
 

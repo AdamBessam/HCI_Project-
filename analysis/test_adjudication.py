@@ -7,6 +7,14 @@ from analysis.adjudicate import (RATING_FIELDS, RESOLUTION_FIELDS, blind_blank, 
                                  write_json, write_table)
 
 
+@pytest.fixture(autouse=True)
+def historical_topics(monkeypatch):
+    """These checks use the frozen historical release, whose content has the earlier topics."""
+    original = simulate.simulate
+    monkeypatch.setattr(simulate, "simulate",
+                        lambda n, seed=1, topics=simulate.LEGACY_SUBTOPICS: original(n, seed, topics))
+
+
 def generated_dump():
     dump = simulate.snapshot(*simulate.simulate(2))
     for attempt in dump["attempts"]:
@@ -153,6 +161,7 @@ def test_quiz_attempts_are_scored_by_the_answer_key_without_reviewers(tmp_path):
     for name, reviewer in (("a.csv", "reader-a"), ("b.csv", "reader-b")):
         write_table(tmp_path / name, RATING_FIELDS, [{"review_id": "code-case", "reviewer": reviewer, "step_1": 1,
                                                        "step_2": 1, "step_3": 0, "step_4": 0, "note": ""}])
+
     summary = resolve(key, packet, tmp_path / "a.csv", tmp_path / "b.csv", tmp_path / "out", rubric=rubric)
     assert (summary["cases"], summary["objective_cases"], summary["unresolved_cases"]) == (1, 1, 0)
     results = read_json(tmp_path / "out" / "results_PRIVATE.json")["results"]

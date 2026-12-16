@@ -13,17 +13,17 @@ sys.path.insert(0, str(ROOT))
 
 from analysis import release  # noqa: E402
 from backend.content import load_problems  # noqa: E402
-from backend.counterbalance import assign, blocks_for  # noqa: E402
+from backend.counterbalance import LEGACY_SUBTOPICS, SUBTOPICS, assign  # noqa: E402,F401  (LEGACY_SUBTOPICS: for callers)
 from backend.export import PARTICIPANT_COLUMNS, to_csv  # noqa: E402
 from backend.metrics import BLOCK_COLUMNS, IMI_ITEMS, IMI_POSITIVE, MEASUREMENT_VERSION, PAPER_PROTOCOL, perceived_control  # noqa: E402
-from backend.plan import PROBLEM_PREFIX, build_plan  # noqa: E402
+from backend.plan import ALL_PROBLEM_PREFIXES as PROBLEM_PREFIX, build_plan  # noqa: E402
 
 EFFECTS = {
     "answer_first": {"gain": 10, "solution": .72, "bias": 13, "control": 3.2, "check": 2.8},
     "system": {"gain": 24, "solution": .32, "bias": 2, "control": 3.7, "check": 3.2},
     "learner": {"gain": 18, "solution": .48, "bias": 6, "control": 5.2, "check": 5.9},
 }
-TOPIC_DIFFICULTY = {"two_pointers": 8, "sliding_window": 0, "prefix_sums": -8}
+TOPIC_DIFFICULTY = {"loops": 8, "lists": 0, "strings": -8, "two_pointers": 8, "sliding_window": 0, "prefix_sums": -8}
 
 
 def bounded(value, low, high):
@@ -58,11 +58,11 @@ def help_columns(version, chance, rng):
     }
 
 
-def simulate(n, seed=1):
+def simulate(n, seed=1, topics=SUBTOPICS):
     rng = np.random.default_rng(seed)
     participants, blocks = [], []
     for number in range(1, n + 1):
-        order_letter, rotation, assignment = assign(number)
+        order_letter, rotation, assignment = assign(number, topics)
         code = f"SIM{number:03d}"
         skill = rng.normal()
         session = {"session_key": f"synthetic-{seed}-{number}", "participant_code": code, "number": number,
@@ -115,9 +115,13 @@ def snapshot(participants, blocks, manifest=None):
     manifest = manifest or release.load_manifest()
     stamped, attempts = [], []
     problems = load_problems()
+    if any(person[f"block{i}_subtopic"] in LEGACY_SUBTOPICS for person in participants for i in (1, 2, 3)):
+        # Sessions with the earlier topics answer the problems of the historical release.
+        problems = load_problems(Path(__file__).parent / "grading_fixtures" / "semantic-context-v1-problems.json")
     block_rows = {(row["session_key"], row["block_index"]): row for row in blocks}
     for person in participants:
-        plan = build_plan(blocks_for(person["order_letter"], person["rotation"]), person["time_scale"])
+        plan = build_plan([(person[f"block{i}_version"], person[f"block{i}_subtopic"]) for i in (1, 2, 3)],
+                          person["time_scale"])
         provenance = copy.deepcopy(manifest["experiment"])
         # Use the timers frozen in the release, not the app's current ones.
         base_limits = provenance["runtime"]["base_time_limits_s"]

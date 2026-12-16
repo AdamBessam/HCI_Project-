@@ -2,7 +2,7 @@
 
 A step is a plain dict:
     {"index": 4, "type": "training", "block_index": 1, "version": "system",
-     "subtopic": "sliding_window", "problem_id": "sw_train1", "time_limit_s": 240.0}
+     "subtopic": "lists", "problem_id": "ls_train1", "time_limit_s": 240.0}
 
 `time_limit_s` is already multiplied by TIME_SCALE, and is None for untimed steps.
 Only steps with a `problem_id` have an enforced timer; the break countdown is soft.
@@ -19,11 +19,19 @@ TIME_LIMITS = {
 
 # Each subtopic has one pre-test, two training problems and one post-test problem (pilot amendment of 16 Dec 2026:
 # post-test 2 was dropped to shorten the session; older sessions keep the two post-tests stored in their plan).
+# Beginner topics since 16 Dec 2026 (team decision after the test session): one topic per part.
 PROBLEM_PREFIX = {
+    "loops": "lp",  # for-loops with a running total or count
+    "lists": "ls",  # building a new list with append
+    "strings": "st",  # looping over the characters of a word
+}
+# Topics of the earlier builds. Sessions recorded with them keep their stored plan and still analyse correctly.
+LEGACY_PROBLEM_PREFIX = {
     "two_pointers": "tp",
     "sliding_window": "sw",
     "prefix_sums": "ps",
 }
+ALL_PROBLEM_PREFIXES = {**PROBLEM_PREFIX, **LEGACY_PROBLEM_PREFIX}
 
 
 def make_step(step_type, time_scale, block_index=None, version=None, subtopic=None, problem_id=None):
@@ -40,7 +48,7 @@ def make_step(step_type, time_scale, block_index=None, version=None, subtopic=No
 
 def block_steps(block_index, version, subtopic, time_scale):
     """The 7 steps of one block."""
-    prefix = PROBLEM_PREFIX[subtopic]
+    prefix = ALL_PROBLEM_PREFIXES[subtopic]
 
     def step(step_type, problem_id=None):
         return make_step(step_type, time_scale, block_index, version, subtopic, problem_id)

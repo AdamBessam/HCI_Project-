@@ -10,7 +10,7 @@ def test_first_participant():
     assert assign(1) == (
         "A",
         0,
-        [("answer_first", "two_pointers"), ("system", "sliding_window"), ("learner", "prefix_sums")],
+        [("answer_first", "loops"), ("system", "lists"), ("learner", "strings")],
     )
 
 
@@ -20,9 +20,9 @@ def test_order_and_rotation_formulas():
 
 
 def test_rotation_shifts_left():
-    assert rotated_subtopics(0) == ["two_pointers", "sliding_window", "prefix_sums"]
-    assert rotated_subtopics(1) == ["sliding_window", "prefix_sums", "two_pointers"]
-    assert rotated_subtopics(2) == ["prefix_sums", "two_pointers", "sliding_window"]
+    assert rotated_subtopics(0) == ["loops", "lists", "strings"]
+    assert rotated_subtopics(1) == ["lists", "strings", "loops"]
+    assert rotated_subtopics(2) == ["strings", "loops", "lists"]
 
 
 def test_orders_are_the_six_permutations():
@@ -57,9 +57,9 @@ def test_override_uses_the_same_rule():
     order_letter, rotation, blocks = assign(11)
     assert blocks_for(order_letter, rotation) == blocks
     assert blocks_for("D", 2) == [
-        ("system", "prefix_sums"),
-        ("learner", "two_pointers"),
-        ("answer_first", "sliding_window"),
+        ("system", "strings"),
+        ("learner", "loops"),
+        ("answer_first", "lists"),
     ]
 
 

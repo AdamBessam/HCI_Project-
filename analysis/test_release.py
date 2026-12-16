@@ -9,6 +9,14 @@ from analysis import analyze, release, simulate
 from analysis.adjudicate import RATING_FIELDS, resolve, write_json, write_table
 
 
+@pytest.fixture(autouse=True)
+def historical_topics(monkeypatch):
+    """These checks use the frozen historical release, whose content has the earlier topics."""
+    original = simulate.simulate
+    monkeypatch.setattr(simulate, "simulate",
+                        lambda n, seed=1, topics=simulate.LEGACY_SUBTOPICS: original(n, seed, topics))
+
+
 @pytest.fixture
 def study(tmp_path):
     manifest = release.load_manifest()
@@ -232,6 +240,7 @@ def test_adjudicated_scores_reach_all_outcomes_without_changing_training_or_expo
                                  "matched_learning_gain", "gap", "absolute_gap")] == [
             pre, post1, post, post-pre, post1-pre, gap, abs(gap),
         ] and math.isnan(row["post2_score"])
+
         for preserved in ("train_score", "full_solution_share", "help_requests", "predicted", "perceived_control", "manip_check"):
             assert row[preserved] == raw[preserved]
         assert row["unaided_score_source"] == "adjudicated" and row["training_score_source"] == "automatic"

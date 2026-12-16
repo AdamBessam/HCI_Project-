@@ -7,7 +7,7 @@ from sqlmodel import Session, col, select
 from backend import config, llm
 from backend.models import Attempt, Event, Participant, StepResponse
 
-from backend.plan import PROBLEM_PREFIX
+from backend.plan import ALL_PROBLEM_PREFIXES, LEGACY_PROBLEM_PREFIX, PROBLEM_PREFIX
 
 PAPER_PROTOCOL = "paper-aligned-v1"
 LEGACY_PROTOCOL = "legacy-unversioned"
@@ -367,7 +367,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         for role, (_, suffixes) in PHASES.items():
             if role == "post" and post_count == 1:
                 suffixes = suffixes[:1]
-            expected = [f"{PROBLEM_PREFIX[subtopic]}_{suffix}" for suffix in suffixes]
+            expected = [f"{ALL_PROBLEM_PREFIXES[subtopic]}_{suffix}" for suffix in suffixes]
             if not corrected and role == "pre":
                 expected = []
             metrics, observations[role] = phase_metrics(plan, block_attempts, role, expected, skipped)
@@ -403,8 +403,8 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
             ("screenshot_key", protections["screenshot_key_count"]), ("paste_blocked", protections["paste_blocked_count"]),
             ("fullscreen_exit", protections["fullscreen_exit_count"]),
         ) if present]
-        post1_id = f"{PROBLEM_PREFIX[subtopic]}_post1"
-        post2_id = f"{PROBLEM_PREFIX[subtopic]}_post2"
+        post1_id = f"{ALL_PROBLEM_PREFIXES[subtopic]}_post1"
+        post2_id = f"{ALL_PROBLEM_PREFIXES[subtopic]}_post2"
         post1, post2 = [observations["post"].get(problem_id) for problem_id in (post1_id, post2_id)]
         post_solved = solved_count([a.score for a in observations["post"].values()], phases["post_expected"]) if phases["post_complete"] else None
         phases_complete = all(phases[f"{role}_complete"] for role in PHASES)
@@ -437,7 +437,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         participant.status == "completed" and not skipped and len(rows) == 3
         and all(row["block_complete"] for row in rows)
         and {row["version"] for row in rows} == {"answer_first", "system", "learner"}
-        and {row["subtopic"] for row in rows} == set(PROBLEM_PREFIX)
+        and {row["subtopic"] for row in rows} in (set(PROBLEM_PREFIX), set(LEGACY_PROBLEM_PREFIX))
     )
     for row in rows:
         row["session_complete"] = session_complete

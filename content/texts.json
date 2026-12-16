@@ -82,7 +82,7 @@
     "_review": "Data handling filled in by the team; awaiting the instructor's approval. Remove this line once approved.",
     "title": "Information and consent",
     "paragraphs": [
-      "You are invited to take part in a study about how students learn programming techniques with a tutor. We expect the session to take about 65 minutes.",
+      "You are invited to take part in a study about how students learn Python basics with a tutor. We expect the session to take about 65 minutes.",
       "In each of the three parts, you will complete a timed pre-test without the tutor, practise with optional tutor help, predict your post-test score and take a timed post-test without the tutor. You will answer questions about your programming background and the tutor.",
       "The app saves your answers and comments, scores, timing, tutor requests and logs of actions such as leaving the study window, attempting to paste or pressing PrintScreen. These records are linked to a study code and session identifier. The app does not ask for your name. Please leave names and contact details out of your answers and comments.",
       "Taking part is voluntary. You can stop at any time without giving a reason. Tell the experimenter if you want to stop or request withdrawal of your data. Keep the study code and session identifier if you want the team to locate your records later.",
@@ -109,16 +109,16 @@
     "python_level_label": "How would you rate your Python level?",
     "python_level_min": "beginner",
     "python_level_max": "expert",
-    "techniques_label": "How well do you know these techniques?",
+    "techniques_label": "How comfortable are you with these Python basics?",
     "techniques": {
-      "two_pointers": "Two pointers",
-      "sliding_window": "Sliding window",
-      "prefix_sums": "Prefix sums"
+      "loops": "Loops (for)",
+      "lists": "Building lists",
+      "strings": "Working with strings"
     },
     "familiarity_options": {
-      "never_heard": "Never heard of it",
-      "heard": "Heard of it",
-      "used": "Have used it"
+      "never_heard": "Never used it",
+      "heard": "Used it a little",
+      "used": "Use it often"
     },
     "ai_use_label": "How often do you use AI tools (ChatGPT, Copilot...) for coursework?",
     "ai_use_options": {
@@ -138,7 +138,7 @@
       {
         "heading": "Three parts",
         "paragraphs": [
-          "The session has three parts. Each part is about a different programming technique, and they all follow the same steps. There is a short break before the last part."
+          "The session has three parts. Each part is about a different Python basic (loops, lists, strings), and they all follow the same steps. There is a short break before the last part."
         ]
       },
       {
@@ -158,7 +158,6 @@
           "Type in the four outlined blanks. The rest of the Python code is fixed. Use Tab to move forward or Shift+Tab to move back.",
           "Once all four blanks are filled, select Run or press Ctrl+Enter (Command+Enter also works on Mac). The output shows the returned value or an error. Compare the returned value with the one in the example. Run only checks the example; your answer is also checked on other cases. Each blank is scored on the method described in the task, not only on the final result.",
           "Select Submit when you’re ready. You can submit a partial answer. When the timer reaches zero, your answer is submitted for you. The next step opens automatically.",
-          "In one part, the pre-test and the post-test are four multiple-choice questions instead of blanks: choose one answer per question. Each correct answer is worth 25%.",
           "A blank can hold an expression or a Python statement, depending on the surrounding code. For example, label = \"notebook\" is one statement."
         ]
       },
@@ -208,7 +207,7 @@
 
   "prediction": {
     "question": "What score do you think you will get on the next test?",
-    "unit_instruction": "Next you will solve 1 exercise on your own, without the tutor. It has 4 blanks or 4 questions, and each correct one is worth 25%. Type a whole number from 0 (nothing correct) to 100 (everything correct).",
+    "unit_instruction": "Next you will solve 1 exercise on your own, without the tutor. It has 4 blanks, and each correct blank is worth 25%. Type a whole number from 0 (nothing correct) to 100 (everything correct).",
     "input_label": "My expected score (0–100)"
   },
 
@@ -237,7 +236,7 @@
   "break": {
     "title": "Short break",
     "text": "Great work: two of the three parts are done, only one is left. Take a two-minute break to stand up, stretch or relax. You can resume early or take a little longer.",
-    "next": "Next: Part 3, the last part. It is about a new technique and starts with a short timed pre-test. The timer starts only when you press “Start Part 3”.",
+    "next": "Next: Part 3, the last part. It is about a new Python basic and starts with a short timed pre-test. The timer starts only when you press “Start Part 3”.",
     "over": "The countdown has ended. The session will wait here until you start Part 3."
   },
 
@@ -247,7 +246,7 @@
     "title": "Part 1 is complete",
     "paragraphs": [
       "Well done: one of the three parts is complete, about a third of the session. You can take a moment before you continue.",
-      "Part 2 is about a new programming technique, and the tutor works differently. It starts with a short timed pre-test without the tutor."
+      "Part 2 is about a new Python basic, and the tutor works differently. It starts with a short timed pre-test without the tutor."
     ],
     "timer_note": "The timer starts only when you press “Begin Part 2”.",
     "button": "Begin Part 2"

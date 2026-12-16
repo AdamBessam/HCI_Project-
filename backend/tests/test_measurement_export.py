@@ -14,7 +14,7 @@ def test_export_join_keys_raw_records_and_token_redaction():
     engine = create_engine("sqlite://")
     SQLModel.metadata.create_all(engine)
     with Session(engine) as db:
-        blocks = [("answer_first", "two_pointers"), ("system", "sliding_window"), ("learner", "prefix_sums")]
+        blocks = [("answer_first", "loops"), ("system", "lists"), ("learner", "strings")]
         token = "fixture-private-bearer-76"
         participant = Participant(code="T01", token=token, number=1, order_letter="A", rotation=0,
                                   blocks=blocks, plan=build_plan(blocks), created_at_ms=0, status="in_progress",

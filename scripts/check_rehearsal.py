@@ -272,9 +272,9 @@ def check_rehearsal(directory, frontend, expected_scale, expected_cooldown=("sys
             assert event["step_index"] == attempt["step_index"] and event["problem_id"] == attempt["problem_id"]
             assert all(payload[key] == attempt[key] for key in
                        ("scorer_version", "grading_context", "review_reasons", "score_provisional"))
-        inclusive = next(a for a in results.values() if a["problem_id"] == "ps_pre")
+        inclusive = next(a for a in results.values() if a["problem_id"] == "st_pre")
         assert inclusive["score"] == 100 and inclusive["grading_context"] == "inclusive prefix indexed from zero"
-        conflict = next(a for a in results.values() if a["problem_id"] == "tp_train2")
+        conflict = next(a for a in results.values() if a["problem_id"] == "lp_train2")
         assert conflict["score_provisional"] and conflict["full_program_passed"] and conflict["score"] == 75
         assert "unsupported syntax" in conflict["review_reasons"]
     submissions = {e["step_index"]: e["payload"] for e in events if e["type"] == "problem_submitted"}

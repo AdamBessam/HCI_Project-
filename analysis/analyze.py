@@ -27,8 +27,14 @@ PAPER_PROTOCOL = release.PAPER_PROTOCOL
 MEASUREMENT_VERSION = release.MEASUREMENT_VERSION
 VERSIONS = ("answer_first", "system", "learner")
 VERSION_LABELS = ("Answer-first", "System", "Learner")
-TOPICS = ("two_pointers", "sliding_window", "prefix_sums")
-TOPIC_PREFIXES = dict(zip(TOPICS, ("tp", "sw", "ps")))
+TOPICS = ("loops", "lists", "strings")  # beginner topics since 16 Dec 2026
+LEGACY_TOPICS = ("two_pointers", "sliding_window", "prefix_sums")  # earlier builds
+TOPIC_PREFIXES = {**dict(zip(TOPICS, ("lp", "ls", "st"))), **dict(zip(LEGACY_TOPICS, ("tp", "sw", "ps")))}
+
+
+def topic_set(rows):
+    """The topics of the build these blocks were recorded with."""
+    return LEGACY_TOPICS if any(row["subtopic"] in LEGACY_TOPICS for row in rows) else TOPICS
 CENTRAL_PAIR = ("system", "learner")
 PAIRS = (CENTRAL_PAIR, ("answer_first", "system"), ("answer_first", "learner"))
 NAN = math.nan
@@ -215,7 +221,8 @@ def load_data(data_dir, origin="real", completeness="complete", *, manifest=None
                 if order_letter not in tuple("ABCDEF") or type(rotation) is not int or rotation not in range(3):
                     raise ValueError("Unknown assigned order or rotation")
                 order = tuple(itertools.permutations(VERSIONS))["ABCDEF".index(order_letter)]
-                topics = TOPICS[rotation:] + TOPICS[:rotation]
+                era = topic_set(rows)
+                topics = era[rotation:] + era[:rotation]
                 for raw in rows:
                     index = raw["block_index"]
                     if (index not in (1, 2, 3) or raw["version"] != order[index - 1] or raw["subtopic"] != topics[index - 1]
@@ -492,7 +499,7 @@ def counts_by_assignment(flow, blocks):
 
 def phase_quality(blocks):
     output = []
-    for version, topic, role in itertools.product(VERSIONS, TOPICS, PHASES):
+    for version, topic, role in itertools.product(VERSIONS, topic_set(blocks), PHASES):
         rows = [row for row in blocks if row["version"] == version and row["subtopic"] == topic]
         scores = [row[f"{role}_score"] for row in rows if math.isfinite(row[f"{role}_score"])]
         output.append({"version": version, "subtopic": topic, "phase": role, "assigned_blocks": len(rows),
@@ -507,7 +514,7 @@ def phase_quality(blocks):
 
 def form_quality(blocks):
     rows = []
-    for version, topic, form in itertools.product(VERSIONS, TOPICS, ("pre", "post1", "post2")):
+    for version, topic, form in itertools.product(VERSIONS, topic_set(blocks), ("pre", "post1", "post2")):
         measure = f"{form}_score"
         assigned = [row for row in blocks if row["version"] == version and row["subtopic"] == topic]
         scores = [row[measure] for row in assigned if math.isfinite(row[measure])]

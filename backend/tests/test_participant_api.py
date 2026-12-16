@@ -37,8 +37,8 @@ def test_participants_get_the_next_number_and_default_assignment(engine, clock):
 
 def test_assignment_can_be_overridden(engine, clock):
     participant = new_participant(engine, order_letter="F", rotation=2)
-    assert participant.blocks == [["learner", "prefix_sums"], ["system", "two_pointers"], ["answer_first", "sliding_window"]]
-    assert [step["problem_id"] for step in participant.plan[3:6]] == ["ps_pre", None, "ps_train1"]
+    assert participant.blocks == [["learner", "strings"], ["system", "loops"], ["answer_first", "lists"]]
+    assert [step["problem_id"] for step in participant.plan[3:6]] == ["st_pre", None, "st_train1"]
 
 
 # --- state -----------------------------------------------------------------------------------
@@ -161,12 +161,12 @@ def test_training_has_240_seconds(client, token):
 
 def test_pre_test_submission_and_refresh(client, engine, token, clock, problems):
     current = go_to_step(client, token, "pre_test")
-    assert current["problem"]["id"] == "tp_pre"
+    assert current["problem"]["id"] == "lp_pre"
     assert current["remaining_ms"] == 180_000
     assert current["tutor"] is None
     clock.advance(179.999)
     assert state(client, token)["remaining_ms"] == 1
-    answers = problems["tp_pre"].reference_blanks
+    answers = problems["lp_pre"].reference_blanks
     response = submit(client, token, current["step"]["index"], answers=answers)
     assert response.json()["step"]["type"] == "version_intro"
     [attempt] = query(engine, Attempt, role="pre")
@@ -178,7 +178,7 @@ def test_pre_test_submission_and_refresh(client, engine, token, clock, problems)
 
 def test_late_submission_scores_only_the_pre_deadline_draft(client, engine, token, clock, problems):
     i = go_to_step(client, token, "pre_test")["step"]["index"]
-    answers = problems["tp_pre"].reference_blanks
+    answers = problems["lp_pre"].reference_blanks
     clock.advance(179.999)
     events = [{"type": "blank_changed", "step_index": i, "payload": {"index": 0, "value": answers[0]}}]
     assert client.post(url(token, "events"), json={"events": events}).json()["stored"] == 1
@@ -244,7 +244,7 @@ def test_events_get_block_and_problem_from_their_step(client, engine, token):
     step_index = current["step"]["index"]
     client.post(url(token, "events"), json={"events": [{"type": "problem_shown", "step_index": step_index, "ts_client": 5}]})
     event = query(engine, Event, type="problem_shown")[0]
-    assert (event.step_index, event.block_index, event.problem_id, event.ts_client) == (step_index, 1, "tp_train1", 5)
+    assert (event.step_index, event.block_index, event.problem_id, event.ts_client) == (step_index, 1, "lp_train1", 5)
 
 
 def test_clients_cannot_log_server_events(client, engine, token):
@@ -281,17 +281,17 @@ def test_texts_endpoint(client):
     assert set(texts["version_intro"]) == {"answer_first", "system", "learner"}
 
 
-def test_example_display_shows_tuples(client, token):
-    training = go_to_step(client, token, "training")["problem"]  # P01, block 1 = two pointers
-    assert (training["example_call"], training["example_result"]) == ("pair_with_sum([1, 3, 4, 6, 9], 13)", "(4, 9)")
+def test_example_is_shown_as_a_call_and_its_result(client, token):
+    training = go_to_step(client, token, "training")["problem"]  # P01, block 1 = loops
+    assert (training["example_call"], training["example_result"]) == ("count_passed([12, 8, 10, 15])", "3")
 
 
 def test_app_refuses_to_run_with_missing_problems(monkeypatch, problems):
-    incomplete = {problem_id: p for problem_id, p in problems.items() if problem_id != "ps_post1"}
+    incomplete = {problem_id: p for problem_id, p in problems.items() if problem_id != "st_post1"}
     monkeypatch.setattr(content, "load_problems", lambda: incomplete)
     content.get_problems.cache_clear()
     try:
-        with pytest.raises(RuntimeError, match="missing ps_post1"):
+        with pytest.raises(RuntimeError, match="missing st_post1"):
             content.get_problems()
     finally:
         content.get_problems.cache_clear()
@@ -321,7 +321,7 @@ def test_missing_frontend_build_is_explained(client, tmp_path, monkeypatch):
 def test_runner_failure_preserves_the_on_time_submission(client, engine, token, clock, monkeypatch, problems,
                                                         failed_batch, failure):
     i = go_to_step(client, token, "pre_test")["step"]["index"]
-    answers = problems["tp_pre"].reference_blanks
+    answers = problems["lp_pre"].reference_blanks
     clock.advance(100)
 
     run_local = runner.run_local
@@ -344,7 +344,7 @@ def test_runner_failure_preserves_the_on_time_submission(client, engine, token, 
         response = submit(client, token, i, answers=answers)
         assert response.status_code == 503
         assert query(engine, Attempt, role="pre") == []
-        assert query(engine, Event, type="attempt_graded", problem_id="tp_pre") == []
+        assert query(engine, Event, type="attempt_graded", problem_id="lp_pre") == []
         assert_accepted(engine, i, answers, START_MS + 100_000)
         assert client.post(url(token, "run"), json={"step_index": i, "answers": answers}).status_code == 409
         clock.advance(40)
@@ -427,7 +427,7 @@ def test_corrupt_grading_preserves_accepted_submission(client, engine, token, cl
 
 def test_pending_submission_survives_restart(client, engine, token, clock, monkeypatch, problems):
     i = go_to_step(client, token, "pre_test")["step"]["index"]
-    answers = problems["tp_pre"].reference_blanks
+    answers = problems["lp_pre"].reference_blanks
     clock.advance(100)
     received_at = clock.now
     with monkeypatch.context() as outage:
@@ -467,7 +467,7 @@ with TestClient(main.app) as client:
 
 def test_receipt_precedes_waiting_for_the_session_lock(client, engine, token, clock, monkeypatch, problems):
     i = go_to_step(client, token, "pre_test")["step"]["index"]
-    answers = problems["tp_pre"].reference_blanks
+    answers = problems["lp_pre"].reference_blanks
     lock = sessions.session_lock(token)
     waiting = ThreadEvent()
     clock.advance(119)
@@ -491,7 +491,7 @@ def test_receipt_precedes_waiting_for_the_session_lock(client, engine, token, cl
 
 def test_concurrent_retries_finalize_once(client, engine, token, clock, monkeypatch, problems):
     i = go_to_step(client, token, "pre_test")["step"]["index"]
-    answers = problems["tp_pre"].reference_blanks
+    answers = problems["lp_pre"].reference_blanks
     clock.advance(100)
     received_at = clock.now
     score = sessions.score_answers
@@ -532,7 +532,7 @@ def test_concurrent_retries_finalize_once(client, engine, token, clock, monkeypa
 
 def test_finalization_rolls_back_as_one_transition(client, engine, token, clock, monkeypatch, problems):
     i = go_to_step(client, token, "pre_test")["step"]["index"]
-    answers = problems["tp_pre"].reference_blanks
+    answers = problems["lp_pre"].reference_blanks
     received_at = clock.now
     advance = sessions.advance
 
