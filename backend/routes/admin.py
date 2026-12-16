@@ -11,7 +11,8 @@ GET    /api/admin/sessions/{code}            one session: attempts, answers, blo
 POST   /api/admin/sessions/{code}/skip       {step_index} skip the current step (pilot tool)
 DELETE /api/admin/sessions/{code}            delete one pilot session and its data
 POST   /api/admin/sessions/{code}/withdraw   withdraw one identified session after confirming the PIN
-GET    /api/admin/export/{file}              participants.csv, blocks.csv, attempts.csv, events.csv, responses.csv, dump.json
+GET    /api/admin/export/{file}              participants.csv, blocks.csv, attempts.csv, events.csv, responses.csv,
+                                             answers.csv, dump.json
 """
 
 import hashlib

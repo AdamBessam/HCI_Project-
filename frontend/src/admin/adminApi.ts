@@ -130,5 +130,5 @@ export const withdrawSession = (code: string, sessionKey: string, pin: string) =
 export const getLlmStatus = () => adminRequest<LlmStatus>("/llm");
 export const testLlm = () => adminRequest<LlmTest>("/llm/test", {});
 
-export const EXPORT_FILES = ["participants.csv", "blocks.csv", "attempts.csv", "events.csv", "responses.csv", "dump.json"];
+export const EXPORT_FILES = ["participants.csv", "blocks.csv", "attempts.csv", "events.csv", "responses.csv", "answers.csv", "dump.json"];
 export const exportUrl = (fileName: string) => `/api/admin/export/${fileName}`;

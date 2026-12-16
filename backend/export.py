@@ -47,6 +47,8 @@ EVENT_COLUMNS = [
 RESPONSE_COLUMNS = [
     *SESSION_COLUMNS, "response_id", "step_index", "step_type", "block_index", "started_at_ms", "submitted_at_ms", "data",
 ]
+# answers.csv: the same answers as responses.csv, one row per question instead of one JSON cell per screen
+ANSWER_COLUMNS = [*SESSION_COLUMNS, "response_id", "step_index", "step_type", "block_index", "question", "answer"]
 
 
 def to_csv(columns: list[str], rows: list[dict]) -> str:
@@ -174,6 +176,37 @@ def response_rows(db: Session) -> list[dict]:
     ]
 
 
+def flatten_answers(data, prefix: str = "") -> list[tuple[str, object]]:
+    """{"a": 1, "b": {"c": [2, 3]}} -> [("a", 1), ("b.c.1", 2), ("b.c.2", 3)]; an empty dict or list gives no row."""
+    if isinstance(data, dict):
+        items = data.items()
+    elif isinstance(data, list):
+        items = ((str(i), value) for i, value in enumerate(data, start=1))
+    else:
+        return [(prefix, data)]
+    rows = []
+    for key, value in items:
+        rows.extend(flatten_answers(value, f"{prefix}.{key}" if prefix else str(key)))
+    return rows
+
+
+def answer_rows(db: Session) -> list[dict]:
+    participants = participants_by_id(db)
+    return [
+        {
+            **session_fields(participants[response.participant_id]),
+            "response_id": response.id,
+            "step_index": response.step_index,
+            "step_type": response.step_type,
+            "block_index": response.block_index,
+            "question": question,
+            "answer": answer,
+        }
+        for response in db.exec(select(StepResponse).order_by(StepResponse.id)).all()
+        for question, answer in flatten_answers(response.data or {})
+    ]
+
+
 def export_manifest() -> dict:
     files = [config.CONTENT_DIR / name for name in ("problems.json", "texts.json", "llm_prompts.json")]
     files += [config.ROOT / "backend" / name for name in ("metrics.py", "plan.py", "questionnaires.py", "counterbalance.py", "runner.py", "harness.py",
@@ -222,5 +255,6 @@ EXPORTS = {
     "attempts.csv": (lambda db: to_csv(ATTEMPT_COLUMNS, attempt_rows(db)), "text/csv"),
     "events.csv": (lambda db: to_csv(EVENT_COLUMNS, event_rows(db)), "text/csv"),
     "responses.csv": (lambda db: to_csv(RESPONSE_COLUMNS, response_rows(db)), "text/csv"),
+    "answers.csv": (lambda db: to_csv(ANSWER_COLUMNS, answer_rows(db)), "text/csv"),
     "dump.json": (full_dump, "application/json"),
 }

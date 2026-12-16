@@ -13,6 +13,17 @@ const METRIC_COLUMNS = [
   "llm_cost_usd", "needs_review",
 ];
 
+// {"a": 1, "b": {"c": [2, 3]}} -> [["a", "1"], ["b.c.1", "2"], ["b.c.2", "3"]], so answers show as table rows (as in answers.csv)
+function flatten(value: unknown, prefix = ""): [string, string][] {
+  const entries: [string, unknown][] | null = Array.isArray(value)
+    ? value.map((item, i) => [String(i + 1), item])
+    : value !== null && typeof value === "object"
+      ? Object.entries(value)
+      : null;
+  if (entries === null) return [[prefix, value === null || value === undefined ? "" : String(value)]];
+  return entries.flatMap(([key, item]) => flatten(item, prefix ? `${prefix}.${key}` : key));
+}
+
 interface Props {
   code: string;
   onChanged: () => void; // refresh the sessions list
@@ -210,26 +221,54 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
         </table>
       </div>
 
-      <details>
-        <summary>Session provenance</summary>
-        <pre>{session.provenance ? JSON.stringify(session.provenance, null, 2) : "Unversioned"}</pre>
-      </details>
+      <h3>Questionnaire answers</h3>
+      {session.responses.length === 0 ? (
+        <p className="muted">No answers yet.</p>
+      ) : (
+        <div className="table-scroll">
+          <table className="admin-table compact">
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>Screen</th>
+                <th>Part</th>
+                <th>Question</th>
+                <th>Answer</th>
+              </tr>
+            </thead>
+            <tbody>
+              {session.responses.flatMap((response) =>
+                flatten(response.data).map(([question, answer]) => (
+                  <tr key={`${response.step_index}-${question}`}>
+                    <td>{response.step_index}</td>
+                    <td>{response.step_type}</td>
+                    <td>{response.block_index ?? ""}</td>
+                    <td>{question}</td>
+                    <td>{answer}</td>
+                  </tr>
+                )),
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <details>
-        <summary>Questionnaire answers</summary>
-        <table className="admin-table compact">
-          <tbody>
-            {session.responses.map((response) => (
-              <tr key={response.step_index}>
-                <td>{response.step_type}</td>
-                <td>{response.block_index ?? ""}</td>
-                <td>
-                  <code>{JSON.stringify(response.data)}</code>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <summary>Session provenance</summary>
+        {session.provenance ? (
+          <table className="admin-table compact">
+            <tbody>
+              {flatten(session.provenance).map(([key, value]) => (
+                <tr key={key}>
+                  <th>{key}</th>
+                  <td>{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted">Unversioned</p>
+        )}
       </details>
     </section>
   );
