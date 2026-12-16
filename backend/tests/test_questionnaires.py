@@ -49,7 +49,7 @@ def test_prediction_is_a_whole_percentage(predicted):
 
 def test_questionnaire_items_come_from_texts_json():
     stored = check_answers("questionnaire", VALID_ANSWERS["questionnaire"])
-    assert list(stored) == [*(f"imi_pc_{i}" for i in range(1, 5)), "manip_check"]
+    assert list(stored) == [*(f"imi_pc_{i}" for i in range(1, 8)), "manip_check"]
 
 
 def test_historical_pc_answers_do_not_satisfy_the_new_instrument():

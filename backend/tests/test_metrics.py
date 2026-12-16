@@ -78,7 +78,7 @@ def test_learning_gain_calibration_and_durations(records):
     assert (row["pre_score"], row["train_score"], row["post_score"], row["learning_gain"]) == (25, 0, 50, 25)
     assert (row["time_pre_s"], row["time_train_s"], row["time_post_s"]) == (11.25, 22.5, 11.25)  # one post-test
     assert (row["predicted"], row["gap"], row["absolute_gap"]) == (30, -20, 20)
-    assert row["perceived_control"] == pytest.approx(4.0)
+    assert row["perceived_control"] == pytest.approx(19 / 7)
     assert row["manip_check"] == 5
     assert all(row[item] == 7 for item in IMI_ITEMS)
     assert row["is_pilot"] is True

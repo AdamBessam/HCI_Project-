@@ -220,8 +220,11 @@
     "items": [
       {"id": "imi_pc_1", "text": "I believe I had some choice about using the tutor’s help.", "reversed": false},
       {"id": "imi_pc_2", "text": "I felt like it was not my own choice to use the tutor this way.", "reversed": true},
-      {"id": "imi_pc_3", "text": "I felt like I had to use the tutor this way.", "reversed": true},
-      {"id": "imi_pc_4", "text": "I used the tutor this way because I wanted to.", "reversed": false}
+      {"id": "imi_pc_3", "text": "I didn’t really have a choice about how I used the tutor.", "reversed": true},
+      {"id": "imi_pc_4", "text": "I felt like I had to use the tutor this way.", "reversed": true},
+      {"id": "imi_pc_5", "text": "I used the tutor this way because I had no choice.", "reversed": true},
+      {"id": "imi_pc_6", "text": "I used the tutor this way because I wanted to.", "reversed": false},
+      {"id": "imi_pc_7", "text": "I used the tutor this way because I had to.", "reversed": true}
     ],
     "manip_check": {
       "question": "How much did the tutor let you decide what to do next?",

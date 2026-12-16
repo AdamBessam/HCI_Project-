@@ -829,7 +829,7 @@ def test_full_session_in_a_real_browser(server, browser):
         if before["step_index"] == after["step_index"] and mode in config.HINT_COOLDOWN_CONDITIONS:
             assert int(after["ts_server"]) - int(before["ts_server"]) >= round(config.HINT_COOLDOWN_SECONDS * 1000 * TIME_SCALE)
     questionnaires = [json.loads(e["payload"]) for e in events if e["type"] == "questionnaire_submitted"]
-    raw_imi = [6, 7, 5, 4] if FULL_DURATION else [4] * 4
+    raw_imi = [6, 7, 5, 4, 3, 7, 2] if FULL_DURATION else [4] * 7
     assert questionnaires == [{**{f"imi_pc_{i}": v for i, v in enumerate(raw_imi, 1)}, "manip_check": 4}] * 3
     protection_log = [(e["type"], json.loads(e["payload"])) for e in events if e["step_index"] == "2"]  # the tutorial
     assert ("copy_attempt", {"action": "context_menu", "area": "problem"}) in protection_log
@@ -872,7 +872,7 @@ def test_full_session_in_a_real_browser(server, browser):
 
     assert participants[0]["is_pilot"] == "True"
     assert float(participants[0]["time_scale"]) == TIME_SCALE
-    export_names = ["participants.csv", "blocks.csv", "attempts.csv", "events.csv", "responses.csv", "dump.json"]
+    export_names = ["participants.csv", "blocks.csv", "attempts.csv", "events.csv", "responses.csv", "answers.csv", "dump.json"]
     export_dir = os.environ.get("E2E_EXPORT_DIR")
     for filename in export_names:
         link = admin.get_by_role("link", name=filename, exact=True)

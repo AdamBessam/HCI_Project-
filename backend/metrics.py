@@ -14,8 +14,8 @@ LEGACY_PROTOCOL = "legacy-unversioned"
 MEASUREMENT_VERSION = "block-metrics-v1"
 FULL_SOLUTION = 4
 SOLVED_SCORE = 100
-IMI_ITEMS = tuple(f"imi_pc_{i}" for i in range(1, 5))
-IMI_POSITIVE = {"imi_pc_1", "imi_pc_4"}
+IMI_ITEMS = tuple(f"imi_pc_{i}" for i in range(1, 8))
+IMI_POSITIVE = {"imi_pc_1", "imi_pc_6"}
 PHASES = {"pre": ("pre_test", ("pre",)), "train": ("training", ("train1", "train2")),
           "post": ("post_test", ("post1", "post2"))}
 SESSION_COLUMNS = ["session_key", "participant_code", "protocol_version", "is_pilot", "data_origin"]

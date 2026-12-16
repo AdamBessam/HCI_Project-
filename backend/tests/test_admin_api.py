@@ -265,11 +265,24 @@ def test_exports_after_a_full_session(admin):
     _, events = read_csv(admin, "events.csv")
     assert {"session_created", "step_started", "problem_submitted", "session_completed"} <= {e["type"] for e in events}
 
+    _, answers = read_csv(admin, "answers.csv")
+    assert "data" not in answers[0] and all(row["question"] for row in answers)
+    part1 = {row["question"]: row["answer"] for row in answers if row["step_type"] == "questionnaire" and row["block_index"] == "1"}
+    assert part1["manip_check"] == "5" and len(part1) == 8  # 7 control items + manipulation check
+    background = {row["question"]: row["answer"] for row in answers if row["step_type"] == "background"}
+    assert (background["years_programming"], background["ai_use"]) == ("3", "weekly")
+
     dump = admin.get("/api/admin/export/dump.json").json()
     assert (len(dump["participants"]), len(dump["attempts"]), len(dump["blocks"])) == (2, 13, 3)
     assert json.loads(events[0]["payload"])["order_letter"] == "A"
 
     assert admin.get("/api/admin/export/secrets.txt").status_code == 404
+
+
+def test_answers_are_flattened_to_one_row_per_question():
+    from backend.export import flatten_answers
+
+    assert flatten_answers({"a": 1, "b": {"c": [2, 3]}, "d": {}}) == [("a", 1), ("b.c.1", 2), ("b.c.2", 3)]
 
 
 def test_full_duration_pilot_has_explicit_metadata(admin, engine):
@@ -287,7 +300,7 @@ def test_scaled_session_is_always_a_pilot(admin, monkeypatch):
     assert (result["is_pilot"], result["time_scale"]) == (True, 0.1)
 
 
-def test_corrected_block_metrics_use_percentage_gain_and_four_items(admin, problems):
+def test_corrected_block_metrics_use_percentage_gain_and_seven_items(admin, problems):
     from backend.tests.api_helpers import VALID_ANSWERS
 
     token = token_of(create(admin))
@@ -301,7 +314,7 @@ def test_corrected_block_metrics_use_percentage_gain_and_four_items(admin, probl
         elif step["type"] == "prediction":
             body = {"data": {"predicted": 60}}
         elif step["type"] == "questionnaire":
-            values = [6, 7, 5, 4]
+            values = [6, 7, 5, 4, 3, 7, 2]
             body = {"data": {**{f"imi_pc_{i}": value for i, value in enumerate(values, 1)}, "manip_check": 2}}
         else:
             body = {"data": VALID_ANSWERS.get(step["type"], {})}
