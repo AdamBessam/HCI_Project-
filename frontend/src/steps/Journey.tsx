@@ -17,7 +17,8 @@ export function problemNumber(problemId?: string): number | undefined {
 
 export function phaseLabel(step: Step, texts: HeaderTexts, problemId?: string): string {
   const number = problemNumber(problemId);
-  return texts.steps[step.type] + (number && (step.type === "training" || step.type === "post_test") ? ` ${number} of 2` : "");
+  // One post-test per part since 16 Dec 2026: only practice problems are numbered.
+  return texts.steps[step.type] + (number && step.type === "training" ? ` ${number} of 2` : "");
 }
 
 export function PartPhases({ step }: { step: Step }) {
@@ -48,10 +49,8 @@ export function nextStep(step: Step, problemId?: string): Transition {
     case "training": return problemNumber(problemId) === 1
       ? { label: "Submit & start practice 2", detail: "The second practice timer starts when this submission is saved." }
       : { label: "Submit & go to prediction", detail: "Next is an untimed prediction for the post-test." };
-    case "prediction": return { label: "Save prediction & start post-test 1", detail: "The first post-test timer starts when your prediction is saved." };
-    case "post_test": return problemNumber(problemId) === 1
-      ? { label: "Submit & start post-test 2", detail: "The second post-test timer starts when this submission is saved." }
-      : { label: "Submit & open questionnaire", detail: "Next is an untimed questionnaire about the tutor." };
+    case "prediction": return { label: "Save prediction & start post-test", detail: "The post-test timer starts when your prediction is saved." };
+    case "post_test": return { label: "Submit & open questionnaire", detail: "Well done. Next is an untimed questionnaire about the tutor." };
     case "questionnaire":
       if (step.block_index === 1) return { label: "Continue", detail: "Next is a short pause. Your ratings are saved when you begin Part 2." };
       if (step.block_index === 2) return { label: "Save & take a break", detail: "Next is a short break. You choose when to resume." };

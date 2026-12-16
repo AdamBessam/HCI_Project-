@@ -24,9 +24,17 @@ export interface Step {
   time_limit_s: number | null;
 }
 
-/** A problem as the browser sees it: no reference solution, tests or hints. */
+/** One multiple-choice question of a quiz problem (no answer key). */
+export interface QuizQuestion {
+  prompt: string;
+  options: string[];
+}
+
+/** A problem as the browser sees it: no reference solution, tests, hints or answer key. */
 export interface PublicProblem {
   id: string;
+  kind: "code" | "quiz";
+  questions?: QuizQuestion[]; // quiz problems only
   title: string;
   statement: string;
   skeleton: string; // code with {{0}}..{{3}} where the blanks go
@@ -72,6 +80,7 @@ export interface SessionState {
   step: Step;
   total_steps: number;
   remaining_ms: number | null; // time left on the current step (null = untimed)
+  extension: { used: boolean; available: boolean; seconds: number } | null; // practice problems: optional extra minute
   problem: PublicProblem | null;
   draft_answers: string[] | null; // what was typed before a refresh
   tutor: TutorState | null;
@@ -114,6 +123,13 @@ export interface UiTexts {
   submitting: string;
   confirm_one: string; // Submit with 1 empty blank
   confirm_many: string; // Submit with several empty blanks: contains {n}
+  extension_button: string; // practice problems: the optional extra minute (16 Dec 2026)
+  extension_note: string;
+  extension_used: string;
+  quiz_heading: string; // quiz problems (16 Dec 2026): the heading above the questions
+  quiz_hint: string;
+  quiz_confirm_one: string; // Submit with 1 unanswered question
+  quiz_confirm_many: string; // Submit with several unanswered questions: contains {n}
   confirm_submit: string;
   confirm_cancel: string;
   submitted: string; // toasts after a problem

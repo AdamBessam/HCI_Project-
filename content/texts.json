@@ -27,6 +27,13 @@
     "submitting": "Submitting...",
     "confirm_one": "1 blank is empty. Submit anyway?",
     "confirm_many": "{n} blanks are empty. Submit anyway?",
+    "extension_button": "+1 minute",
+    "extension_note": "Need more time? You can add one minute to this practice problem, once.",
+    "extension_used": "One extra minute was added to this practice problem.",
+    "quiz_heading": "Questions",
+    "quiz_hint": "Choose one answer per question · arrow keys change the answer",
+    "quiz_confirm_one": "1 question is not answered. Submit anyway?",
+    "quiz_confirm_many": "{n} questions are not answered. Submit anyway?",
     "confirm_submit": "Submit anyway",
     "confirm_cancel": "Keep working",
     "submitted": "Previous exercise saved.",
@@ -141,7 +148,7 @@
           "A screen that explains how the tutor works in this part.",
           "Two practice problems. The tutor is there if you want to use it (4 minutes each).",
           "You predict your score on the next test.",
-          "Two post-test exercises without the tutor (3 minutes each).",
+          "One post-test exercise without the tutor (3 minutes).",
           "A few questions about the tutor in this part."
         ]
       },
@@ -151,6 +158,7 @@
           "Type in the four outlined blanks. The rest of the Python code is fixed. Use Tab to move forward or Shift+Tab to move back.",
           "Once all four blanks are filled, select Run or press Ctrl+Enter (Command+Enter also works on Mac). The output shows the returned value or an error. Compare the returned value with the one in the example. Run only checks the example; your answer is also checked on other cases. Each blank is scored on the method described in the task, not only on the final result.",
           "Select Submit when you’re ready. You can submit a partial answer. When the timer reaches zero, your answer is submitted for you. The next step opens automatically.",
+          "In one part, the pre-test and the post-test are four multiple-choice questions instead of blanks: choose one answer per question. Each correct answer is worth 25%.",
           "A blank can hold an expression or a Python statement, depending on the surrounding code. For example, label = \"notebook\" is one statement."
         ]
       },
@@ -200,13 +208,13 @@
 
   "prediction": {
     "question": "What score do you think you will get on the next test?",
-    "unit_instruction": "Next you will solve 2 exercises on your own, without the tutor. Each exercise has 4 blanks, and each correct blank is worth 25% of that exercise. Your test score is the average of the 2 exercises. Type a whole number from 0 (nothing correct) to 100 (everything correct).",
+    "unit_instruction": "Next you will solve 1 exercise on your own, without the tutor. It has 4 blanks or 4 questions, and each correct one is worth 25%. Type a whole number from 0 (nothing correct) to 100 (everything correct).",
     "input_label": "My expected score (0–100)"
   },
 
   "questionnaire": {
     "title": "About the tutor in this part",
-    "intro": "For the part you just finished, how true is each statement for you?",
+    "intro": "Nice work: the problems of this part are done. For the part you just finished, how true is each statement for you?",
     "scale_min_label": "not at all true",
     "scale_max_label": "very true",
     "_items_note": "Perceived-control statements, shown in this order. 'id' is the key of the stored answer: never change it (or 'reversed') once real sessions have started. 'reversed': true means the item is scored as 8 - x. You can add items.",
@@ -228,7 +236,7 @@
 
   "break": {
     "title": "Short break",
-    "text": "Take a two-minute break to stand up, stretch or relax. You can resume early or take a little longer.",
+    "text": "Great work: two of the three parts are done, only one is left. Take a two-minute break to stand up, stretch or relax. You can resume early or take a little longer.",
     "next": "Next: Part 3, the last part. It is about a new technique and starts with a short timed pre-test. The timer starts only when you press “Start Part 3”.",
     "over": "The countdown has ended. The session will wait here until you start Part 3."
   },
@@ -238,7 +246,7 @@
     "eyebrow": "Part 1 complete",
     "title": "Part 1 is complete",
     "paragraphs": [
-      "Well done. You can take a moment before you continue.",
+      "Well done: one of the three parts is complete, about a third of the session. You can take a moment before you continue.",
       "Part 2 is about a new programming technique, and the tutor works differently. It starts with a short timed pre-test without the tutor."
     ],
     "timer_note": "The timer starts only when you press “Begin Part 2”.",

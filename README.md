@@ -170,7 +170,7 @@ The validator fails if one of the 16 problems is missing, and the app refuses to
 ### End-to-end browser test
 
 The Playwright test starts the built app in Chrome (Edge on Windows) with a disposable database. It
-creates a session through the admin page, completes all 30 steps, and checks raw attempts and logged help.
+creates a session through the admin page, completes all 27 steps, and checks raw attempts and logged help.
 It covers pre-test refresh, optional assistance, the percentage input, all seven IMI items, the separate
 manipulation check and the original browser protections.
 

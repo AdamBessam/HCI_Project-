@@ -39,7 +39,19 @@ MEASURES = (
     "predicted", "gap", "absolute_gap", "perceived_control", "manip_check", "full_solution_share",
     "time_pre_s", "time_train_s", "time_post_s", "help_requests", "time_to_first_help_s", "highest_level_max",
 )
-PHASES = {"pre": 1, "train": 2, "post": 2}
+PHASES = {"pre": 1, "train": 2, "post": 2}  # post: 2 before the 16 Dec 2026 amendment, 1 after (see post_forms)
+
+
+def post_forms(row):
+    """Number of post-test problems in this block: 1 (since the 16 Dec 2026 amendment) or 2 (earlier builds)."""
+    count = int(row["post_expected"])
+    if count not in (1, 2):
+        raise ValueError("Invalid post phase aggregate or completeness")
+    return count
+
+
+def phase_size(row, role):
+    return post_forms(row) if role == "post" else PHASES[role]
 FLAGS = ("integrity_flag", "needs_review")
 
 
@@ -74,7 +86,8 @@ def validated_block(row):
         block[flag] = boolean(row[flag])
     if any(block[flag] is None for flag in (*FLAGS, "block_complete", "session_complete", "sequence_valid", "help_log_valid")):
         raise ValueError("Missing completeness or integrity indicator")
-    for role, expected in PHASES.items():
+    for role in PHASES:
+        expected = phase_size(row, role)
         score = block[f"{role}_score"]
         complete = boolean(row[f"{role}_complete"])
         submitted = int(row[f"{role}_submitted"])
@@ -96,9 +109,11 @@ def validated_block(row):
     if math.isfinite(predicted) and predicted not in range(101):
         raise ValueError("Prediction must be an integer percentage")
     post1, post2 = block["post1_score"], block["post2_score"]
+    forms = post_forms(row)
     if (row["post1_problem_id"] != f"{TOPIC_PREFIXES[row['subtopic']]}_post1"
             or any(math.isfinite(x) and x not in range(0, 101, 25) for x in (post1, post2))
-            or (math.isfinite(post) and not same_measure((post1 + post2) / 2, post))):
+            or (forms == 1 and math.isfinite(post2))
+            or (math.isfinite(post) and not same_measure((post1 + post2) / 2 if forms == 2 else post1, post))):
         raise ValueError("Post-test mean does not match the two rubric scores")
     raw_items = [number(row[f"imi_pc_{i}"]) for i in range(1, 8)]
     valid_imi = all(value in range(1, 8) for value in raw_items)
@@ -127,31 +142,36 @@ def score_block(row, attempts, judgments=None):
     for attempt in attempts:
         phase_attempts[attempt["role"]].append(attempt)
     scores = {}
-    for role, expected in PHASES.items():
+    for role in PHASES:
+        expected = phase_size(row, role)
         members = phase_attempts[role]
         if len(members) != int(row[f"{role}_submitted"]):
             raise ValueError(f"Raw {role} attempts disagree with block count")
         if not boolean(row[f"{role}_complete"]):
             continue
-        suffixes = ("pre",) if role == "pre" else (f"{role}1", f"{role}2")
+        suffixes = ("pre",) if role == "pre" else tuple(f"{role}{i}" for i in range(1, expected + 1))
         ids = {f"{TOPIC_PREFIXES[row['subtopic']]}_{suffix}" for suffix in suffixes}
         if len(members) != expected or {a["problem_id"] for a in members} != ids:
             raise ValueError(f"Raw {role} attempts disagree with complete block")
         automatic = {a["problem_id"]: a["score"] for a in members}
         if sum(automatic.values()) / expected != row[f"{role}_score"]:
             raise ValueError(f"Raw {role} scores disagree with block aggregate")
-        if role == "post" and any(automatic[f"{TOPIC_PREFIXES[row['subtopic']]}_post{i}"] != row[f"post{i}_score"] for i in (1, 2)):
+        if role == "post" and any(automatic[f"{TOPIC_PREFIXES[row['subtopic']]}_post{i}"] != number(row[f"post{i}_score"])
+                                  for i in range(1, expected + 1)):
             raise ValueError("Raw post scores disagree with matched forms")
         scores[role] = {a["problem_id"]: judgments[a["id"]] if judgments is not None and role != "train" else a["score"]
                         for a in members}
     if judgments is not None:
         pre, = scores["pre"].values()
         post1 = scores["post"][row["post1_problem_id"]]
-        post2 = scores["post"][f"{TOPIC_PREFIXES[row['subtopic']]}_post2"]
-        post = (post1 + post2) / 2
+        if post_forms(row) == 2:
+            post2 = scores["post"][f"{TOPIC_PREFIXES[row['subtopic']]}_post2"]
+            post, solved = (post1 + post2) / 2, int(post1 == 100) + int(post2 == 100)
+        else:
+            post2, post, solved = NAN, post1, int(post1 == 100)
         gap = row["predicted"] - post
         row.update(pre_score=pre, post1_score=post1, post2_score=post2, post_score=post,
-                   post_solved=int(post1 == 100) + int(post2 == 100), learning_gain=post-pre,
+                   post_solved=solved, learning_gain=post-pre,
                    matched_learning_gain=post1-pre, gap=gap, absolute_gap=abs(gap))
 
 
@@ -219,7 +239,8 @@ def load_data(data_dir, origin="real", completeness="complete", *, manifest=None
                 reason = "no_started_blocks"
             if reason == "included" and review is not None:
                 unaided = [a["id"] for a in attempts[key] if a["role"] in ("pre", "post")]
-                if len(unaided) != 9 or any(attempt_id not in review for attempt_id in unaided):
+                forms = sum(1 + post_forms(b) for b in checked)  # 9 before the 16 Dec 2026 amendment, 6 after
+                if len(unaided) != forms or any(attempt_id not in review for attempt_id in unaided):
                     reason = "missing_adjudication"
                 elif any(review[attempt_id] is None for attempt_id in unaided):
                     reason = "unresolved_adjudication"

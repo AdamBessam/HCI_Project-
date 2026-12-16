@@ -3,7 +3,7 @@
 // The server decides everything (order, timers); this component never goes back a step.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { HttpError, getState, getTexts, submitStep, withRetry, type SubmitBody } from "./api";
+import { HttpError, extendTime, getState, getTexts, submitStep, withRetry, type SubmitBody } from "./api";
 import type { EventLogger } from "./events";
 import { useWindowActive } from "./protection";
 import BackgroundStep from "./steps/BackgroundStep";
@@ -142,6 +142,16 @@ export default function ParticipantApp({ token, logger }: Props) {
   const ui = texts.ui;
   const transition = nextStep(state.step, state.problem?.id);
   const submitAnswers = (data: Record<string, unknown>) => submit({ data });
+
+  /** The optional extra minute on a practice problem: the server moves the deadline and returns the new state. */
+  const extend = async (stepIndex: number) => {
+    try {
+      setState(await extendTime(token, stepIndex));
+    } catch {
+      showToast(texts?.ui.connection_problem ?? "Connection problem.");
+      reloadState();
+    }
+  };
   const information = {
     texts: currentTexts.consent,
     participantCode: currentState.participant_code,
@@ -179,6 +189,7 @@ export default function ParticipantApp({ token, logger }: Props) {
             logger={logger}
             onToast={showToast}
             onSubmit={submit}
+            onExtend={extend}
           />
         );
       case "version_intro":

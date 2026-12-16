@@ -72,7 +72,7 @@ def test_post_test_rank_and_gain_rank_disagree(tmp_path):
             pre, post = 0, 75
         else:
             pre, post = 25, 50
-        block.update(pre_score=pre, post1_score=post, post2_score=post, post_score=post, learning_gain=post-pre,
+        block.update(pre_score=pre, post1_score=post, post2_score=None, post_score=post, learning_gain=post-pre,
                      matched_learning_gain=post-pre, gap=block["predicted"]-post, absolute_gap=abs(block["predicted"]-post))
     simulate.write(tmp_path, participants, blocks)
     selected, _ = analyze.load_data(tmp_path, "synthetic")
@@ -129,7 +129,7 @@ def test_version_and_cohort_exclusions_and_flag_sensitivity(tmp_path):
 def test_incomplete_block_never_imports_a_partial_post_aggregate(tmp_path):
     participants, blocks = simulate.simulate(1)
     block = blocks[0]
-    block.update(post_complete=False, post_submitted=1, post2_score=None, post_score=None, time_post_s=None,
+    block.update(post_complete=False, post_submitted=0, post1_score=None, post2_score=None, post_score=None, time_post_s=None,
                  learning_gain=None, matched_learning_gain=None, gap=None, absolute_gap=None, block_complete=False)
     for row in blocks:
         row.update(session_complete=False)

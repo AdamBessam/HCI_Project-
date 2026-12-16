@@ -109,8 +109,8 @@ def seconds_away(events):
 def expected_block(session, block, attempts, responses, events, texts):
     version, subtopic = session["blocks"][block - 1]
     steps = [s for s in session["plan"] if s["block_index"] == block]
-    assert [s["type"] for s in steps] == [
-        "pre_test", "version_intro", "training", "training", "prediction", "post_test", "post_test", "questionnaire",
+    assert [s["type"] for s in steps] == [  # one post-test per block since 16 Dec 2026
+        "pre_test", "version_intro", "training", "training", "prediction", "post_test", "questionnaire",
     ]
     rows = [a for a in attempts if a["block_index"] == block]
     events = [e for e in events if e["block_index"] == block]
@@ -166,14 +166,14 @@ def expected_block(session, block, attempts, responses, events, texts):
         mean_time_between_hints_s=round(mean(next_delays), 2) if next_delays else None,
     )
 
-    post1, post2 = [a for a in rows if a["role"] == "post"]
+    post1, = [a for a in rows if a["role"] == "post"]
     predicted = responses[block, "prediction"]["predicted"]
     questionnaire = responses[block, "questionnaire"]
     choice = [8 - questionnaire[item["id"]] if item["reversed"] else questionnaire[item["id"]]
               for item in texts["questionnaire"]["items"]]
     expected.update(
-        post1_problem_id=post1["problem_id"], post1_score=post1["score"], post2_score=post2["score"],
-        post_solved=sum(a["score"] == 100 for a in (post1, post2)),
+        post1_problem_id=post1["problem_id"], post1_score=post1["score"], post2_score=None,
+        post_solved=int(post1["score"] == 100),
         learning_gain=expected["post_score"] - expected["pre_score"],
         matched_learning_gain=post1["score"] - expected["pre_score"],
         predicted=predicted, gap=predicted - expected["post_score"], absolute_gap=abs(predicted - expected["post_score"]),
@@ -214,7 +214,7 @@ def check_rehearsal(directory, frontend, expected_scale, expected_cooldown=("sys
     [session] = dump["participants"]
     assert session["status"] == "completed" and session["started_at_ms"] < session["completed_at_ms"]
     assert "token" not in session
-    assert (session["order_letter"], session["rotation"], len(session["plan"])) == ("A", 0, 30)
+    assert (session["order_letter"], session["rotation"], len(session["plan"])) == ("A", 0, 27)
     texts = check_provenance(session, frontend, expected_scale, expected_cooldown, expected_seconds)
     scorer_version = session["provenance"]["build"]["scoring_implementation"]
     [participant_csv] = read_rows(directory, "participants")
@@ -278,7 +278,7 @@ def check_rehearsal(directory, frontend, expected_scale, expected_cooldown=("sys
         assert conflict["score_provisional"] and conflict["full_program_passed"] and conflict["score"] == 75
         assert "unsupported syntax" in conflict["review_reasons"]
     submissions = {e["step_index"]: e["payload"] for e in events if e["type"] == "problem_submitted"}
-    assert len(submissions) == len(dump["attempts"]) == 16
+    assert len(submissions) == len(dump["attempts"]) == 13
     for attempt in dump["attempts"]:
         assert submissions[attempt["step_index"]] == {"answers": attempt["answers"], "reason": attempt["submit_reason"]}
     if scorer_version in {"semantic-context-v2", "semantic-context-v3"}:

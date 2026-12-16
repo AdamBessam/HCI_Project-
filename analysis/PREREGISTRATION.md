@@ -18,10 +18,13 @@ real session. After that, change nothing; record any deviation in a dated "Devia
 | Decision | Choice |
 |---|---|
 | Hint pacing (R01) | `[ ] system only` · `[ ] system and learner` · `[ ] none` |
-| Post-tests (R17) | `[ ] replacement post-tests` · `[ ] original post-tests` |
-| Primary learning gain (R18) | `[ ] mean of both post-tests − pre (paper)` · `[ ] post-test 1 − pre` (`--primary-gain`) |
-| Primary unaided scores | `[ ] blinded adjudication (automatic reported alongside)` · `[ ] automatic` |
+| Hint wait length | `HINT_COOLDOWN_SECONDS = ____` (default 30) |
+| Post-tests | `[ ] one post-test per part (16 Dec 2026 amendment): learning gain = post-test − pre-test` · `[ ] two post-tests (earlier build; R17/R18 apply)` |
+| Problem format | `[ ] simpler code scaffolds; prefix-sums pre-test and post-test as 4-question quizzes (16 Dec 2026)` · `[ ] earlier scaffolds` |
+| Primary unaided scores | `[ ] blinded adjudication of code problems, answer key for quizzes (automatic reported alongside)` · `[ ] automatic` |
 | Hint wording (R07) | `[ ] rewritten levels 2–3` · `[ ] original` |
+| Extra time | `[ ] optional +1 minute on practice problems only, once per problem, logged (train_extension_count)` · `[ ] none` |
+| Motivation messages | `[ ] identical encouraging messages between parts` · `[ ] none` |
 
 ## 3. Sample and stopping rule
 

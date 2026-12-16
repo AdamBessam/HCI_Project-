@@ -90,8 +90,26 @@ def check_example_display(problem: Problem) -> list[str]:
     return errors
 
 
+def check_quiz(problem: Problem) -> list[str]:
+    """A quiz (the schema already checked 4 questions with 4 options): ids, scoring and no repeated question."""
+    errors = []
+    if problem.id in EXPECTED_PROBLEM_IDS:
+        subtopic, role = expected_subtopic_and_role(problem.id)
+        if (problem.subtopic, problem.role) != (subtopic, role):
+            errors.append(f"id '{problem.id}' needs subtopic={subtopic!r} and role={role!r}")
+    if len({question.prompt for question in problem.questions}) != NUM_BLANKS:
+        errors.append("quiz questions must all be different")
+    if score_answers(problem, problem.reference_blanks).score != 100:
+        errors.append("scoring the answer key does not give 100")
+    if score_answers(problem, [""] * NUM_BLANKS).score != 0:
+        errors.append("scoring 4 empty answers does not give 0")
+    return errors
+
+
 def check_problem(problem: Problem) -> list[str]:
     """All errors for one problem that already matches the schema."""
+    if problem.is_quiz:
+        return check_quiz(problem)
     errors = []
 
     # 1. Exactly 4 blanks.

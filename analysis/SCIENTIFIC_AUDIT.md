@@ -1,5 +1,7 @@
 # Scientific audit of the tutor study
 
+> **Historical (before the pilot amendment of 16 Dec 2026).** This review describes the earlier problems; see `docs/pilot-amendment-2026-12-16.md` for the current content.
+
 **Integration verdict: FIX. Collection verdict: NO-GO pending task, grading and consent sign-off.**
 
 The measurement and analysis branch starts at `10854974ea719781ab2a36cf3ea336158c4b6dd4`, the merge of PR #4. Remote `main` still pointed to that commit on 10 December 2026. The supplied paper, *Who Controls the Help?*, pp. 2–3 (§2.6, Measures and Figure 1), defines the outcomes. Hiba's *Paper vs. app* audit, pp. 1–3, was against `3466e86`. PR #4 removed the score override and expanded session deletion to every status. The v2 and v3 change notes describe the historical implementation. The paper and the audit have SHA-256 prefixes `ce215bc11a4d` and `c51eccf982e2`, respectively. [Pinned commit](https://github.com/AdamBessam/HCI_Project-/commit/10854974ea719781ab2a36cf3ea336158c4b6dd4), [PR #4](https://github.com/AdamBessam/HCI_Project-/pull/4), [v2 changes](../SPEC_CHANGES_v2.md), [v3 changes](../SPEC_CHANGES_v3.md)

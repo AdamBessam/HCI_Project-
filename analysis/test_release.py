@@ -1,5 +1,6 @@
 """Release isolation and adjudicated outcome checks on invented records."""
 
+import math
 import copy
 
 import pytest
@@ -57,7 +58,7 @@ def test_both_tools_reject_mixed_releases_unless_explicitly_selected(study, fiel
 
     blocks, flow = analyze.load_data(source.parent, "synthetic", manifest=manifest, exclude_other_releases=True)
     bundle = prepare_historical(source, source.parent / "review", "synthetic", manifest=manifest, exclude_other_releases=True)
-    assert len(blocks) == 15 and len(bundle["entries"]) == 45
+    assert len(blocks) == 15 and len(bundle["entries"]) == 30
     assert flow[1]["disposition"] == bundle["release_flow"][1]["release_status"] == "other_release"
     assert message in flow[1]["release_detail"]
 
@@ -110,7 +111,7 @@ def test_homogeneous_release_accepts_assignment_variation(tmp_path, prepare_hist
     blocks, flow = analyze.load_data(source.parent, "synthetic", manifest=manifest)
     assert len(blocks) == 54
     assert all(row["disposition"] == "included" for row in flow)
-    assert len(prepare_historical(source, source.parent / "review", "synthetic", manifest=manifest)["entries"]) == 162
+    assert len(prepare_historical(source, source.parent / "review", "synthetic", manifest=manifest)["entries"]) == 108  # 18 sessions x 3 blocks x (1 pre + 1 post)
 
 
 @pytest.mark.parametrize("seconds", [30, 20])  # HINT_COOLDOWN_SECONDS
@@ -143,7 +144,7 @@ def test_cooldown_provenance_cannot_be_pooled_with_the_historical_release(study,
     blocks, _ = analyze.load_data(source.parent, "synthetic", manifest=amendment, exclude_other_releases=True)
     assert len(blocks) == 3
     packet = prepare_historical(source, source.parent / "review", "synthetic", manifest=amendment, exclude_other_releases=True)
-    assert len(packet["entries"]) == 9
+    assert len(packet["entries"]) == 6
 
     for name, broken in [("missing", None), ("too-long", 70_000), ("not-whole-seconds", 20_500)]:
         if broken is None:
@@ -207,7 +208,7 @@ def test_adjudicated_scores_reach_all_outcomes_without_changing_training_or_expo
             pre, post1, post2 = 4 - exposure, 0, 1
         else:
             pre, post1, post2 = 2, 1, 3
-        earned = pre if record["role"] == "pre" else post1 if record["problem_id"].endswith("1") else post2
+        earned = pre if record["role"] == "pre" else post1
         ratings.append({"review_id": review_id, "note": "",
                         **{step: int(i < earned) for i, step in enumerate(RATING_FIELDS[2:6])}})
     for reviewer in ("a", "b"):
@@ -215,7 +216,7 @@ def test_adjudicated_scores_reach_all_outcomes_without_changing_training_or_expo
     out = tmp_path / "resolved"
     summary = resolve(frozen / "custody/key.json", frozen / "reviewers/packet.json",
                       tmp_path / "a.csv", tmp_path / "b.csv", out, rubric=historical_rubric)
-    assert summary["cases"] == 162
+    assert summary["cases"] == 108
     judgments = out / "results_PRIVATE.json"
     automatic, auto_flow = analyze.load_data(tmp_path, "synthetic", judgments_file=judgments)
     reviewed, flow = analyze.load_data(tmp_path, "synthetic", score_mode="adjudicated", judgments_file=judgments)
@@ -225,12 +226,12 @@ def test_adjudicated_scores_reach_all_outcomes_without_changing_training_or_expo
         exposure = int(2 * raw["full_solution_share"])
         pre, post1, post2 = {"system": (25 * exposure, 100, 75), "learner": (100-25 * exposure, 0, 25),
                              "answer_first": (50, 25, 75)}[row["version"]]
-        post = (post1 + post2) / 2
+        post = post1  # one post-test per block since 16 Dec 2026
         gap = raw["predicted"] - post
-        assert [row[f] for f in ("pre_score", "post1_score", "post2_score", "post_score", "learning_gain",
+        assert [row[f] for f in ("pre_score", "post1_score", "post_score", "learning_gain",
                                  "matched_learning_gain", "gap", "absolute_gap")] == [
-            pre, post1, post2, post, post-pre, post1-pre, gap, abs(gap),
-        ]
+            pre, post1, post, post-pre, post1-pre, gap, abs(gap),
+        ] and math.isnan(row["post2_score"])
         for preserved in ("train_score", "full_solution_share", "help_requests", "predicted", "perceived_control", "manip_check"):
             assert row[preserved] == raw[preserved]
         assert row["unaided_score_source"] == "adjudicated" and row["training_score_source"] == "automatic"

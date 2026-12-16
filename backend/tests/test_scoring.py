@@ -4,9 +4,19 @@ from pathlib import Path
 import pytest
 
 from backend import scoring
-from backend.content import Example, fill_skeleton
-from backend.grading_profiles import GENERIC_REVIEW_TASKS, PREFIX, WINDOWS
+from backend.content import load_problems, Example, fill_skeleton
+from backend.grading_profiles import PREFIX, WINDOWS
 from backend.scoring import ScoreResult, find_failures, score_answers, score_reference_substitution, values_match
+
+
+# The semantic grader is tested on the skeletons it was written for: the content before the pilot amendment of
+# 16 Dec 2026 (the current problems use simpler skeletons and are scored by reference substitution or as quizzes).
+SEMANTIC_CONTENT = Path(__file__).parent / "fixtures" / "problems-before-16dec.json"
+
+
+@pytest.fixture(scope="module")
+def problems():
+    return load_problems(SEMANTIC_CONTENT)
 
 SW_REFERENCE = ["sum(steps[:k])", "range(k, len(steps))", "total + steps[i] - steps[i - k]", "max(best, total)"]
 
@@ -59,7 +69,7 @@ def test_reference_answers_score_100(problems):
     for problem in problems.values():
         result = score_answers(problem, problem.reference_blanks)
         # replacement post-tests are always sent to blind review (R17)
-        assert result == ScoreResult([True, True, True, True], 100, True, problem.id in GENERIC_REVIEW_TASKS)
+        assert result == ScoreResult([True, True, True, True], 100, True, False)  # reference-equivalent: no review
 
 
 def test_empty_answers_score_0_without_running_anything(problems, monkeypatch):

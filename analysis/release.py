@@ -14,9 +14,9 @@ CANDIDATE = HERE / "release_manifest.json"
 CONTENT = ROOT / "content/problems.json"
 TEXTS = ROOT / "content/texts.json"
 RUBRIC = HERE / "SCORING_MANUAL.md"
-RUBRIC_VERSION = "semantic-rubric-draft-v2"  # replacement post-tests (R17)
+RUBRIC_VERSION = "semantic-rubric-draft-v3"  # simpler scaffolds and quizzes (16 Dec 2026)
 # Frozen releases may name an earlier manual; its archived copy must then be supplied with --rubric.
-KNOWN_RUBRIC_VERSIONS = {"semantic-rubric-draft-v1", RUBRIC_VERSION}
+KNOWN_RUBRIC_VERSIONS = {"semantic-rubric-draft-v1", "semantic-rubric-draft-v2", RUBRIC_VERSION}
 
 
 def rubric_version(path) -> str:
@@ -299,7 +299,7 @@ def freeze(dump, session_key, content=CONTENT, texts=TEXTS, rubric=RUBRIC):
     experimental_steps = {step["index"] for step in witnesses[0]["plan"] if step["type"] in ("pre_test", "training", "post_test")}
     if (experiment["runtime"]["code_runner"] != "docker" or experiment["runtime"]["time_scale"] != 1
             or witnesses[0]["status"] != "completed"
-            or len(experimental_steps) != 15 or len(blocks) != 3
+            or len(experimental_steps) not in (12, 15) or len(blocks) != 3  # 12 since one post-test per block
             or any(b["session_complete"] is not True or b["measurement_version"] != dump["measurement_version"] for b in blocks)
             or not experimental_steps.issubset({a["step_index"] for a in attempts})):
         raise ValueError("Freeze a completed, scored full-duration technical rehearsal on the pinned Docker runner")

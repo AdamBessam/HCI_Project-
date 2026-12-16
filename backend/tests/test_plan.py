@@ -4,7 +4,7 @@ from backend.content import EXPECTED_PROBLEM_IDS
 from backend.counterbalance import assign
 from backend.plan import build_plan
 
-BLOCK = ["pre_test", "version_intro", "training", "training", "prediction", "post_test", "post_test", "questionnaire"]
+BLOCK = ["pre_test", "version_intro", "training", "training", "prediction", "post_test", "questionnaire"]
 EXPECTED_TYPES = ["consent", "background", "tutorial"] + BLOCK + BLOCK + ["break"] + BLOCK + ["debrief", "done"]
 OUTSIDE_BLOCKS = {"consent", "background", "tutorial", "break", "debrief", "done"}
 
@@ -12,8 +12,8 @@ OUTSIDE_BLOCKS = {"consent", "background", "tutorial", "break", "debrief", "done
 def test_step_sequence_is_exactly_the_spec():
     plan = build_plan(assign(1)[2])
     assert [step["type"] for step in plan] == EXPECTED_TYPES
-    assert len(plan) == 30
-    assert [step["index"] for step in plan] == list(range(30))
+    assert len(plan) == 27  # one post-test per block since 16 Dec 2026
+    assert [step["index"] for step in plan] == list(range(27))
 
 
 def test_every_step_has_the_same_keys():
@@ -38,9 +38,9 @@ def test_problem_ids_follow_the_subtopics():
     problem_ids = [step["problem_id"] for step in plan if step["problem_id"]]
     assert problem_ids == [
         "tutorial",
-        "sw_pre", "sw_train1", "sw_train2", "sw_post1", "sw_post2",
-        "ps_pre", "ps_train1", "ps_train2", "ps_post1", "ps_post2",
-        "tp_pre", "tp_train1", "tp_train2", "tp_post1", "tp_post2",
+        "sw_pre", "sw_train1", "sw_train2", "sw_post1",
+        "ps_pre", "ps_train1", "ps_train2", "ps_post1",
+        "tp_pre", "tp_train1", "tp_train2", "tp_post1",
     ]
 
 

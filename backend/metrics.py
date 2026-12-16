@@ -35,6 +35,7 @@ BLOCK_COLUMNS = [
     "focus_lost_count_pre", "time_away_s_pre", "focus_lost_count_train", "time_away_s_train",
     "focus_lost_count_post", "time_away_s_post", "screenshot_key_count", "paste_blocked_count", "fullscreen_exit_count",
     "away_warning", "integrity_flag", "integrity_reasons", "needs_review",
+    "train_extension_count",  # optional extra minute on practice problems (16 Dec 2026)
 ]
 
 
@@ -358,11 +359,14 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         block_events = [e for e in events if e.block_index == block_index or e.step_index in indexes]
         block_skips = skipped.intersection(indexes)
         types = [s["type"] for s in sorted(plan, key=lambda step: step["index"]) if s["type"] != "version_intro"]
-        sequence_valid = (len(indexes) == len(plan) and types == [
-            "pre_test", "training", "training", "prediction", "post_test", "post_test", "questionnaire",
+        post_count = types.count("post_test")  # 2 before the 16 Dec 2026 amendment, 1 after
+        sequence_valid = (len(indexes) == len(plan) and post_count in (1, 2) and types == [
+            "pre_test", "training", "training", "prediction", *["post_test"] * post_count, "questionnaire",
         ]) if corrected else None
         phases, observations = {}, {}
         for role, (_, suffixes) in PHASES.items():
+            if role == "post" and post_count == 1:
+                suffixes = suffixes[:1]
             expected = [f"{PROBLEM_PREFIX[subtopic]}_{suffix}" for suffix in suffixes]
             if not corrected and role == "pre":
                 expected = []
@@ -402,7 +406,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         post1_id = f"{PROBLEM_PREFIX[subtopic]}_post1"
         post2_id = f"{PROBLEM_PREFIX[subtopic]}_post2"
         post1, post2 = [observations["post"].get(problem_id) for problem_id in (post1_id, post2_id)]
-        post_solved = solved_count([a.score for a in observations["post"].values()], 2) if phases["post_complete"] else None
+        post_solved = solved_count([a.score for a in observations["post"].values()], phases["post_expected"]) if phases["post_complete"] else None
         phases_complete = all(phases[f"{role}_complete"] for role in PHASES)
         valid_block_path = sequence_valid is True and not block_skips
         block_complete = (valid_block_path and help_log_valid and phases_complete and predicted is not None and control is not None
@@ -425,6 +429,8 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
             "legacy_perceived_control": legacy_control(questionnaire) if legacy else None,
             **protections, "away_warning": away_warning, "integrity_flag": bool(reasons), "integrity_reasons": "|".join(reasons),
             "needs_review": any(a.needs_review for a in block_attempts),
+            "train_extension_count": sum(e.type == "time_extended" and e.step_index in training_steps
+                                         for e in block_events),
         }
         rows.append(row)
     session_complete = (
@@ -441,7 +447,8 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
 # --- loading from the database ----------------------------------------------------------------------
 
 METRIC_EVENT_TYPES = [
-    "help_requested", "hint_locked", "hint_unlocked", "llm_message", "problem_shown", "step_started", "admin_override", *INTEGRITY_EVENT_TYPES,
+    "help_requested", "hint_locked", "hint_unlocked", "llm_message", "problem_shown", "step_started", "admin_override",
+    "time_extended", *INTEGRITY_EVENT_TYPES,
 ]
 
 

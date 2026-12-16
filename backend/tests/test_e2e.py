@@ -167,7 +167,7 @@ def test_polish_run_keeps_the_focused_wrapped_blank_visible(polish_pilot):
     for i, answer in enumerate(answers[:3], 1):
         page.get_by_role("textbox", name=f"Blank {i}", exact=True).fill(answer)
     last = page.get_by_role("textbox", name="Blank 4", exact=True)
-    last.fill("sum(1 for window_total in totals if window_total >= minimum and (window_total >= minimum or window_total < minimum))")
+    last.fill("window >= minimum and (window >= minimum or window < minimum) and window == window and minimum == minimum")
     expect(page.get_by_text("Draft saved to server", exact=True)).to_be_visible()
     last.evaluate("""field => {
         const editor = field.closest(".code");
@@ -249,7 +249,7 @@ def test_polish_keep_working_returns_keyboard_focus_to_submit(polish_pilot):
 
 def test_polish_debrief_draft_survives_refresh_and_clears_after_save(polish_pilot):
     api, page, create_at = polish_pilot
-    first, second = create_at(28), create_at(28)
+    first, second = create_at(25), create_at(25)  # the debrief (27 steps since 16 Dec 2026)
     page.goto(first)
     comment = page.get_by_label(load_texts()["debrief"]["comment_label"])
     draft = "Optional debrief draft.\nSecond line."
@@ -389,19 +389,18 @@ def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
         page.goto(practice_bookmark)
         expect(page.get_by_role("heading", name=problems["tp_post1"].title, exact=True)).to_be_visible()
 
-        for index in (8, 9):
-            assert api.post(skip, json={"step_index": index}).is_success
-        page.goto(f"{start}?step=10")
+        assert api.post(skip, json={"step_index": 8}).is_success  # the one post-test (16 Dec 2026)
+        page.goto(f"{start}?step=9")
         questionnaire = page.get_by_role("heading", name=texts["questionnaire"]["title"])
         expect(questionnaire).to_be_visible()
         page.goto("about:blank")
-        assert submit(10, data=VALID_ANSWERS["questionnaire"]).is_success
+        assert submit(9, data=VALID_ANSWERS["questionnaire"]).is_success
         page.go_back()
         expect(page.get_by_role("heading", name=problems["sw_pre"].title, exact=True)).to_be_visible()
         expect(questionnaire).to_have_count(0)
-        assert submit(10, data=VALID_ANSWERS["questionnaire"]).status_code == 409
+        assert submit(9, data=VALID_ANSWERS["questionnaire"]).status_code == 409
         page.reload()
-        assert state()["step"]["index"] == 11
+        assert state()["step"]["index"] == 10
 
         dump = api.get("/api/admin/export/dump.json").json()
         assert [row["problem_id"] for row in dump["attempts"]] == ["tutorial"]
@@ -410,7 +409,7 @@ def test_browser_back_reload_and_bookmarks_follow_the_server(server, browser):
         responses = {row["step_index"]: row["data"] for row in dump["step_responses"]}
         assert responses == {
             0: VALID_ANSWERS["consent"], 1: VALID_ANSWERS["background"],
-            7: {"predicted": 37}, 10: VALID_ANSWERS["questionnaire"],
+            7: {"predicted": 37}, 9: VALID_ANSWERS["questionnaire"],
         }
         context.close()
 
@@ -462,6 +461,19 @@ def test_full_session_in_a_real_browser(server, browser):
     def fill_blanks(answers):
         for i, answer in enumerate(answers):
             page.get_by_label(f"Blank {i + 1}").fill(answer)
+
+    def answer_quiz(problem, answers):
+        """Quiz problems (16 Dec 2026): answers are option indexes ("0".."3"); "" leaves a question unanswered."""
+        for i, answer in enumerate(answers):
+            if answer:
+                option = problem.questions[i].options[int(answer)]
+                page.locator(".quiz-question").nth(i).get_by_role("radio", name=option, exact=True).check()
+
+    def fill(problem, answers):
+        if problem.is_quiz:
+            answer_quiz(problem, answers)
+        else:
+            fill_blanks(answers)
 
     def snap(step):
         if screenshot_dir:
@@ -568,15 +580,13 @@ def test_full_session_in_a_real_browser(server, browser):
             expect(page.locator(".tutor")).to_have_count(0)
             snap(step)
             pre_answers = problem.reference_blanks
-            if problem.id == "sw_pre":
-                pre_answers = [pre_answers[0], "range(1, len(steps) - k + 1)",
-                               "total - steps[i-1] + steps[i+k-1]", pre_answers[3]]
-            if problem.id == "ps_pre":
-                pre_answers = ["[0] * (len(sales) + 1)", "range(-1, len(sales) - 1)", "prefix[day] + sales[day + 1]",
-                               "prefix[j] - (prefix[i - 1] if i else 0)"]
+            if problem.is_quiz:  # prefix sums: four multiple-choice questions, no code or Run button
+                expect(page.locator(".quiz-question")).to_have_count(4)
+                expect(page.locator(".code")).to_have_count(0)
+                expect(button(ui["run_button"])).to_have_count(0)
             if FULL_DURATION and step["block_index"] == 1:
                 pre_answers = pre_answers[:1] + ["", "", ""]
-            fill_blanks(pre_answers)
+            fill(problem, pre_answers)
             if step["block_index"] == 1:
                 page.reload()
                 wait_for(heading(problem.title))
@@ -650,10 +660,11 @@ def test_full_session_in_a_real_browser(server, browser):
                     page.screenshot(path=os.path.join(screenshot_dir, "learner_no_wait.png"))
                 another_hint.click()
                 expect(hints).to_have_count(2)
+            expect(page.locator(".extension-offer")).to_have_count(0)  # the extra minute is offered only at the end
             training_answers = problem.reference_blanks
             if problem.id == "tp_train2":
-                training_answers = [*training_answers[:2], "word.__getitem__(left) != word.__getitem__(right)",
-                                    training_answers[3]]
+                training_answers = [*training_answers[:1], "word.__getitem__(left) != word.__getitem__(right)",
+                                    *training_answers[2:]]
             fill_blanks(training_answers)
             snap(step)
             if FULL_DURATION and problem.id == "sw_train2":
@@ -663,8 +674,8 @@ def test_full_session_in_a_real_browser(server, browser):
 
         elif kind == "post_test":
             answers = list(problem.reference_blanks)
-            if problem.id.endswith("post2") and step["block_index"] == 3:
-                answers[3] = ""  # one blank left empty: 75 points, so not solved
+            if step["block_index"] == 3:
+                answers[3] = ""  # one quiz question left unanswered: 75 points, so not solved
             if problem.id.endswith("post1") and step["block_index"] == 1:  # protection (SPEC §4.1)
                 # Leaving the window hides the screen until the participant is back AND clicks.
                 cover = page.locator(".cover", has_text=protection["window_inactive"])
@@ -683,14 +694,15 @@ def test_full_session_in_a_real_browser(server, browser):
                 page.keyboard.press("Meta+V" if sys.platform == "darwin" else "Control+V")
                 expect(page.get_by_text(protection["paste_blocked"])).to_be_visible()
                 expect(page.get_by_label("Blank 1")).to_have_value("")
-            fill_blanks(answers)
+            fill(problem, answers)
             snap(step)
             if FULL_DURATION and problem.id == "ps_post1":
                 wait_for(page.get_by_text(ui["timeout_submitted"]))
             else:
-                button("Submit & start post-test 2" if problem.id.endswith("1") else "Submit & open questionnaire").click()
-            if "" in answers:  # an empty blank: Submit asks first (error prevention), in the page, not a pop-up
-                wait_for(page.get_by_role("alertdialog", name=ui["confirm_one"]))
+                button("Submit & open questionnaire").click()
+            if "" in answers and not (FULL_DURATION and problem.id == "ps_post1"):
+                # An unanswered question: Submit asks first (error prevention), in the page, not a pop-up.
+                wait_for(page.get_by_role("alertdialog", name=ui["quiz_confirm_one"] if problem.is_quiz else ui["confirm_one"]))
                 if screenshot_dir:
                     page.screenshot(path=os.path.join(screenshot_dir, f"{step['index']:02d}_post_test_confirm.png"))
                 button("Submit & open questionnaire").click()
@@ -722,7 +734,7 @@ def test_full_session_in_a_real_browser(server, browser):
             button("Back to prediction").click()
             estimate.fill("90")
             button("Review prediction").click()
-            button("Save prediction & start post-test 1").click()
+            button("Save prediction & start post-test").click()
 
         elif kind == "questionnaire":
             questionnaire = texts["questionnaire"]
@@ -793,7 +805,7 @@ def test_full_session_in_a_real_browser(server, browser):
         ("2", "system", "sliding_window"),
         ("3", "learner", "prefix_sums"),
     ]
-    assert [float(row["post_score"]) for row in blocks] == [100.0, 100.0, 87.5]
+    assert [float(row["post_score"]) for row in blocks] == [100.0, 100.0, 75.0]  # one post-test per block
     assert [int(row["predicted"]) for row in blocks] == [90, 90, 90]
     assert [int(row["manip_check"]) for row in blocks] == [4, 4, 4]
     # Protection (SPEC §4.1): block 1's post-test had one absence and one blocked paste; the tutorial's PrintScreen
@@ -826,7 +838,7 @@ def test_full_session_in_a_real_browser(server, browser):
     assert protection_log.count(("fullscreen_exit", {})) == (2 if fullscreen_entered else 0)
 
     _, attempts = read_csv(admin_context, f"{server}/api/admin/export/attempts.csv")
-    assert len(attempts) == 16  # tutorial + 3 x (1 pre + 2 train + 2 post)
+    assert len(attempts) == 13  # tutorial + 3 x (1 pre + 2 train + 1 post)
     assert [(a["problem_id"], a["score"], a["submit_reason"]) for a in attempts if a["role"] == "pre"] == [
         ("tp_pre", "25", "timeout") if FULL_DURATION else ("tp_pre", "100", "submit"),
         ("sw_pre", "100", "submit"), ("ps_pre", "100", "submit"),
@@ -834,13 +846,13 @@ def test_full_session_in_a_real_browser(server, browser):
     assert (attempts[0]["problem_id"], attempts[0]["submit_reason"], attempts[0]["score"]) == ("tutorial", "timeout", "100")
     assert (attempts[0]["grading_context"], attempts[0]["score_provisional"]) == ("scan including the first value", "False")
     assert {attempt["scorer_version"] for attempt in attempts} == {SCORER_VERSION}
-    one_based = next(attempt for attempt in attempts if attempt["problem_id"] == "sw_pre")
-    assert one_based["grading_context"] == "one-based outgoing index"
-    inclusive = next(attempt for attempt in attempts if attempt["problem_id"] == "ps_pre")
-    assert inclusive["grading_context"] == "inclusive prefix indexed from zero"
-    provisional = next(attempt for attempt in attempts if attempt["problem_id"] == "tp_train2")
-    assert (provisional["score"], provisional["full_program_passed"], provisional["score_provisional"]) == ("75", "True", "True")
-    assert "unsupported syntax" in json.loads(provisional["review_reasons"])
+    contexts = {attempt["problem_id"]: attempt["grading_context"] for attempt in attempts}
+    assert contexts["sw_pre"] == contexts["tp_train2"] == "reference substitution"  # simpler scaffolds (16 Dec 2026)
+    assert contexts["ps_pre"] == contexts["ps_post1"] == "quiz"
+    equivalent = next(attempt for attempt in attempts if attempt["problem_id"] == "tp_train2")
+    assert (equivalent["score"], equivalent["full_program_passed"]) == ("100", "True")
+    quiz = next(attempt for attempt in attempts if attempt["problem_id"] == "ps_post1")
+    assert (quiz["answer_4"], quiz["score"], quiz["needs_review"]) == ("", "75", "False")
 
     accepted = {event["step_index"]: event for event in events if event["type"] == "problem_submission_pending"}
     assert sum(event["type"] == "problem_submission_pending" for event in events) == len(accepted) == len(attempts)

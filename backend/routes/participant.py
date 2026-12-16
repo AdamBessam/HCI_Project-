@@ -153,6 +153,25 @@ def run_code(
     return result
 
 
+class ExtendRequest(BaseModel):
+    step_index: int
+
+
+@router.post("/session/{token}/extend")
+def extend_time(token: str, body: ExtendRequest, db: Session = Depends(get_session),
+                problems: dict[str, Problem] = Depends(get_problems)):
+    """The optional extra minute on a practice problem (once per problem)."""
+    with sessions.session_lock(token):
+        begin_write(db)
+        participant = find_participant(db, token)
+        try:
+            sessions.extend_time(db, participant, body.step_index)
+        except sessions.StepConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        db.commit()
+        return sessions.build_state(db, participant, problems)
+
+
 @router.post("/session/{token}/help")
 def ask_for_help(
     token: str,

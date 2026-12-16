@@ -110,7 +110,7 @@ def prepare_turn(db: Session, participant: Participant, problems, step_index: in
         participant_text=text,
         messages=messages,
         prompt_version=str(prompts["version"]),
-        deadline_ms=sessions.deadline_ms(participant),
+        deadline_ms=sessions.deadline_ms(participant, db),
         ts_client=ts_client,
     )
 

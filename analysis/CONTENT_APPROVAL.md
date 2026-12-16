@@ -1,5 +1,7 @@
 # Content review and pilot plan
 
+> **Historical (before the pilot amendment of 16 Dec 2026).** This review describes the earlier problems; see `docs/pilot-amendment-2026-12-16.md` for the current content.
+
 **Pending team approval.** The branch contains task clarifications and stronger grading evidence. It keeps the same 16 tasks, the same skeletons, the six existing four-level hint ladders and the paper's learning-gain outcome. Human difficulty and form equivalence remain to be tested.
 
 ## Content proposed for the next build

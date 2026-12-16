@@ -94,7 +94,7 @@ def test_run_example_shows_prints_then_the_value(problems):
 def test_run_example_shows_errors_with_the_line_number(problems):
     problem = problems["sw_pre"]
     answers = problem.reference_blanks[:3] + ["best / 0"]
-    assert run_example(problem, answers) == {"output": "", "error": "Line 6: ZeroDivisionError: division by zero"}
+    assert run_example(problem, answers) == {"output": "", "error": "Line 7: ZeroDivisionError: division by zero"}
 
 
 def test_run_example_needs_all_blanks(problems):

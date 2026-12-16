@@ -149,6 +149,8 @@ def run_example(problem: Problem, answers: list[str]) -> dict:
 
     Returns {"output": str, "error": str | None}. Never says whether the result is correct.
     """
+    if problem.is_quiz:
+        return {"output": "", "error": "Quiz questions have nothing to run."}
     if any(clean_answer(answer) == "" for answer in answers):
         return {"output": "", "error": "Fill in all 4 blanks before running."}
 

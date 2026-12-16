@@ -79,8 +79,8 @@ def simulate(n, seed=1):
             pre = problem_score(prior + rng.normal(0, 13))
             # Lower prior ability raises help use. Exposure carries no causal term in this generator.
             help_data = help_columns(version, np.clip(effect["solution"] - .007 * (prior - 42), .05, .95), rng)
-            post1, post2 = [problem_score(prior + effect["gain"] + rng.normal(offset, 13)) for offset in (2, -4)]
-            post = (post1 + post2) / 2
+            post1 = problem_score(prior + effect["gain"] + rng.normal(2, 13))  # one post-test since 16 Dec 2026
+            post2, post = None, post1
             train = [problem_score(prior + 12 + 19 * help_data["full_solution_share"] + rng.normal(0, 16)) for _ in range(2)]
             predicted = bounded(prior + effect["gain"] + effect["bias"] + rng.normal(0, 12), 0, 100)
             control = effect["control"] + rng.normal(0, .7)
@@ -89,7 +89,7 @@ def simulate(n, seed=1):
                 value = bounded(control + rng.normal(0, .8), 1, 7)
                 raw_imi[item] = value if item in IMI_POSITIVE else 8 - value
             phase_data = {}
-            for role, scores, cap in (("pre", [pre], 120), ("train", train, 180), ("post", [post1, post2], 120)):
+            for role, scores, cap in (("pre", [pre], 120), ("train", train, 180), ("post", [post1], 120)):
                 durations = [round(float(np.clip(rng.normal(110 - .65 * score, 28), 5, cap)), 2) for score in scores]
                 phase_data.update({f"{role}_expected": len(scores), f"{role}_submitted": len(scores),
                                    f"{role}_complete": True, f"{role}_score": sum(scores) / len(scores),
@@ -100,7 +100,7 @@ def simulate(n, seed=1):
                 "subtopic": subtopic, "measurement_version": MEASUREMENT_VERSION, "session_status": "completed",
                 "session_complete": True, "block_complete": True, "sequence_valid": True, "help_log_valid": True, "admin_skip_count": 0, "session_admin_skip_count": 0,
                 "post1_problem_id": f"{PROBLEM_PREFIX[subtopic]}_post1", "post1_score": post1, "post2_score": post2,
-                "post_solved": int(post1 == 100) + int(post2 == 100), "learning_gain": post - pre,
+                "post_solved": int(post1 == 100), "learning_gain": post - pre,
                 "matched_learning_gain": post1 - pre, "predicted": predicted, "gap": predicted - post,
                 "absolute_gap": abs(predicted - post), "perceived_control": perceived_control(raw_imi),
                 "manip_check": bounded(effect["check"] + rng.normal(0, 1), 1, 7),

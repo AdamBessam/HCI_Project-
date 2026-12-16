@@ -103,12 +103,45 @@ def current_step(participant: Participant) -> dict:
     return participant.plan[participant.current_step]
 
 
-def deadline_ms(participant: Participant) -> int | None:
-    """When the current step's timer reaches 0 (None for untimed steps)."""
+# Optional extra time on a practice problem (pilot amendment of 16 Dec 2026): once per practice problem, never on a
+# test, so test conditions stay the same for everyone. Logged as a "time_extended" event that moves the deadline.
+EXTENSION_S = 60  # before TIME_SCALE
+EXTENDABLE_STEPS = {"training"}
+
+
+def extension_ms(db: Session | None, participant: Participant) -> int:
+    """Extra time granted on the current step (0 when none, or when no database session is given)."""
+    if db is None or participant.id is None:
+        return 0
+    events = db.exec(select(Event).where(Event.participant_id == participant.id,
+                                         Event.step_index == participant.current_step,
+                                         Event.type == "time_extended")).all()
+    return sum(int(event.payload["extra_ms"]) for event in events)
+
+
+def deadline_ms(participant: Participant, db: Session | None = None) -> int | None:
+    """When the current step's timer reaches 0 (None for untimed steps), including a granted extension."""
     step = current_step(participant)
     if step["time_limit_s"] is None or participant.step_started_at_ms is None:
         return None
-    return participant.step_started_at_ms + round(step["time_limit_s"] * 1000)
+    return participant.step_started_at_ms + round(step["time_limit_s"] * 1000) + extension_ms(db, participant)
+
+
+def extend_time(db: Session, participant: Participant, step_index: int) -> int:
+    """Grant the one optional extra minute on the current practice problem; returns the new deadline."""
+    step = current_step(participant)
+    now = now_ms()
+    if (step_index != participant.current_step or step["type"] not in EXTENDABLE_STEPS
+            or pending_submission(db, participant) is not None):
+        raise StepConflict("Extra time is only available on the current practice problem.")
+    deadline = deadline_ms(participant, db)
+    if deadline is None or now >= deadline:
+        raise StepConflict("This problem's time limit has elapsed.")
+    if extension_ms(db, participant):
+        raise StepConflict("The extra minute has already been used on this problem.")
+    extra = round(EXTENSION_S * participant.time_scale * 1000)
+    log_event(db, participant, "time_extended", {"extra_ms": extra, "remaining_ms_before": deadline - now}, step_index)
+    return deadline + extra
 
 
 def find_by_token(db: Session, token: str) -> Participant | None:
@@ -244,7 +277,7 @@ def submit_problem(db: Session, participant: Participant, problem: Problem, pend
     step = current_step(participant)
     participant_id = participant.id
     if pending is None:
-        deadline = deadline_ms(participant)
+        deadline = deadline_ms(participant, db)
         timed_out = deadline is not None and received_at_ms >= deadline
         if timed_out:
             answers = draft_answers(db, participant, step["index"])
@@ -347,7 +380,7 @@ def submit(db: Session, participant: Participant, problems, step_index: int, ans
         raise StepConflict("This step is not the current step (it may already have been submitted).")
     if step["problem_id"] is not None:
         pending = pending_submission(db, participant)
-        deadline = deadline_ms(participant)
+        deadline = deadline_ms(participant, db)
         on_time = deadline is None or received_at_ms < deadline
         if pending is None and on_time:
             if timer_elapsed and deadline is not None:
@@ -363,7 +396,7 @@ def submit(db: Session, participant: Participant, problems, step_index: int, ans
 def recover_problem_submission(db: Session, participant: Participant, problems) -> bool:
     """Recover a submission interrupted by scoring, or submit the saved draft after expiry."""
     step = current_step(participant)
-    deadline = deadline_ms(participant)
+    deadline = deadline_ms(participant, db)
     now = now_ms()
     if step["problem_id"] is None:
         return False
@@ -441,7 +474,7 @@ def tutor_state(participant: Participant, mode: str, problem: Problem, reveals: 
 
 def require_current_problem(db: Session, participant: Participant, step_index: int, *, checked_at=None) -> dict:
     step = current_step(participant)
-    deadline = deadline_ms(participant)
+    deadline = deadline_ms(participant, db)
     if step_index != participant.current_step or step["problem_id"] is None:
         raise StepConflict("This step is not the current problem.")
     if checked_at is None:
@@ -514,7 +547,7 @@ def chat_limit_reached(db: Session, participant: Participant) -> bool:
 def store_client_events(db: Session, participant: Participant, events: list[dict]) -> int:
     """Store a batch of events sent by the browser. Unknown event types are ignored."""
     received_at = now_ms()
-    deadline = deadline_ms(participant)
+    deadline = deadline_ms(participant, db)
     draft_open = deadline is not None and received_at < deadline and pending_submission(db, participant) is None
     stored = 0
     for event in events:
@@ -540,7 +573,13 @@ def store_client_events(db: Session, participant: Participant, events: list[dict
 
 
 def public_problem(problem: Problem) -> dict:
-    """The parts of a problem the browser may see: never the reference blanks, tests or hints."""
+    """The parts of a problem the browser may see: never the reference blanks, tests, hints or quiz answers."""
+    if problem.is_quiz:
+        return {
+            "id": problem.id, "kind": "quiz", "title": problem.title, "statement": problem.statement,
+            "questions": [{"prompt": q.prompt, "options": q.options} for q in problem.questions],
+            "skeleton": "", "example_call": "", "example_result": "", "example_note": None,
+        }
     if problem.example_display is not None:
         example_call, example_result = problem.example_display.call, problem.example_display.result
     else:
@@ -548,6 +587,7 @@ def public_problem(problem: Problem) -> dict:
         example_call, example_result = f"{problem.function_name}({arguments})", repr(problem.example.expected)
     return {
         "id": problem.id,
+        "kind": "code",
         "title": problem.title,
         "statement": problem.statement,
         "skeleton": problem.skeleton,
@@ -560,7 +600,7 @@ def public_problem(problem: Problem) -> dict:
 def build_state(db: Session, participant: Participant, problems) -> dict:
     """Everything the browser needs to render the current step."""
     step = current_step(participant)
-    deadline = deadline_ms(participant)
+    deadline = deadline_ms(participant, db)
     checked_at = now_ms()
     state = {
         "status": participant.status,
@@ -578,6 +618,7 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
         "protocol_version": participant.protocol_version,
         "is_pilot": participant.is_pilot,
         "remaining_ms": None if deadline is None else max(0, deadline - checked_at),
+        "extension": None,
         "problem": None,
         "draft_answers": None,
         "tutor": None,
@@ -586,6 +627,10 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
         problem = problems[step["problem_id"]]
         state["problem"] = public_problem(problem)
         state["draft_answers"] = draft_answers(db, participant, step["index"])
+        if step["type"] in EXTENDABLE_STEPS:
+            used = extension_ms(db, participant) > 0
+            state["extension"] = {"used": used, "available": not used and deadline is not None and checked_at < deadline,
+                                  "seconds": round(EXTENSION_S * participant.time_scale)}
         if step["type"] == "training":
             reveals = step_events(db, participant, step["index"], "help_requested")
             state["tutor"] = tutor_state(participant, step["version"], problem, reveals, checked_at)

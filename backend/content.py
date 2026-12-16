@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from backend import config
 from backend.plan import PROBLEM_PREFIX
@@ -19,11 +19,11 @@ PROMPT_PLACEHOLDERS = ["{statement}", "{skeleton}", "{blanks}"]
 NUM_BLANKS = 4
 BLANK_PATTERN = re.compile(r"\{\{(\d+)\}\}")  # {{0}}, {{1}}, ...
 
-# Every problem the study needs: the tutorial + 5 per subtopic.
+# Every problem the study needs: the tutorial + 4 per subtopic (post-test 2 dropped on 16 Dec 2026).
 EXPECTED_PROBLEM_IDS = ["tutorial"] + [
     f"{prefix}_{suffix}"
     for prefix in PROBLEM_PREFIX.values()
-    for suffix in ["pre", "train1", "train2", "post1", "post2"]
+    for suffix in ["pre", "train1", "train2", "post1"]
 ]
 SUBTOPIC_BY_PREFIX = {prefix: subtopic for subtopic, prefix in PROBLEM_PREFIX.items()}
 
@@ -58,24 +58,61 @@ class ExampleDisplay(BaseModel):
     result: str  # e.g. "(5, 8)"
 
 
+class QuizQuestion(BaseModel):
+    """One multiple-choice question of a quiz problem: four options, one correct (its index 0..3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    prompt: str
+    options: list[str]
+    answer: int
+
+    @model_validator(mode="after")
+    def four_options(self):
+        if len(self.options) != 4 or len(set(self.options)) != 4 or self.answer not in range(4):
+            raise ValueError("a quiz question needs 4 different options and an answer index from 0 to 3")
+        return self
+
+
 class Problem(BaseModel):
     model_config = ConfigDict(extra="forbid")  # a typo in a field name is an error
 
     id: str
     subtopic: Literal["two_pointers", "sliding_window", "prefix_sums"] | None  # None for the tutorial
     role: Literal["pre", "train", "post", "tutorial"]
+    # "code": fill 4 blanks in a Python skeleton. "quiz": answer 4 multiple-choice questions (pilot amendment of
+    # 16 Dec 2026, used for the prefix-sums pre-test and post-test). Each blank or question is worth 25 points; a
+    # quiz answer is stored as the chosen option's index ("0".."3") in the same 4-slot answer list.
+    kind: Literal["code", "quiz"] = "code"
     title: str
     statement: str
-    function_name: str
-    skeleton: str  # Python code with placeholders {{0}}..{{3}}
+    function_name: str = ""
+    skeleton: str = ""  # Python code with placeholders {{0}}..{{3}} (code problems)
+    questions: list[QuizQuestion] | None = None  # quiz problems
     reference_blanks: list[str]
-    example: Example  # the visible example (used by the Run button)
+    example: Example | None = None  # the visible example (used by the Run button; code problems)
     example_display: ExampleDisplay | None = None  # default: written from `example`
     example_note: str | None = None  # shown under the example: how its result is obtained
-    tests: list[Example]  # hidden tests (used for scoring)
+    tests: list[Example] = []  # hidden tests (used for scoring; code problems)
     hints: dict[str, str] | None  # {"1".."4"} for train problems, None otherwise
     round_decimals: int | None = None  # set when the statement says "round to N decimals"
     review_status: Literal["draft", "reviewed"]
+
+    @model_validator(mode="after")
+    def matches_its_kind(self):
+        if self.kind == "quiz":
+            if (self.questions is None or len(self.questions) != NUM_BLANKS or self.role not in ("pre", "post")
+                    or self.skeleton or self.function_name or self.example or self.tests or self.hints
+                    or self.reference_blanks != [str(question.answer) for question in self.questions]):
+                raise ValueError(f"{self.id}: a quiz is a pre-test or post-test with {NUM_BLANKS} questions, "
+                                 "reference_blanks = the answer indexes, and no code fields")
+        elif self.questions is not None or not self.skeleton or not self.function_name or self.example is None:
+            raise ValueError(f"{self.id}: a code problem needs a skeleton, a function name and an example")
+        return self
+
+    @property
+    def is_quiz(self) -> bool:
+        return self.kind == "quiz"
 
 
 def load_raw_problems(path=PROBLEMS_PATH) -> list[dict]:

@@ -17,7 +17,8 @@ TIME_LIMITS = {
     "break": 120,  # soft: "Continue" is always available
 }
 
-# Each subtopic has one pre-test, two training and two post-test problems.
+# Each subtopic has one pre-test, two training problems and one post-test problem (pilot amendment of 16 Dec 2026:
+# post-test 2 was dropped to shorten the session; older sessions keep the two post-tests stored in their plan).
 PROBLEM_PREFIX = {
     "two_pointers": "tp",
     "sliding_window": "sw",
@@ -38,7 +39,7 @@ def make_step(step_type, time_scale, block_index=None, version=None, subtopic=No
 
 
 def block_steps(block_index, version, subtopic, time_scale):
-    """The 8 steps of one block."""
+    """The 7 steps of one block."""
     prefix = PROBLEM_PREFIX[subtopic]
 
     def step(step_type, problem_id=None):
@@ -51,7 +52,6 @@ def block_steps(block_index, version, subtopic, time_scale):
         step("training", f"{prefix}_train2"),
         step("prediction"),
         step("post_test", f"{prefix}_post1"),
-        step("post_test", f"{prefix}_post2"),
         step("questionnaire"),
     ]
 

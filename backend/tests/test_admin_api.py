@@ -148,7 +148,7 @@ def test_sessions_list_shows_progress(admin):
     state(admin, token)
     submit(admin, token, 0, data={"agreed": True})
     [row] = admin.get("/api/admin/sessions").json()
-    assert (row["status"], row["current_step"], row["step_type"], row["total_steps"]) == ("in_progress", 1, "background", 30)
+    assert (row["status"], row["current_step"], row["step_type"], row["total_steps"]) == ("in_progress", 1, "background", 27)
 
 
 def test_needs_review_is_flagged_and_override_endpoint_is_removed(admin):
@@ -259,14 +259,14 @@ def test_exports_after_a_full_session(admin):
     assert participants[1]["years_programming"] == ""  # P02 has no answers yet
 
     _, attempts = read_csv(admin, "attempts.csv")
-    assert len(attempts) == 16  # tutorial + 3 x (1 pre + 2 train + 2 post)
+    assert len(attempts) == 13  # tutorial + 3 x (1 pre + 2 train + 1 post)
     assert attempts[0]["problem_id"] == "tutorial" and attempts[0]["answer_1"] == ""
 
     _, events = read_csv(admin, "events.csv")
     assert {"session_created", "step_started", "problem_submitted", "session_completed"} <= {e["type"] for e in events}
 
     dump = admin.get("/api/admin/export/dump.json").json()
-    assert (len(dump["participants"]), len(dump["attempts"]), len(dump["blocks"])) == (2, 16, 3)
+    assert (len(dump["participants"]), len(dump["attempts"]), len(dump["blocks"])) == (2, 13, 3)
     assert json.loads(events[0]["payload"])["order_letter"] == "A"
 
     assert admin.get("/api/admin/export/secrets.txt").status_code == 404
@@ -296,7 +296,7 @@ def test_corrected_block_metrics_use_percentage_gain_and_seven_items(admin, prob
         step = current["step"]
         if current["problem"]:
             problem = problems[current["problem"]["id"]]
-            blanks = {"pre": 1, "post": 4 if problem.id.endswith("1") else 3}.get(problem.role, 0)
+            blanks = {"pre": 1, "post": 4}.get(problem.role, 0)
             body = {"answers": problem.reference_blanks[:blanks] + [""] * (4 - blanks)}
         elif step["type"] == "prediction":
             body = {"data": {"predicted": 60}}
@@ -313,8 +313,8 @@ def test_corrected_block_metrics_use_percentage_gain_and_seven_items(admin, prob
     assert len(blocks) == 3
     for row in blocks:
         assert float(row["pre_score"]) == 25
-        assert float(row["post_score"]) == 87.5
-        assert float(row["learning_gain"]) == 62.5
-        assert float(row["gap"]) == -27.5
+        assert float(row["post_score"]) == 100  # one post-test per block since 16 Dec 2026
+        assert float(row["learning_gain"]) == 75
+        assert float(row["gap"]) == -40
         assert float(row["perceived_control"]) == pytest.approx(32 / 7, abs=0.001)
         assert int(row["manip_check"]) == 2

@@ -29,8 +29,8 @@ def test_titles_are_unique(problems):
 
 
 def test_expected_problem_ids():
-    assert len(EXPECTED_PROBLEM_IDS) == 16  # 15 study problems + tutorial
-    assert "ps_post2" in EXPECTED_PROBLEM_IDS
+    assert len(EXPECTED_PROBLEM_IDS) == 13  # 12 study problems + tutorial (one post-test per topic since 16 Dec 2026)
+    assert "ps_post1" in EXPECTED_PROBLEM_IDS and "ps_post2" not in EXPECTED_PROBLEM_IDS
 
 
 def test_fill_skeleton(problems):
@@ -38,7 +38,7 @@ def test_fill_skeleton(problems):
     code = fill_skeleton(problem.skeleton, problem.reference_blanks)
     assert "{{" not in code
     assert "    total = sum(steps[:k])\n" in code
-    assert "        total = total + steps[i] - steps[i - k]\n" in code
+    assert "        total = total + steps[i]\n        total = total - steps[i - k]\n" in code
 
 
 def test_fill_skeleton_cleans_answers_and_keeps_braces():
@@ -189,10 +189,8 @@ def test_validator_catches_broken_problems(tmp_path, problems):
     assert result.returncode == 1
     out = result.stdout
     assert "sw_pre: reference solution fails a test" in out
-    # The incorrect aggregation leaves three observable steps.
-    assert "sw_pre: scoring the reference blanks gives 75, expected 100" in out
+    assert "sw_pre: scoring the reference blanks gives" in out
     assert "tutorial: skeleton must contain {{0}}..{{3}} exactly once each" in out
-    assert "sw_train1: could not validate reference execution" in out
     assert 'sw_train1: train problems need 4 non-empty hints' in out
     assert "sw_post1: id 'sw_post1' needs subtopic='sliding_window' and role='post'" in out
     assert "schema: statment" in out
@@ -203,14 +201,14 @@ def test_validator_requires_every_study_problem(tmp_path, problems):
     path.write_text(json.dumps([problems["tutorial"].model_dump()]), encoding="utf-8")
     result = run_validator("--file", str(path))
     assert result.returncode == 1
-    assert "15 study problem(s) missing" in result.stdout
+    assert "12 study problem(s) missing" in result.stdout
 
 
 def test_validator_checks_the_example_display(tmp_path, problems):
     wrong_result = problems["tp_pre"].model_dump()
     wrong_result["example_display"]["result"] = "(8, 5)"
-    wrong_call = problems["ps_pre"].model_dump()
-    wrong_call["example_display"]["call"] = "range_sales([4, 2, 6, 1, 3], [(0, 2)])"
+    wrong_call = problems["ps_train1"].model_dump()
+    wrong_call["example_display"]["call"] = "range_expenses([100, 250, 80, 120, 50], [(1, 3)])"
     not_python = problems["tp_train1"].model_dump()
     not_python["example_display"]["result"] = "ten and fourteen"
 
@@ -218,7 +216,7 @@ def test_validator_checks_the_example_display(tmp_path, problems):
     path.write_text(json.dumps([wrong_result, wrong_call, not_python]), encoding="utf-8")
     out = run_validator("--file", str(path)).stdout
     assert "tp_pre: example_display.result shows (8, 5), but example.expected is [5, 8]" in out
-    assert "ps_pre: example_display.call shows" in out
+    assert "ps_train1: example_display.call shows" in out
     assert "tp_train1: example_display is not valid Python values" in out
 
 

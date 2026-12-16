@@ -25,7 +25,7 @@ rehearsal_key="$(.venv/bin/python -c 'import json,sys; print(json.load(open(sys.
   --release "$rehearsal_dir/release.json" --out "$rehearsal_dir/review"
 ```
 
-The long browser run completes all 30 steps and lets a tutorial, pre-test, training problem and
+The long browser run completes all 27 steps and lets a tutorial, pre-test, training problem and
 post-test expire at their actual deadlines. Other screens are completed as soon as the scripted
 actions finish. The independent checker ties the six exports together and calculates each block
 field directly from attempt, response and event records. It verifies the recorded build and

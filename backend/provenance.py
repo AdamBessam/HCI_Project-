@@ -62,11 +62,21 @@ def build_snapshot() -> dict:
     }
 
 
+def problem_record(problem) -> dict:
+    """The hashed form of a problem. Code problems keep the record shape used before quizzes existed, so a
+    snapshot of unchanged content hashes as it did in earlier releases."""
+    record = problem.model_dump(mode="json", exclude={"hints", "tests"})
+    if record["kind"] == "code":
+        record.pop("kind")
+        record.pop("questions")
+    return record
+
+
 @lru_cache(maxsize=1)
 def content_snapshot() -> dict:
     problems, hints, hidden_tests = {}, {}, {}
     for problem_id, problem in get_problems().items():
-        problems[problem_id] = problem.model_dump(mode="json", exclude={"hints", "tests"})
+        problems[problem_id] = problem_record(problem)
         hints[problem_id] = problem.hints
         hidden_tests[problem_id] = [test.model_dump(mode="json") for test in problem.tests]
     texts = study_texts()

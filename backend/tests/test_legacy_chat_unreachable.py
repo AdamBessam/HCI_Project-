@@ -4,7 +4,7 @@ from backend import llm
 from backend.routes import participant
 from backend.tests.api_helpers import go_to_step, url
 
-PARTICIPANT_ROUTES = {"/api/texts", "/api/session/{token}/state", "/api/session/{token}/submit",
+PARTICIPANT_ROUTES = {"/api/texts", "/api/session/{token}/extend", "/api/session/{token}/state", "/api/session/{token}/submit",
                       "/api/session/{token}/events", "/api/session/{token}/run", "/api/session/{token}/help"}
 
 

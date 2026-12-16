@@ -53,7 +53,7 @@ def test_first_visit_starts_the_session(client, engine, token):
     current = state(client, token)
     assert current["status"] == "in_progress"
     assert current["step"] == {"index": 0, "type": "consent", "block_index": None, "version": None, "time_limit_s": None}
-    assert current["total_steps"] == 30
+    assert current["total_steps"] == 27
     assert current["remaining_ms"] is None
     assert current["problem"] is None
     participant = query(engine, Participant)[0]
@@ -65,6 +65,7 @@ def test_problem_state_never_contains_the_solution(client, token):
     current = go_to_step(client, token, "tutorial")
     assert current["problem"] == {
         "id": "tutorial",
+        "kind": "code",
         "title": "Largest value",
         "statement": current["problem"]["statement"],
         "skeleton": current["problem"]["skeleton"],
@@ -130,15 +131,15 @@ def test_problem_step_needs_four_answers(client, token):
 def test_full_session_can_be_completed(client, engine, token):
     current = go_to_step(client, token, "done")
     assert current["status"] == "completed"
-    assert current["step"]["index"] == 29
-    assert submit(client, token, 29).status_code == 409
+    assert current["step"]["index"] == 26
+    assert submit(client, token, 26).status_code == 409
 
-    assert len(query(engine, Attempt)) == 16  # tutorial + 3 x (1 pre + 2 train + 2 post)
+    assert len(query(engine, Attempt)) == 13  # tutorial + 3 x (1 pre + 2 train + 1 post)
     assert len(query(engine, StepResponse)) == 13  # consent, background, 3 x 3 block screens, break, debrief
     event_types = [event.type for event in query(engine, Event)]
     for expected in ["break_started", "break_ended", "debrief_submitted", "session_completed"]:
         assert event_types.count(expected) == 1
-    assert event_types.count("step_started") == 30
+    assert event_types.count("step_started") == 27
     assert query(engine, Participant)[0].completed_at_ms is not None
 
 
@@ -286,11 +287,11 @@ def test_example_display_shows_tuples(client, token):
 
 
 def test_app_refuses_to_run_with_missing_problems(monkeypatch, problems):
-    incomplete = {problem_id: p for problem_id, p in problems.items() if problem_id != "ps_post2"}
+    incomplete = {problem_id: p for problem_id, p in problems.items() if problem_id != "ps_post1"}
     monkeypatch.setattr(content, "load_problems", lambda: incomplete)
     content.get_problems.cache_clear()
     try:
-        with pytest.raises(RuntimeError, match="missing ps_post2"):
+        with pytest.raises(RuntimeError, match="missing ps_post1"):
             content.get_problems()
     finally:
         content.get_problems.cache_clear()
@@ -364,8 +365,10 @@ def assert_accepted(engine, index, answers, received_at):
 @pytest.mark.parametrize("fault", ["empty_trace", "missing_site", "wrong_observation_type",
                                   "missing_reference_observation", "unexpected_exception"])
 def test_corrupt_grading_preserves_accepted_submission(client, engine, token, clock, monkeypatch, problems, fault):
-    i = go_to_step(client, token, "pre_test")["step"]["index"]
-    answers = [f" {answer} " for answer in problems["tp_pre"].reference_blanks]
+    # The tutorial keeps a semantic profile (traced grading); the study problems use reference substitution since
+    # the pilot amendment of 16 Dec 2026.
+    i = go_to_step(client, token, "tutorial")["step"]["index"]
+    answers = [f" {answer} " for answer in problems["tutorial"].reference_blanks]
     clock.advance(100)
     received_at = clock.now
     run_local = runner.run_local
