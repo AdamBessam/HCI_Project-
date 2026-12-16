@@ -113,15 +113,17 @@ def test_homogeneous_release_accepts_assignment_variation(tmp_path, prepare_hist
     assert len(prepare_historical(source, source.parent / "review", "synthetic", manifest=manifest)["entries"]) == 162
 
 
+@pytest.mark.parametrize("seconds", [30, 20])  # HINT_COOLDOWN_SECONDS
 @pytest.mark.parametrize("conditions", [["system", "learner"], ["system"], []])  # the three R01 options
-def test_cooldown_provenance_cannot_be_pooled_with_the_historical_release(study, prepare_historical, conditions):
+def test_cooldown_provenance_cannot_be_pooled_with_the_historical_release(study, prepare_historical, conditions,
+                                                                          seconds):
     source, dump, historical = study
     amendment = copy.deepcopy(historical)
     experiment = amendment["experiment"]
     experiment["schema_version"] = release.COOLDOWN_PROVENANCE_VERSION
     experiment["runtime"]["hint_cooldown"] = {
-        "policy": "elapsed-since-revelation-v1", "base_interval_ms": 30_000, "effective_interval_ms": 30_000,
-        "conditions": conditions,
+        "policy": "elapsed-since-revelation-v1", "base_interval_ms": seconds * 1000,
+        "effective_interval_ms": seconds * 1000, "conditions": conditions,
     }
     manifest_path = source.parent / "amendment.json"
     write_json(manifest_path, amendment)
@@ -143,12 +145,18 @@ def test_cooldown_provenance_cannot_be_pooled_with_the_historical_release(study,
     packet = prepare_historical(source, source.parent / "review", "synthetic", manifest=amendment, exclude_other_releases=True)
     assert len(packet["entries"]) == 9
 
-    del participant["provenance"]["runtime"]["hint_cooldown"]
-    malformed = source.parent / "malformed"
-    malformed.mkdir()
-    write_json(malformed / "dump.json", dump)
-    with pytest.raises(release.ReleaseError, match="Invalid or missing hint cooldown policy"):
-        analyze.load_data(malformed, "synthetic", manifest=historical, exclude_other_releases=True)
+    for name, broken in [("missing", None), ("too-long", 70_000), ("not-whole-seconds", 20_500)]:
+        if broken is None:
+            del participant["provenance"]["runtime"]["hint_cooldown"]
+        else:
+            participant["provenance"]["runtime"]["hint_cooldown"] = {
+                "policy": "elapsed-since-revelation-v1", "base_interval_ms": broken,
+                "effective_interval_ms": broken, "conditions": conditions}
+        malformed = source.parent / f"malformed-{name}"
+        malformed.mkdir()
+        write_json(malformed / "dump.json", dump)
+        with pytest.raises(release.ReleaseError, match="Invalid or missing hint cooldown policy"):
+            analyze.load_data(malformed, "synthetic", manifest=historical, exclude_other_releases=True)
 
 
 def test_freeze_is_reproducible_without_copying_session_fields(study, historical_texts, historical_content,

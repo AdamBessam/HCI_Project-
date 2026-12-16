@@ -42,3 +42,28 @@ def test_policy_is_recorded_in_the_session_provenance(client, engine, monkeypatc
     start_training(client, SYSTEM_FIRST)
     (participant,) = query(engine, Participant)
     assert participant.provenance["runtime"]["hint_cooldown"]["conditions"] == []
+
+
+def test_a_shorter_interval_is_enforced(client, clock, monkeypatch):
+    """HINT_COOLDOWN_SECONDS=20: the second reveal waits 20 s, not 30 s."""
+    monkeypatch.setattr("backend.provenance.HINT_COOLDOWN_MS", 20_000)
+    token, step = start_training(client, SYSTEM_FIRST)
+    assert reveal(client, token, step, 1).status_code == 200
+    clock.now += 19_999
+    assert reveal(client, token, step, 2).status_code == 429
+    clock.now += 1
+    assert reveal(client, token, step, 2).status_code == 200
+
+
+@pytest.mark.parametrize("value, ok", [("30", True), ("5", True), ("60", True), ("4", False), ("61", False),
+                                       ("20.5", False), ("abc", False)])
+def test_interval_setting_is_checked_at_start(value, ok):
+    import subprocess
+    import sys
+    from pathlib import Path
+    env = {**__import__("os").environ, "HINT_COOLDOWN_SECONDS": value}
+    done = subprocess.run([sys.executable, "-c", "from backend import config; print(config.HINT_COOLDOWN_SECONDS)"],
+                          cwd=Path(__file__).resolve().parents[2], env=env, capture_output=True, text=True)
+    assert (done.returncode == 0) is ok
+    if ok:
+        assert done.stdout.strip() == value

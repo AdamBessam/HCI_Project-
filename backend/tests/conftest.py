@@ -72,3 +72,5 @@ def default_hint_pacing(request, monkeypatch):
         return
     monkeypatch.setattr("backend.provenance.HINT_COOLDOWN_CONDITIONS", ("system",))
     monkeypatch.setenv("HINT_COOLDOWN_CONDITIONS", "system")  # restarted servers in subprocesses must agree
+    monkeypatch.setattr("backend.provenance.HINT_COOLDOWN_MS", 30_000)
+    monkeypatch.setenv("HINT_COOLDOWN_SECONDS", "30")

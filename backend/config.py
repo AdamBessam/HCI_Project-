@@ -82,6 +82,12 @@ _cooldown = os.environ.get("HINT_COOLDOWN_CONDITIONS", "system").strip().lower()
 if _cooldown not in HINT_COOLDOWN_CHOICES:
     raise SystemExit(f"HINT_COOLDOWN_CONDITIONS must be one of {sorted(HINT_COOLDOWN_CHOICES)}, not {_cooldown!r}")
 HINT_COOLDOWN_CONDITIONS = HINT_COOLDOWN_CHOICES[_cooldown]
+# How long those tutors wait between two hint reveals, in seconds before TIME_SCALE (decision R01). Whole seconds,
+# 5 to 60: three waits must fit in a 240 s training problem, or level 4 can be out of reach.
+_cooldown_s = os.environ.get("HINT_COOLDOWN_SECONDS", "30").strip()
+if not _cooldown_s.isdigit() or not 5 <= int(_cooldown_s) <= 60:
+    raise SystemExit(f"HINT_COOLDOWN_SECONDS must be a whole number from 5 to 60, not {_cooldown_s!r}")
+HINT_COOLDOWN_SECONDS = int(_cooldown_s)
 
 # --- Historical chatbot module (inactive in the experiment) ---
 LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai_compatible")  # or "fake": canned replies, no network

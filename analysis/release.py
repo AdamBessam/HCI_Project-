@@ -100,10 +100,14 @@ def release_invariants(provenance, measurement_version):
         runtime[key] = duration(runtime[key], key)
     if version == COOLDOWN_PROVENANCE_VERSION:
         cooldown = provenance["runtime"].get("hint_cooldown")
+        # The interval is a setting (HINT_COOLDOWN_SECONDS, whole seconds from 5 to 60; 30 by default).
+        base_ms = cooldown.get("base_interval_ms") if isinstance(cooldown, dict) else None
+        if type(base_ms) is not int or base_ms % 1000 or not 5_000 <= base_ms <= 60_000:
+            base_ms = 30_000
         expected = {
             "policy": "elapsed-since-revelation-v1",
-            "base_interval_ms": 30_000,
-            "effective_interval_ms": max(1, round(30_000 * runtime["time_scale"])),
+            "base_interval_ms": base_ms,
+            "effective_interval_ms": max(1, round(base_ms * runtime["time_scale"])),
         }
         # ["system", "learner"]: equal pacing (first pilots). ["system"]: the learner may request any level at
         # any time. []: no interval in any condition (paper §2.6).
