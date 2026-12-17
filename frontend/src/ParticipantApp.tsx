@@ -23,6 +23,8 @@ import { useStepCountdown } from "./steps/Timer";
 import { nextStep } from "./steps/Journey";
 import { useToast } from "./steps/Toast";
 import VersionIntroStep from "./steps/VersionIntroStep";
+import Lesson from "./learn/Lesson";
+import ReferenceDrawer from "./learn/ReferenceDrawer";
 import type { SessionState, Texts } from "./types";
 
 const FALLBACK_CONNECTION_TEXT = "Connection problem. Retrying...";
@@ -48,6 +50,7 @@ export default function ParticipantApp({ token, logger }: Props) {
   const mainRef = useRef<HTMLElement>(null);
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [toast, showToast] = useToast();
+  const [referenceOpen, setReferenceOpen] = useState(false);
 
   const reloadState = useCallback(() => {
     withRetry(() => getState(token), (error) => {
@@ -91,6 +94,7 @@ export default function ParticipantApp({ token, logger }: Props) {
     window.scrollTo(0, 0);
     mainRef.current?.focus({ preventScroll: true });
   }, [stepIndex, texts]);
+  useEffect(() => setReferenceOpen(false), [stepIndex]);
   useEffect(() => {
     if (stepIndex !== undefined) forgetPreviousForm(token, stepIndex);
     const key = `hci-draft:${token}`;
@@ -143,7 +147,10 @@ export default function ParticipantApp({ token, logger }: Props) {
   const currentTexts = texts;
   const ui = texts.ui;
   const mcq = state.block_count === 2;
-  const transition = nextStep(state.step, state.problem?.id, mcq);
+  const interactive = state.protocol_version === "interactive-mcq-v2";
+  const transition = nextStep(state.step, state.problem?.id, mcq, interactive);
+  // interactive-mcq-v2: the reference is a side drawer on every step of a part after the lesson
+  const drawer = interactive && !!state.reference && state.step.type !== "reference_intro";
   const submitAnswers = (data: Record<string, unknown>) => submit({ data });
 
   /** The optional extra minute on a practice problem: the server moves the deadline and returns the new state. */
@@ -174,6 +181,11 @@ export default function ParticipantApp({ token, logger }: Props) {
         return <BackgroundStep key={key} token={token} stepIndex={key} texts={currentTexts.background}
           information={information} mcq={mcq} guide={currentTexts.guide} ui={ui} onSubmit={submitAnswers} />;
       case "reference_intro":
+        if (interactive && currentState.lesson?.length) {
+          return <Lesson key={key} title={currentState.domain_title ?? currentState.reference!.title} domain={currentState.domain}
+            part={step.block_index ?? 1} lesson={currentState.lesson} reference={currentState.reference!} stepIndex={key}
+            logger={logger} transition={transition} onStart={(lessonMotion) => submitAnswers({ ready: true, lesson_motion: lessonMotion })} />;
+        }
         return <ReferenceIntro key={key} reference={currentState.reference!} stepIndex={key} logger={logger}
           onStart={() => submitAnswers({ ready: true })} />;
       case "explanations":
@@ -200,6 +212,7 @@ export default function ParticipantApp({ token, logger }: Props) {
             onToast={showToast}
             onSubmit={submit}
             onExtend={extend}
+            onOpenReference={drawer ? () => setReferenceOpen(true) : undefined}
           />
         );
       case "version_intro":
@@ -246,16 +259,21 @@ export default function ParticipantApp({ token, logger }: Props) {
   }
 
   return (
-    <div className="participant">
-      <Header state={currentState} texts={currentTexts.header} ui={ui} remainingMs={remainingMs} />
+    <div className={`participant${interactive ? " v2" : ""}`} data-domain={interactive && state.step.block_index ? state.domain : undefined}>
+      <Header state={currentState} texts={currentTexts.header} ui={ui} remainingMs={remainingMs}
+        onOpenReference={drawer ? () => setReferenceOpen((open) => !open) : undefined} referenceOpen={referenceOpen} />
       <main className="app" tabIndex={-1} ref={mainRef} aria-label="Current study step">
         {retrying && <div className="banner">{ui.connection_problem}</div>}
         {!state.problem && submissionStatus && <p className="notice" role="status">{submissionStatus}</p>}
         {!state.problem && lastSubmission && <p className="step-feedback" role="status">{lastSubmission}</p>}
-        {!state.problem && state.reference && state.step.type !== "reference_intro" &&
+        {!interactive && !state.problem && state.reference && state.step.type !== "reference_intro" &&
           <Reference key={`reference-${state.step.index}`} reference={state.reference} logger={logger} stepIndex={state.step.index} />}
         {renderStep()}
       </main>
+      {drawer && (
+        <ReferenceDrawer key={`drawer-${state.step.index}`} open={referenceOpen} onClose={() => setReferenceOpen(false)}
+          reference={state.reference!} lesson={state.lesson} domain={state.domain} stepIndex={state.step.index} logger={logger} />
+      )}
       {toast}
     </div>
   );

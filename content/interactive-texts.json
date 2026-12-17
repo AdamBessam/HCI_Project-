@@ -324,5 +324,9 @@
     "required_note": "Every rating is needed.",
     "missing_answer": "Please answer this one.",
     "connection_problem": "Connection problem. Retrying…"
+  },
+  "protection": {
+    "fullscreen_banner": "Full screen is off. The study is easier to follow in full screen.",
+    "fullscreen_button": "Go full screen"
   }
 }

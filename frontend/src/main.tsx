@@ -3,9 +3,12 @@ import AdminApp from "./admin/AdminApp";
 import { EventLogger } from "./events";
 import ParticipantApp from "./ParticipantApp";
 import { Message } from "./steps/SimpleSteps";
+import "@fontsource-variable/figtree"; // bundled fonts: the study laptops are offline
+import "@fontsource-variable/jetbrains-mono";
 import "./tokens.css"; // design tokens first: styles.css uses them
 import "./styles.css";
 import "./participant.css";
+import "./learn/learn.css";
 
 // No router library: the app has only two kinds of pages.
 //   /s/<token>  the participant's session

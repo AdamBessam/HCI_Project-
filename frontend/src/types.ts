@@ -1,4 +1,5 @@
 // Shapes of the JSON exchanged with the backend (see backend/sessions.py build_state).
+import type { LessonStep, Scene } from "./visuals/types";
 
 export type StepType =
   | "consent"
@@ -33,6 +34,7 @@ export interface QuizQuestion {
   option_ids?: string[];
   prompt: string;
   options: string[];
+  visual?: Scene; // interactive-mcq-v2: the situation this question is about
 }
 
 /** A problem as the browser sees it: no reference solution, tests, hints or answer key. */
@@ -46,11 +48,14 @@ export interface PublicProblem {
   example_call: string;
   example_result: string;
   example_note: string | null; // how the example's result is obtained, shown under it
+  visual?: Scene; // interactive-mcq-v2 practice: the exercise's situation, shared by its questions
 }
 
 export interface RevealedHint {
-  level: number; // 1 small hint, 2 hint, 3 detailed hint, 4 full solution
+  level: number; // 1 get started, 2 steps, 3 similar example, 4 solution
   text: string;
+  focus?: number[]; // interactive-mcq-v2: parts of the exercise scene this hint points at
+  visual?: Scene; // interactive-mcq-v2: a separate example scene
 }
 
 /** Training steps only. The server sends only revealed hints. */
@@ -83,11 +88,22 @@ export interface TopicReference {
   sections: { title: string; body: string }[];
 }
 
+export interface HintUse {
+  part: number;
+  domain: string;
+  title: string;
+  tutor: Version;
+  opened: boolean | null; // null: the help log is not usable, so the reason is not asked
+}
+
 export interface SessionState {
   block_count?: number;
+  domain?: string; // "compression" | "transmissions" | "genetics"
   domain_title?: string;
   domain_titles?: string[];
   reference?: TopicReference;
+  lesson?: LessonStep[]; // interactive-mcq-v2
+  hint_use?: HintUse[]; // interactive-mcq-v2, explanations step only
   status: "created" | "in_progress" | "completed";
   session_key: string;
   participant_code: string; // e.g. "P07": the watermark on problem screens (SPEC §4.1)
@@ -202,6 +218,7 @@ export interface GuideSection {
 export interface GuideTexts {
   title: string;
   intro: string;
+  timeline?: { id: string; title: string; time: string; text: string }[]; // interactive-mcq-v2
   sections: GuideSection[];
   next: string;
   button: string;
@@ -281,6 +298,10 @@ export interface TutorTexts {
   illustration: string; // the version intro's picture of the panel
   empty: Record<Version, string>; // the panel before any help, one sentence per version
   level_labels: Record<string, string>; // "1".."4"
+  level_details?: Record<string, string>; // what each level reveals, the same in both conditions
+  availability?: Partial<Record<Version, string>>;
+  locked?: string; // "Opens after level {n}"
+  reassurance?: string;
   chat: {
     placeholder: string;
     send_button: string;
@@ -291,11 +312,26 @@ export interface TutorTexts {
   };
 }
 
+export interface ChoicePrompt {
+  text: string;
+  options: { code: string; label: string }[];
+}
+
+/** interactive-mcq-v2 explanations: stable codes from the analysis contract. */
+export interface ChoiceExplanations {
+  title: string;
+  intro: string;
+  hint_reason: ChoicePrompt;
+  no_hint_reason: ChoicePrompt;
+  interface_preference: ChoicePrompt;
+  comment: { text: string; hint: string; max_length: number };
+}
+
 export interface Texts {
   explanations: {
     per_part: { id: string; text: string }[];
     overall: { id: string; text: string }[];
-  };
+  } & Partial<ChoiceExplanations>;
   ui: UiTexts;
   header: HeaderTexts;
   protection: ProtectionTexts;

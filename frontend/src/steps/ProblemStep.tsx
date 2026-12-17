@@ -21,6 +21,8 @@ import Reference from "./Reference";
 import { StatementText } from "./RichText";
 import { Timer } from "./Timer";
 import TutorPanel from "./TutorPanel";
+import Questions, { AnsweredMarks, SituationScene } from "../learn/Questions";
+import Tutor from "../learn/Tutor";
 
 const BLANK_LOG_DELAY_MS = 200;
 
@@ -52,10 +54,11 @@ interface Props {
   onToast: (text: string) => void;
   onSubmit: (body: { answers: string[]; reason: "submit" | "timeout" }) => Promise<void>;
   onExtend: (stepIndex: number) => Promise<void>; // the optional extra minute (practice problems)
+  onOpenReference?: () => void;
 }
 
 export default function ProblemStep(props: Props) {
-  const { token, state, remainingMs, texts, transition, submissionStatus, lastSubmission, tutorTexts, protectionTexts, windowActive, logger, onToast, onSubmit, onExtend } =
+  const { token, state, remainingMs, texts, transition, submissionStatus, lastSubmission, tutorTexts, protectionTexts, windowActive, logger, onToast, onSubmit, onExtend, onOpenReference } =
     props;
   const problem = state.problem!;
   const step = state.step;
@@ -220,17 +223,122 @@ export default function ProblemStep(props: Props) {
 
   const tutor = state.tutor;
   const layout = tutor ? "problem-layout with-tutor" : "problem-layout solo";
+  const covers = screenshotHidden ? (
+    <div className="cover" role="status">
+      <p>{protectionTexts.screenshot}</p>
+    </div>
+  ) : (
+    hiddenSinceLeaving && (
+      <div className="cover" onClick={() => setHiddenSinceLeaving(false)}>
+        <p>{protectionTexts.window_inactive}</p>
+        <Timer remainingMs={remainingMs} texts={texts} announce={false} />
+        <button type="button" className="primary" autoFocus>
+          {texts.continue_button}
+        </button>
+      </div>
+    )
+  );
+  const fullscreenReminder = !fullscreen && (
+    <div className="banner fullscreen-banner" role="status">
+      <span>{protectionTexts.fullscreen_banner}</span>
+      <button type="button" onClick={requestFullscreen}>
+        {protectionTexts.fullscreen_button}
+      </button>
+    </div>
+  );
+
+  if (quiz && state.protocol_version === "interactive-mcq-v2") {
+    const assessment = step.type === "pre_test" || step.type === "post_test";
+    const heading = texts.problem_headings[step.type];
+    const practiceNumber = /train(\d)$/.exec(problem.id)?.[1];
+    const kicker = assessment
+      ? [heading, step.page ? `Page ${step.page} of 2` : null, `${answers.length} questions`]
+      : [heading, practiceNumber ? `Exercise ${practiceNumber} of 2` : null];
+    const status = submissionStatus || (submitting ? texts.submitting : draftStatus);
+    return (
+      <>
+        {fullscreenReminder}
+        <div className={`work ${tutor ? "practice" : "assess"} protected`} {...copyBlockers(logger, step.index)}>
+          <section className="work-main problem" data-area="problem">
+            <header className="work-head">
+              <div>
+                <p className="kicker">{kicker.filter(Boolean).map((part) => <span key={part}>{part}</span>)}</p>
+                <h1>{problem.title}</h1>
+              </div>
+              {assessment && (
+                <p className="on-your-own">
+                  <span>{texts.no_help}</span>
+                  {onOpenReference && <button type="button" className="link-button" onClick={onOpenReference}>Open the reference</button>}
+                </p>
+              )}
+            </header>
+            {!assessment && (problem.statement || problem.visual) && (
+              <div className="exercise-stem">
+                {problem.statement && <StatementText text={problem.statement} />}
+                {problem.visual && <SituationScene scene={problem.visual} />}
+              </div>
+            )}
+            <Questions questions={problem.questions ?? []} answers={answers} disabled={submitting} onChange={changeAnswer}
+              numberOffset={assessment && step.page === 2 ? answers.length : 0} />
+            <footer className="work-foot">
+              <AnsweredMarks answers={answers} />
+              <span className="work-status" role="status">{status}</span>
+              {offerExtension && (
+                <span className="extension-offer">
+                  <span>{texts.extension_note}</span>
+                  <button type="button" className="secondary" disabled={extending || submitting} aria-busy={extending}
+                    onClick={() => {
+                      setExtending(true);
+                      void onExtend(step.index).finally(() => setExtending(false));
+                    }}>
+                    {extending && <Spinner />}
+                    {texts.extension_button}
+                  </button>
+                </span>
+              )}
+              {confirming ? (
+                <div className="confirm" role="alertdialog" aria-labelledby="confirm-text">
+                  <p id="confirm-text" className="confirm-text">
+                    {emptyBlanks === 1 ? texts.quiz_confirm_one : texts.quiz_confirm_many.replace("{n}", String(emptyBlanks))}
+                  </p>
+                  <div className="confirm-buttons">
+                    <button type="button" className="secondary" autoFocus onClick={() => {
+                      restoreSubmitFocus.current = true;
+                      setConfirming(false);
+                    }}>
+                      {texts.confirm_cancel}
+                    </button>
+                    <button type="button" className="primary" onClick={() => submit("submit")}>{transition.label}</button>
+                  </div>
+                </div>
+              ) : (
+                <button ref={submitButton} type="button" className="primary" onClick={askToSubmit} disabled={submitting}
+                  aria-busy={submitting} aria-describedby="problem-next">
+                  {submitting && <Spinner />}
+                  {submitting ? texts.submitting : transition.label}
+                </button>
+              )}
+              <p id="problem-next" className="transition-detail">{transition.detail}</p>
+            </footer>
+          </section>
+          {tutor && (
+            <Tutor token={token} stepIndex={step.index} tutor={tutor} answers={answers} exerciseScene={problem.visual}
+              onRevisit={(level) => {
+                logger.log("hint_revisited", step.index, { level });
+                void logger.flush();
+              }}
+              texts={tutorTexts} errorText={texts.connection_problem} disabled={submitting} />
+          )}
+          <Watermark code={state.participant_code} />
+        </div>
+        {covers}
+      </>
+    );
+  }
 
   return (
     <>
-      {!fullscreen && (
-        <div className="banner fullscreen-banner" role="status">
-          <span>{protectionTexts.fullscreen_banner}</span>
-          <button type="button" onClick={requestFullscreen}>
-            {protectionTexts.fullscreen_button}
-          </button>
-        </div>
-      )}
+      {fullscreenReminder}
       <div className={`${layout} protected`} {...copyBlockers(logger, step.index)}>
         <section className="card problem" data-area="problem">
           <header className="problem-title">
@@ -367,21 +475,7 @@ export default function ProblemStep(props: Props) {
         <Watermark code={state.participant_code} />
       </div>
 
-      {screenshotHidden ? (
-        <div className="cover" role="status">
-          <p>{protectionTexts.screenshot}</p>
-        </div>
-      ) : (
-        hiddenSinceLeaving && (
-          <div className="cover" onClick={() => setHiddenSinceLeaving(false)}>
-            <p>{protectionTexts.window_inactive}</p>
-            <Timer remainingMs={remainingMs} texts={texts} announce={false} />
-            <button type="button" className="primary" autoFocus>
-              {texts.continue_button}
-            </button>
-          </div>
-        )
-      )}
+      {covers}
     </>
   );
 }
