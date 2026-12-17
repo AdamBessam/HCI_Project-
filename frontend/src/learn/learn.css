@@ -1816,7 +1816,7 @@ button.large {
 
 .timeline {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)); /* six stages: two even rows, never five and one */
   gap: var(--space-3);
   margin: var(--space-5) 0;
   padding: 0;
@@ -1825,6 +1825,7 @@ button.large {
 
 .timeline li {
   display: grid;
+  align-content: start;
   gap: 2px;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
@@ -2348,5 +2349,11 @@ button.large {
   .v2 .work-head .on-your-own {
     flex-direction: row;
     gap: var(--space-3);
+  }
+}
+
+@media (max-width: 700px) {
+  .timeline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

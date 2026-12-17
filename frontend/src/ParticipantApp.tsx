@@ -54,6 +54,7 @@ export default function ParticipantApp({ token, logger }: Props) {
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [toast, showToast] = useToast();
   const [referenceOpen, setReferenceOpen] = useState(false);
+  const [backgroundView, setBackgroundView] = useState<"background" | "guide" | "information">("background");
 
   const reloadState = useCallback(() => {
     withRetry(() => getState(token), (error) => {
@@ -183,7 +184,8 @@ export default function ParticipantApp({ token, logger }: Props) {
         return <ConsentStep key={key} {...information} onSubmit={submitAnswers} />;
       case "background":
         return <BackgroundStep key={key} token={token} stepIndex={key} texts={currentTexts.background}
-          information={information} mcq={mcq} guide={currentTexts.guide} ui={ui} onSubmit={submitAnswers} />;
+          information={information} mcq={mcq} guide={currentTexts.guide} ui={ui} onSubmit={submitAnswers}
+          onView={interactive ? setBackgroundView : undefined} />;
       case "reference_intro":
         if (interactive && currentState.lesson?.length) {
           return <Lesson key={key} title={currentState.domain_title ?? currentState.reference!.title} domain={currentState.domain}
@@ -279,7 +281,9 @@ export default function ParticipantApp({ token, logger }: Props) {
   return (
     <div className={`participant${interactive ? " v2" : ""}`} data-domain={interactive && state.step.block_index ? state.domain : undefined}>
       <Header state={currentState} texts={currentTexts.header} ui={ui} remainingMs={remainingMs}
-        onOpenReference={drawer ? () => setReferenceOpen((open) => !open) : undefined} referenceOpen={referenceOpen} />
+        onOpenReference={drawer ? () => setReferenceOpen((open) => !open) : undefined} referenceOpen={referenceOpen}
+        viewLabel={currentState.step.type !== "background" ? null
+          : backgroundView === "guide" ? "Session guide" : backgroundView === "information" ? "Study information" : null} />
       <main className="app" tabIndex={-1} ref={mainRef} aria-label="Current study step">
         {retrying && <div className="banner">{ui.connection_problem}</div>}
         {!state.problem && submissionStatus && <p className="notice" role="status">{submissionStatus}</p>}
