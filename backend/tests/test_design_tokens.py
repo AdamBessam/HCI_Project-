@@ -25,6 +25,13 @@ PAIRS = [
     ("warning", "surface"), ("warning", "warning-soft"),
     ("danger", "surface"), ("danger", "danger-soft"),
     ("disabled-text", "disabled-bg"),
+    # interactive-mcq-v2: the tutor colour and the topic colours are used for text (labels, kickers, link marks)
+    *[(colour, background) for colour in ["tutor", "compression", "transmissions"]
+      for background in ["bg", "surface", "surface-muted", f"{colour}-soft"]],
+    *[("text", f"{colour}-soft") for colour in ["tutor", "compression", "transmissions"]],
+    ("text-muted", "tutor-soft"),
+    # the numbered dot of the current lesson step and the chosen estimate tile: dark text on the colour
+    *[("on-accent", colour) for colour in ["compression", "transmissions", "tutor"]],
     # syntax colours: code blocks, hint code, chat code (on the surface colour) and inline code
     *[(f"syntax-{kind}", background)
       for kind in ["keyword", "function", "definition", "builtin", "string", "number", "comment"]

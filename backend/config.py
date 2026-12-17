@@ -50,7 +50,9 @@ MCQ_PROTOCOL = "dual-domain-mcq-v1"
 # 17 Dec 2026: visual lessons, count prediction and structured explanations (compression and transmissions).
 INTERACTIVE_PROTOCOL = "interactive-mcq-v2"
 MCQ_PROTOCOLS = frozenset({MCQ_PROTOCOL, INTERACTIVE_PROTOCOL})
-PROTOCOL_VERSION = os.environ.get("STUDY_PROTOCOL", INTERACTIVE_PROTOCOL)
+# The default stays the validated protocol. v2 is opt-in (STUDY_PROTOCOL=interactive-mcq-v2 with STUDY_CONTENT_DIR)
+# until its topics are approved: its banks are not in the repository.
+PROTOCOL_VERSION = os.environ.get("STUDY_PROTOCOL", MCQ_PROTOCOL)
 if PROTOCOL_VERSION not in {PAPER_PROTOCOL, *MCQ_PROTOCOLS}:
     raise ValueError(f"Unknown study protocol: {PROTOCOL_VERSION}")
 INTERACTIVE = PROTOCOL_VERSION == INTERACTIVE_PROTOCOL
