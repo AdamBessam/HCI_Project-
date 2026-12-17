@@ -2,6 +2,8 @@
 
 import { HttpError, request } from "../api";
 
+export interface Forms { pre: string; post: string }
+
 export type Block = [string, string]; // [version, subtopic]
 
 /** Screenshot and copy protection counters (SPEC §4.1): the blocks.csv columns added up over the 3 blocks. */
@@ -23,6 +25,7 @@ export interface SessionSummary {
   order_letter: string;
   rotation: number;
   blocks: Block[];
+  forms?: Forms[] | null;
   time_scale: number;
   session_key: string | null;
   protocol_version: string | null;
@@ -86,6 +89,9 @@ export interface SessionDetail extends SessionSummary {
 }
 
 export interface NextSession {
+  order_choices: string[];
+  rotation_choices: number[];
+  synthetic: boolean;
   number: number;
   code: string;
   default_order_letter: string;
@@ -93,6 +99,7 @@ export interface NextSession {
   order_letter: string;
   rotation: number;
   blocks: Block[];
+  forms?: Forms[] | null;
 }
 
 /** Admin requests: if the login is lost (401), reload the page, which shows the PIN form again. */
@@ -130,5 +137,5 @@ export const withdrawSession = (code: string, sessionKey: string, pin: string) =
 export const getLlmStatus = () => adminRequest<LlmStatus>("/llm");
 export const testLlm = () => adminRequest<LlmTest>("/llm/test", {});
 
-export const EXPORT_FILES = ["participants.csv", "blocks.csv", "attempts.csv", "events.csv", "responses.csv", "answers.csv", "dump.json"];
+export const EXPORT_FILES = ["participants.csv", "blocks.csv", "attempts.csv", "quiz_items.csv", "events.csv", "responses.csv", "answers.csv", "dump.json"];
 export const exportUrl = (fileName: string) => `/api/admin/export/${fileName}`;

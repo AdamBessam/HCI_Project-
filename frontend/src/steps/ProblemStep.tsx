@@ -17,6 +17,7 @@ import type { ProtectionTexts, RunResult, SessionState, TutorTexts, UiTexts } fr
 import type { Transition } from "./Journey";
 import CodeWithBlanks from "./CodeWithBlanks";
 import QuizQuestions from "./QuizQuestions";
+import Reference from "./Reference";
 import { StatementText } from "./RichText";
 import { Timer } from "./Timer";
 import TutorPanel from "./TutorPanel";
@@ -26,7 +27,7 @@ const BLANK_LOG_DELAY_MS = 200;
 function recoverDraft(key: string, stepIndex: number, serverAnswers: string[]): string[] {
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
-    if (saved?.stepIndex === stepIndex && Array.isArray(saved.answers) && saved.answers.length === 4
+    if (saved?.stepIndex === stepIndex && Array.isArray(saved.answers) && saved.answers.length === serverAnswers.length
         && saved.answers.every((answer: unknown) => typeof answer === "string" && answer.length <= 500)) {
       return saved.answers;
     }
@@ -134,7 +135,10 @@ export default function ProblemStep(props: Props) {
       setDraftStatus("Saving draft through the server");
     }
     pendingValues.current.set(index, value);
-    if (!pendingTimers.current.has(index)) {
+    if (problem.kind === "quiz") {
+      logBlankNow(index);
+      void logger.flush();
+    } else if (!pendingTimers.current.has(index)) {
       pendingTimers.current.set(index, window.setTimeout(() => {
         logAllPendingBlanks();
         void logger.flush();
@@ -241,7 +245,8 @@ export default function ProblemStep(props: Props) {
             )}
           </header>
 
-          <StatementText text={problem.statement} />
+          {state.reference && <Reference reference={state.reference} />}
+          {problem.statement && <StatementText text={problem.statement} />}
           {quiz ? (
             <>
               <div className="editor-label">
@@ -346,6 +351,7 @@ export default function ProblemStep(props: Props) {
             stepIndex={step.index}
             tutor={tutor}
             answers={answers}
+            quiz={quiz}
             texts={tutorTexts}
             errorText={texts.connection_problem}
             disabled={submitting}

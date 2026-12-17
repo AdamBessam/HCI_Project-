@@ -24,7 +24,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, col, select
 
 from backend import chat, config, network, sessions
-from backend.counterbalance import assign, blocks_for
+from backend.counterbalance import FORM_ROTATIONS, MCQ_ORDERS, ORDERS, assign, assign_mcq, blocks_for, mcq_blocks
 from backend.db import begin_write, get_session
 from backend.export import EXPORTS, attempt_grades
 from backend.metrics import integrity_by_participant, participant_block_rows
@@ -33,7 +33,7 @@ from backend.models import Attempt, Participant, StepResponse
 COOKIE_NAME = "hci_admin"
 
 OrderLetter = Literal["A", "B", "C", "D", "E", "F"]
-Rotation = Literal[0, 1, 2]
+Rotation = Literal[0, 1, 2, 3]
 
 
 def admin_cookie_value() -> str:
@@ -106,6 +106,7 @@ def session_summary(
         "order_letter": participant.order_letter,
         "rotation": participant.rotation,
         "blocks": participant.blocks,
+        **({"forms": assessment_forms(participant.plan)} if participant.protocol_version == config.MCQ_PROTOCOL else {}),
         "time_scale": participant.time_scale,
         "protocol_version": participant.protocol_version,
         "is_pilot": participant.is_pilot,
@@ -156,17 +157,34 @@ def me():
 # --- sessions ------------------------------------------------------------------------------------------
 
 
+def assessment_forms(plan):
+    return [{"pre": step["form"], "post": next(
+        post["form"] for post in plan if post["type"] == "post_test" and post["block_index"] == step["block_index"]
+    )} for step in plan if step["type"] == "pre_test" and step["page"] == 1]
+
+
 @router.get("/next-session")
 def next_session(
     order_letter: OrderLetter | None = None,
-    rotation: int | None = Query(default=None, ge=0, le=2),  # query values are text, so no Literal here
+    rotation: int | None = Query(default=None, ge=0, le=3),  # query values are text, so no Literal here
     db: Session = Depends(get_session),
 ):
     """Preview of the next session, with the chosen override (or the default assignment)."""
     number = sessions.next_number(db)
-    default_order, default_rotation, _ = assign(number)
+    mcq = config.PROTOCOL_VERSION == config.MCQ_PROTOCOL
+    default_order, default_rotation, _ = (assign_mcq if mcq else assign)(number)
     order_letter = order_letter or default_order
     rotation = default_rotation if rotation is None else rotation
+    try:
+        if mcq:
+            assignment = mcq_blocks(order_letter, rotation)
+            blocks = [(tutor, domain) for tutor, domain, _, _ in assignment]
+            forms = [{"pre": pre, "post": post} for _, _, pre, post in assignment]
+        else:
+            blocks = blocks_for(order_letter, rotation)
+            forms = None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
         "number": number,
         "code": f"P{number:02d}",
@@ -174,16 +192,25 @@ def next_session(
         "default_rotation": default_rotation,
         "order_letter": order_letter,
         "rotation": rotation,
-        "blocks": blocks_for(order_letter, rotation),
+        "blocks": blocks,
+        "forms": forms,
+        "order_choices": list(MCQ_ORDERS if mcq else ORDERS),
+        "rotation_choices": list(FORM_ROTATIONS if mcq else range(3)),
+        "synthetic": mcq and config.SYNTHETIC_CONTENT,
     }
 
 
 @router.post("/sessions")
 def create_session(body: NewSessionRequest, request: Request, db: Session = Depends(get_session)):
     with sessions.creation_lock:
+        begin_write(db)
         number = sessions.next_number(db)
-        default_order, default_rotation, _ = assign(number)
-        participant = sessions.create_participant(db, number, body.order_letter, body.rotation, is_pilot=body.is_pilot)
+        assignment = assign_mcq if config.PROTOCOL_VERSION == config.MCQ_PROTOCOL else assign
+        default_order, default_rotation, _ = assignment(number)
+        try:
+            participant = sessions.create_participant(db, number, body.order_letter, body.rotation, is_pilot=body.is_pilot)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         if (participant.order_letter, participant.rotation) != (default_order, default_rotation):
             payload = {
                 "action": "set_assignment",

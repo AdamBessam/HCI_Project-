@@ -16,7 +16,7 @@ interface Props {
 export default function Header({ state, texts, ui, remainingMs }: Props) {
   const step = state.step;
   const part = step.block_index
-    ? fill(texts.part, step.block_index, 3)
+    ? fill(texts.part, step.block_index, state.block_count ?? 3)
     : step.type === "break" ? null : step.type === "debrief" || step.type === "done" ? texts.end : texts.start;
   const phase = phaseLabel(step, texts, state.problem?.id);
   const position = step.index + 1;

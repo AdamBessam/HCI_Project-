@@ -66,6 +66,12 @@ class QuizQuestion(BaseModel):
     prompt: str
     options: list[str]
     answer: int
+    id: str | None = None
+    option_ids: list[str] | None = None
+
+    @property
+    def allowed_answers(self):
+        return self.option_ids or ["0", "1", "2", "3"]
 
     @model_validator(mode="after")
     def four_options(self):
@@ -79,7 +85,8 @@ class Problem(BaseModel):
 
     id: str
     # None for the tutorial; the last three are the topics of the earlier builds (kept to read their content).
-    subtopic: Literal["loops", "lists", "strings", "two_pointers", "sliding_window", "prefix_sums"] | None
+    subtopic: Literal["loops", "lists", "strings", "two_pointers", "sliding_window", "prefix_sums",
+                      "genetics", "transmissions"] | None
     role: Literal["pre", "train", "post", "tutorial"]
     # "code": fill 4 blanks in a Python skeleton. "quiz": answer 4 multiple-choice questions (pilot amendment of
     # 16 Dec 2026, used for the prefix-sums pre-test and post-test). Each blank or question is worth 25 points; a
@@ -102,11 +109,19 @@ class Problem(BaseModel):
     @model_validator(mode="after")
     def matches_its_kind(self):
         if self.kind == "quiz":
-            if (self.questions is None or len(self.questions) != NUM_BLANKS or self.role not in ("pre", "post")
-                    or self.skeleton or self.function_name or self.example or self.tests or self.hints
-                    or self.reference_blanks != [str(question.answer) for question in self.questions]):
-                raise ValueError(f"{self.id}: a quiz is a pre-test or post-test with {NUM_BLANKS} questions, "
-                                 "reference_blanks = the answer indexes, and no code fields")
+            from backend.counterbalance import DOMAINS
+
+            objective = self.subtopic in DOMAINS
+            questions = self.questions or []
+            training = self.role == "train" and objective
+            expected_hints = {"1", "2", "3", "4"} if training else set()
+            if (not questions or (not training and len(questions) != NUM_BLANKS)
+                    or (not training and self.role not in ("pre", "post"))
+                    or self.skeleton or self.function_name or self.example or self.tests
+                    or set(self.hints or {}) != expected_hints
+                    or any(objective != bool(q.id and q.option_ids) for q in questions)
+                    or self.reference_blanks != [q.allowed_answers[q.answer] for q in questions]):
+                raise ValueError(f"{self.id}: inconsistent quiz questions, keys, or hints")
         elif self.questions is not None or not self.skeleton or not self.function_name or self.example is None:
             raise ValueError(f"{self.id}: a code problem needs a skeleton, a function name and an example")
         return self

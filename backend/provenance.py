@@ -9,11 +9,13 @@ from pathlib import Path
 
 from backend import config, runner
 from backend.content import get_problems, study_texts
-from backend.plan import TIME_LIMITS
-from backend.scoring import SCORER_VERSION
+from backend.dual_domain import study_banks, study_copy, study_problems
+from backend.plan import MCQ_TIME_LIMITS, TIME_LIMITS
+from backend.scoring import MCQ_SCORER_VERSION, SCORER_VERSION
 
 SCORING_MODULES = ("scoring", "semantic_grading", "grading_profiles", "grading_oracles")
 SCHEMA_VERSION = "session-provenance-v2"
+MCQ_SCHEMA_VERSION = "session-provenance-mcq-v1"
 HINT_COOLDOWN_MS = config.HINT_COOLDOWN_SECONDS * 1000  # set in .env (R01)
 # Only the system-controlled version spaces its hints: the learner can request any level at any time (paper §2.6).
 HINT_COOLDOWN_CONDITIONS = config.HINT_COOLDOWN_CONDITIONS  # set in .env (R01)
@@ -66,6 +68,9 @@ def problem_record(problem) -> dict:
     """The hashed form of a problem. Code problems keep the record shape used before quizzes existed, so a
     snapshot of unchanged content hashes as it did in earlier releases."""
     record = problem.model_dump(mode="json", exclude={"hints", "tests"})
+    for question in record.get("questions") or []:
+        if question.get("id") is None:
+            del question["id"], question["option_ids"]
     if record["kind"] == "code":
         record.pop("kind")
         record.pop("questions")
@@ -90,6 +95,8 @@ def content_snapshot() -> dict:
 
 
 def session_provenance(plan: list, time_scale: float, is_pilot: bool) -> dict:
+    if config.PROTOCOL_VERSION == config.MCQ_PROTOCOL:
+        return mcq_provenance(plan, time_scale, is_pilot)
     return {
         "schema_version": SCHEMA_VERSION,
         "protocol_version": config.PROTOCOL_VERSION,
@@ -119,6 +126,50 @@ def session_provenance(plan: list, time_scale: float, is_pilot: bool) -> dict:
             "runner_response_timeout_s": runner.DOCKER_TIMEOUT_S if config.CODE_RUNNER == "docker" else None,
             "docker_limits": {**runner.DOCKER_LIMITS, "ulimits": list(runner.DOCKER_ULIMITS)}
             if config.CODE_RUNNER == "docker" else None,
+        },
+        "plan_sha256": canonical_hash(plan),
+    }
+
+
+def mcq_content_snapshot(banks, texts):
+    return {
+        "domain_banks_sha256": canonical_hash({key: bank.model_dump(mode="json") for key, bank in banks.items()}),
+        "participant_texts_sha256": canonical_hash(texts),
+    }
+
+
+def mcq_key(problems):
+    return {problem_id: [[question.id, key] for question, key in zip(problem.questions, problem.reference_blanks)]
+            for problem_id, problem in problems.items()}
+
+
+@lru_cache(maxsize=1)
+def mcq_snapshot():
+    return mcq_content_snapshot(study_banks(), study_copy()), mcq_key(study_problems())
+
+
+def mcq_provenance(plan, time_scale, is_pilot):
+    content, keys = mcq_snapshot()
+    build = build_snapshot()
+    return {
+        "schema_version": MCQ_SCHEMA_VERSION,
+        "protocol_version": config.MCQ_PROTOCOL,
+        "is_pilot": is_pilot,
+        "data_origin": "synthetic" if config.SYNTHETIC_CONTENT else "recorded",
+        "build": {
+            **{field: build[field] for field in ("commit", "checkout_dirty", "frontend", "scoring_sha256")},
+            "scoring_implementation": MCQ_SCORER_VERSION,
+        },
+        "content": content,
+        "objective_keys": keys,
+        "runtime": {
+            "time_scale": time_scale,
+            "base_time_limits_s": dict(MCQ_TIME_LIMITS),
+            "effective_time_limits_s": {step["type"]: step["time_limit_s"] for step in plan},
+            "integrity_away_limit_s": config.INTEGRITY_AWAY_LIMIT_S,
+            "manipulation_check": True,
+            "hint_cooldown": None,
+            "training_extensions": False,
         },
         "plan_sha256": canonical_hash(plan),
     }

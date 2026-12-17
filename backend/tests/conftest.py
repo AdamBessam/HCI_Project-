@@ -6,6 +6,7 @@ import pytest
 # Use a throw-away database, real timers, a known PIN and a local runner for trusted inputs.
 # This must run before backend.config is imported; it also overrides any value of a local .env file.
 os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="hci_test_"), "test.db")
+os.environ["STUDY_PROTOCOL"] = "paper-aligned-v1"
 os.environ["TIME_SCALE"] = "1.0"
 os.environ["ADMIN_PIN"] = "test-pin"
 os.environ["CODE_RUNNER"] = "local"

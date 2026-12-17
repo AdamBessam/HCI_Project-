@@ -11,6 +11,7 @@ from backend.semantic_grading import assess_steps
 
 FLOAT_TOLERANCE = 1e-6
 SCORER_VERSION = "semantic-context-v3"
+MCQ_SCORER_VERSION = "objective-mcq-v1"
 
 
 @dataclass
@@ -127,14 +128,14 @@ GENERIC_REVIEW_REASON = "no semantic profile for this task: blind review require
 
 
 def score_quiz(problem: Problem, answers: list[str]) -> ScoreResult:
-    """Multiple-choice problem: each answer is the chosen option's index ("0".."3"); 25 points per correct answer."""
     steps = [clean_answer(answer) == reference for answer, reference in zip(answers, problem.reference_blanks)]
-    return ScoreResult(steps, 25 * sum(steps), all(steps), False, "quiz")
+    return ScoreResult(steps, round(100 * sum(steps) / len(steps)), all(steps), False, "quiz")
 
 
 def score_answers(problem: Problem, answers: list[str]) -> ScoreResult:
-    if len(answers) != NUM_BLANKS:
-        raise ValueError(f"expected {NUM_BLANKS} answers, got {len(answers)}")
+    count = len(problem.questions) if problem.is_quiz else NUM_BLANKS
+    if len(answers) != count:
+        raise ValueError(f"expected {count} answers, got {len(answers)}")
     if problem.is_quiz:
         return score_quiz(problem, answers)
     if not has_semantic_profile(problem):  # provisional automatic score; attempted pre/post-tests are reviewed

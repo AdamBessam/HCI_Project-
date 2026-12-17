@@ -18,6 +18,8 @@ What each screen sends as `data` (all fields required unless noted):
 """
 
 from backend.content import study_texts
+from backend.counterbalance import DOMAINS
+from backend.dual_domain import study_copy
 
 TECHNIQUES = ["loops", "lists", "strings"]  # the topics of the three parts (16 Dec 2026)
 FAMILIARITY_VALUES = ["never_heard", "heard", "used"]
@@ -101,9 +103,19 @@ CHECKS = {
 }
 
 
-def check_answers(step_type: str, data: dict) -> dict:
+def check_answers(step_type: str, data: dict, *, mcq=False) -> dict:
     """The cleaned answers to store for a screen (unknown fields are dropped).
 
     Raises InvalidAnswers if something is missing or out of range.
     """
-    return CHECKS[step_type](data)
+    if mcq and step_type == "background":
+        return {f"know_{domain}": choice_answer(data, f"know_{domain}", FAMILIARITY_VALUES) for domain in DOMAINS}
+    answers = CHECKS[step_type](data)
+    if mcq and step_type in ("questionnaire", "debrief"):
+        for item in study_copy()[step_type].get("explanatory", []):
+            key = item["id"]
+            answer = data.get(key, "")
+            if not isinstance(answer, str) or len(answer) > MAX_COMMENT_LENGTH:
+                raise InvalidAnswers(f"'{key}' must be text of at most {MAX_COMMENT_LENGTH} characters.")
+            answers[key] = answer.strip()
+    return answers

@@ -1,13 +1,8 @@
 # "Who Controls the Help?" experiment app
 
-Local web app for our HCI lab study. [SPEC.md](SPEC.md) describes the corrected protocol, `paper-aligned-v1`.
-Each block starts with an unaided pre-test, then gives optional help during practice, asks for a prediction
-from 0 to 100%, and ends with an unaided post-test and questionnaire.
+The current protocol, `dual-domain-mcq-v1`, compares sequential hints with freely selectable hints. Each participant completes both tutor conditions across Mendelian genetics and mechanical gear transmissions.
 
-**On a session day, follow [docs/study-day.md](docs/study-day.md).** `Project_description.pdf` is a 5 Dec 2026 snapshot (2-minute timers, 194 tests) and is historical.
-
-The app and analysis implement the corrected protocol on the integration branch. [Content and pilot review](docs/content-review.md)
-lists the approvals still needed before recruitment.
+See [the two-domain protocol](docs/dual-domain-study.md) for bank setup, timing, exports and release validation. [SPEC.md](SPEC.md) and [the historical study-day guide](docs/study-day.md) describe the earlier Python study.
 
 ## Setup (once)
 
@@ -46,7 +41,9 @@ cd frontend && npm install && cd ..
 cp .env.example .env
 ```
 
-## Running a local pilot
+## Running the historical Python pilot
+
+The commands and settings below describe `paper-aligned-v1` unless noted. For the new protocol, use the [two-domain guide](docs/dual-domain-study.md).
 
 See the [pilot runbook](docs/pilot-runbook.md) for macOS and study-laptop setup, exports and blind review.
 
@@ -55,10 +52,10 @@ local Docker daemon and a local image. Install the digest pinned in `.env.exampl
 the pilot. The corrected default is `data/paper-aligned-v1.db`.
 
 ```bash
-DB_PATH="$(mktemp -d)/pilot.db" .venv/bin/python run.py --host 127.0.0.1
+STUDY_PROTOCOL=paper-aligned-v1 DB_PATH="$(mktemp -d)/pilot.db" .venv/bin/python run.py --host 127.0.0.1
 ```
 
-On Windows PowerShell, set `$env:DB_PATH` to an unused path and run
+On Windows PowerShell, set `$env:STUDY_PROTOCOL = "paper-aligned-v1"` and `$env:DB_PATH` to an unused path, then run
 `.venv\Scripts\python.exe run.py --host 127.0.0.1`.
 
 1. Open `http://localhost:8000/admin` and enter `ADMIN_PIN`.

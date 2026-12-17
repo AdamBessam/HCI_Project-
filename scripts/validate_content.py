@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from pydantic import ValidationError  # noqa: E402
 
+from backend.dual_domain import load_banks, make_problems, study_copy  # noqa: E402
 from backend.content import (  # noqa: E402
     BLANK_PATTERN,
     EXPECTED_PROBLEM_IDS,
@@ -317,7 +318,21 @@ def main() -> int:
     parser.add_argument("--file", default=str(PROBLEMS_PATH), help="problems file to check")
     parser.add_argument("--texts", default=str(TEXTS_PATH), help="texts file to check")
     parser.add_argument("--prompts", default=str(PROMPTS_PATH), help="LLM prompts file to check")
+    parser.add_argument("--dual-domain", type=Path, help="directory with genetics.json and transmissions.json")
     args = parser.parse_args()
+
+    if args.dual_domain is not None:
+        try:
+            banks = load_banks(args.dual_domain)
+            make_problems(banks)
+            study_copy()
+        except (OSError, ValueError) as exc:
+            print(f"ERROR    {exc}")
+            return 1
+        for domain, bank in banks.items():
+            sizes = ", ".join(str(len(exercise.questions)) for exercise in bank.training)
+            print(f"OK       {domain}: 8 questions per assessment form, training counts {sizes}")
+        return 0
 
     try:
         raw_items = load_raw_problems(args.file)

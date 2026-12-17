@@ -12,6 +12,11 @@ const METRIC_COLUMNS = [
   "help_requests", "highest_level_max", "predicted", "gap", "perceived_control", "manip_check", "llm_messages",
   "llm_cost_usd", "needs_review",
 ];
+const MCQ_METRIC_COLUMNS = [
+  "block_index", "version", "subtopic", "pre_form", "post_form", "pre_score", "train_score", "post_score",
+  "learning_gain", "time_pre_s", "time_post_s", "time_gain_s", "full_solution_share", "help_requests",
+  "highest_level_max", "predicted", "gap", "perceived_control", "manip_check",
+];
 
 // {"a": 1, "b": {"c": [2, 3]}} -> [["a", "1"], ["b.c.1", "2"], ["b.c.2", "3"]], so answers show as table rows (as in answers.csv)
 function flatten(value: unknown, prefix = ""): [string, string][] {
@@ -137,7 +142,7 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
         Protection (training and post-test problems): {integrityText(session.integrity) || "nothing logged"}.{" "}
         <AwayWarning integrity={session.integrity} />
       </p>
-      <BlocksTable blocks={session.blocks} />
+      <BlocksTable blocks={session.blocks} forms={session.forms} />
       <div className="admin-row">
         <span>
           Current step: <strong>{currentStepText(session)}</strong>
@@ -157,9 +162,9 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
               <th>Step</th>
               <th>Block</th>
               <th>Problem</th>
-              <th>Answers (blank by blank)</th>
+              <th>Answers</th>
               <th>Score</th>
-              <th>Full program</th>
+              <th>{session.forms ? "All correct" : "Full program"}</th>
               <th>Reason</th>
               <th>Time</th>
             </tr>
@@ -204,7 +209,7 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
         <table className="admin-table compact">
           <thead>
             <tr>
-              {METRIC_COLUMNS.map((column) => (
+              {(session.forms ? MCQ_METRIC_COLUMNS : METRIC_COLUMNS).map((column) => (
                 <th key={column}>{column}</th>
               ))}
             </tr>
@@ -212,7 +217,7 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
           <tbody>
             {session.block_metrics.map((row) => (
               <tr key={String(row.block_index)}>
-                {METRIC_COLUMNS.map((column) => (
+                {(session.forms ? MCQ_METRIC_COLUMNS : METRIC_COLUMNS).map((column) => (
                   <td key={column}>{row[column] === null ? "" : String(row[column])}</td>
                 ))}
               </tr>

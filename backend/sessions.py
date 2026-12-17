@@ -16,14 +16,15 @@ from sqlmodel import Session, func, select
 
 from backend import config
 from backend.content import NUM_BLANKS, Problem
-from backend.counterbalance import assign, blocks_for
+from backend.counterbalance import assign, assign_mcq, blocks_for, mcq_blocks
 from backend.db import begin_write, now_ms
+from backend.dual_domain import study_banks, study_problems
 from backend.models import Attempt, Event, Participant, ParticipantNumber, StepResponse
-from backend.plan import build_plan
+from backend.plan import build_mcq_plan, build_plan
 from backend.provenance import session_provenance
 from backend.questionnaires import check_answers
 from backend.runner import RunnerUnavailable
-from backend.scoring import SCORER_VERSION, score_answers
+from backend.scoring import MCQ_SCORER_VERSION, SCORER_VERSION, score_answers
 
 MAX_BLANK_LENGTH = 500  # characters per blank answer
 HINT_LEVELS = (1, 2, 3, 4)  # small hint, hint, detailed hint, full solution (SPEC §6)
@@ -111,7 +112,7 @@ EXTENDABLE_STEPS = {"training"}
 
 def extension_ms(db: Session | None, participant: Participant) -> int:
     """Extra time granted on the current step (0 when none, or when no database session is given)."""
-    if db is None or participant.id is None:
+    if db is None or participant.id is None or participant.protocol_version == config.MCQ_PROTOCOL:
         return 0
     events = db.exec(select(Event).where(Event.participant_id == participant.id,
                                          Event.step_index == participant.current_step,
@@ -131,7 +132,8 @@ def extend_time(db: Session, participant: Participant, step_index: int) -> int:
     """Grant the one optional extra minute on the current practice problem; returns the new deadline."""
     step = current_step(participant)
     now = now_ms()
-    if (step_index != participant.current_step or step["type"] not in EXTENDABLE_STEPS
+    if (participant.protocol_version == config.MCQ_PROTOCOL
+            or step_index != participant.current_step or step["type"] not in EXTENDABLE_STEPS
             or pending_submission(db, participant) is not None):
         raise StepConflict("Extra time is only available on the current practice problem.")
     deadline = deadline_ms(participant, db)
@@ -175,14 +177,21 @@ def create_participant(
         number = next_available
     elif number < next_available:
         raise ValueError(f"Participant numbers cannot be reused. Next available number is {next_available}.")
-    remember_number(db, number)
-    default_order, default_rotation, _ = assign(number)
+    mcq = config.PROTOCOL_VERSION == config.MCQ_PROTOCOL
+    default_order, default_rotation, _ = (assign_mcq if mcq else assign)(number)
     order_letter = default_order if order_letter is None else order_letter
     rotation = default_rotation if rotation is None else rotation
     time_scale = config.TIME_SCALE if time_scale is None else time_scale
-    blocks = blocks_for(order_letter, rotation)
-    plan = build_plan(blocks, time_scale)
-    is_pilot = is_pilot or time_scale != 1.0
+    if mcq:
+        assignment = mcq_blocks(order_letter, rotation)
+        blocks = [(tutor, domain) for tutor, domain, _, _ in assignment]
+        plan = build_mcq_plan(assignment, study_problems(), time_scale)
+    else:
+        blocks = blocks_for(order_letter, rotation)
+        plan = build_plan(blocks, time_scale)
+    is_pilot = is_pilot or time_scale != 1.0 or (mcq and config.SYNTHETIC_CONTENT)
+    provenance = session_provenance(plan, time_scale, is_pilot)
+    remember_number(db, number)
 
     participant = Participant(
         number=number,
@@ -193,7 +202,7 @@ def create_participant(
         blocks=blocks,
         plan=plan,
         session_key=str(uuid4()),
-        provenance=session_provenance(plan, time_scale, is_pilot),
+        provenance=provenance,
         time_scale=time_scale,
         protocol_version=config.PROTOCOL_VERSION,
         is_pilot=is_pilot,
@@ -245,13 +254,24 @@ def advance(db: Session, participant: Participant) -> None:
 # --- submissions ----------------------------------------------------------------------------
 
 
+def answer_count(step):
+    return len(step["question_ids"]) if "question_ids" in step else NUM_BLANKS
+
+
+def validate_choices(problem, answers):
+    if problem.is_quiz and any(q.option_ids for q in problem.questions):
+        if any(answer and answer not in q.allowed_answers for q, answer in zip(problem.questions, answers)):
+            raise ValueError("Select one of the listed options for each answered question.")
+
+
 def draft_answers(db: Session, participant: Participant, step_index: int) -> list[str]:
     """Last known value of each blank for this step, rebuilt from the blank_changed events."""
-    answers = [""] * NUM_BLANKS
+    count = answer_count(participant.plan[step_index])
+    answers = [""] * count
     events = step_events(db, participant, step_index, "blank_changed")
     for event in events:
         index = event.payload.get("index")
-        if isinstance(index, int) and 0 <= index < NUM_BLANKS:
+        if isinstance(index, int) and 0 <= index < count:
             answers[index] = str(event.payload.get("value", ""))[:MAX_BLANK_LENGTH]
     return answers
 
@@ -328,7 +348,7 @@ def submit_problem(db: Session, participant: Participant, problem: Problem, pend
     db.flush()
     log_event(db, participant, "attempt_graded", {
         "attempt_id": attempt.id,
-        "scorer_version": SCORER_VERSION,
+        "scorer_version": MCQ_SCORER_VERSION if "question_ids" in step else SCORER_VERSION,
         "grading_context": result.context,
         "review_reasons": list(result.review_reasons),
         "score_provisional": result.needs_review,
@@ -345,7 +365,7 @@ def submit_other_step(db: Session, participant: Participant, data: dict) -> None
     Raises questionnaires.InvalidAnswers (a ValueError) if answers are missing or out of range.
     """
     step = current_step(participant)
-    data = check_answers(step["type"], data)
+    data = check_answers(step["type"], data, mcq=participant.protocol_version == config.MCQ_PROTOCOL)
     db.add(
         StepResponse(
             participant_id=participant.id,
@@ -382,12 +402,15 @@ def submit(db: Session, participant: Participant, problems, step_index: int, ans
         pending = pending_submission(db, participant)
         deadline = deadline_ms(participant, db)
         on_time = deadline is None or received_at_ms < deadline
+        problem = problems[step["problem_id"]]
         if pending is None and on_time:
             if timer_elapsed and deadline is not None:
                 raise StepConflict("The server timer has not elapsed yet.")
-            if answers is None or len(answers) != NUM_BLANKS:
-                raise ValueError(f"A problem step needs exactly {NUM_BLANKS} answers.")
-        return submit_problem(db, participant, problems[step["problem_id"]], pending, answers,
+            count = answer_count(step)
+            if answers is None or len(answers) != count:
+                raise ValueError(f"This step needs exactly {count} answers.")
+            validate_choices(problem, answers)
+        return submit_problem(db, participant, problem, pending, answers,
                               received_at_ms).submit_reason
     else:
         submit_other_step(db, participant, data or {})
@@ -460,7 +483,7 @@ def tutor_state(participant: Participant, mode: str, problem: Problem, reveals: 
     levels = sorted({event.payload["level_shown"] for event in reveals})
     policy = participant.provenance["runtime"]["hint_cooldown"]
     available_at = None
-    if reveals and mode in policy["conditions"] and len(levels) < len(HINT_LEVELS):
+    if reveals and policy and mode in policy["conditions"] and len(levels) < len(HINT_LEVELS):
         available_at = reveals[-1].ts_server + policy["effective_interval_ms"]
     return {
         "mode": mode,
@@ -504,6 +527,12 @@ def request_help(db: Session, participant: Participant, problems, step_index: in
     if tutor["cooldown"]["remaining_ms"] > 0:
         raise HintCooldown(tutor)
     answers = list(answers) if answers is not None else draft_answers(db, participant, step_index)
+    if "question_ids" in step:
+        if len(answers) != answer_count(step):
+            raise ValueError("The hint request must include one answer slot per question.")
+        validate_choices(problem, answers)
+    elif len(answers) != NUM_BLANKS:
+        raise ValueError("The hint request must include four answer slots.")
     payload = {"mode": mode, "level_shown": level, "answers": answers}
     reveals.append(log_event(db, participant, "help_requested", payload, step_index, ts_client, received_at_ms=checked_at))
     return tutor_state(participant, mode, problem, reveals, checked_at)
@@ -548,6 +577,7 @@ def store_client_events(db: Session, participant: Participant, events: list[dict
     """Store a batch of events sent by the browser. Unknown event types are ignored."""
     received_at = now_ms()
     deadline = deadline_ms(participant, db)
+    step = current_step(participant)
     draft_open = deadline is not None and received_at < deadline and pending_submission(db, participant) is None
     stored = 0
     for event in events:
@@ -560,8 +590,10 @@ def store_client_events(db: Session, participant: Participant, events: list[dict
         if event["type"] == "blank_changed":
             # Use server receipt time. Client timestamps are only for analysis.
             if (step_index != participant.current_step or not draft_open
-                    or type(payload.get("index")) is not int or not 0 <= payload["index"] < NUM_BLANKS
+                    or type(payload.get("index")) is not int or not 0 <= payload["index"] < answer_count(step)
                     or not isinstance(payload.get("value"), str) or len(payload["value"]) > MAX_BLANK_LENGTH):
+                continue
+            if "question_ids" in step and payload["value"] not in ("", "A", "B", "C", "D"):
                 continue
         log_event(db, participant, event["type"], payload, step_index, event.get("ts_client"),
                   received_at_ms=received_at)
@@ -577,7 +609,8 @@ def public_problem(problem: Problem) -> dict:
     if problem.is_quiz:
         return {
             "id": problem.id, "kind": "quiz", "title": problem.title, "statement": problem.statement,
-            "questions": [{"prompt": q.prompt, "options": q.options} for q in problem.questions],
+            "questions": [{"prompt": q.prompt, "options": q.options,
+                           **({"id": q.id, "option_ids": q.option_ids} if q.id else {})} for q in problem.questions],
             "skeleton": "", "example_call": "", "example_result": "", "example_note": None,
         }
     if problem.example_display is not None:
@@ -602,6 +635,7 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
     step = current_step(participant)
     deadline = deadline_ms(participant, db)
     checked_at = now_ms()
+    mcq = participant.protocol_version == config.MCQ_PROTOCOL
     state = {
         "status": participant.status,
         "session_key": participant.session_key,
@@ -623,11 +657,18 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
         "draft_answers": None,
         "tutor": None,
     }
+    if mcq:
+        state["block_count"] = len(participant.blocks)
+        state["step"].update({key: step[key] for key in ("page",) if key in step})
+        if step["block_index"] is not None:
+            bank = study_banks()[step["subtopic"]]
+            state["domain_title"] = bank.title
+            state["reference"] = bank.reference.model_dump()
     if step["problem_id"] is not None:
         problem = problems[step["problem_id"]]
         state["problem"] = public_problem(problem)
         state["draft_answers"] = draft_answers(db, participant, step["index"])
-        if step["type"] in EXTENDABLE_STEPS:
+        if not mcq and step["type"] in EXTENDABLE_STEPS:
             used = extension_ms(db, participant) > 0
             state["extension"] = {"used": used, "available": not used and deadline is not None and checked_at < deadline,
                                   "seconds": round(EXTENSION_S * participant.time_scale)}

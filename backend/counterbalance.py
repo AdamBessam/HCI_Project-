@@ -45,3 +45,28 @@ def assign(n: int, subtopics=SUBTOPICS) -> tuple[str, int, list[tuple[str, str]]
     order_letter = "ABCDEF"[(n - 1) % 6]
     rotation = ((n - 1) // 6) % 3
     return order_letter, rotation, blocks_for(order_letter, rotation, subtopics)
+
+
+DOMAINS = ("genetics", "transmissions")
+MCQ_ORDERS = ("A", "B", "C", "D")
+FORM_ROTATIONS = tuple(range(4))
+
+
+def mcq_blocks(order_letter: str, rotation: int):
+    """(tutor, domain, pre form, post form) for each block."""
+    if order_letter not in MCQ_ORDERS or rotation not in FORM_ROTATIONS:
+        raise ValueError("The multiple-choice study uses orders A–D and form rotations 0–3.")
+    order = MCQ_ORDERS.index(order_letter)
+    tutors = ("learner", "system") if order & 1 else ("system", "learner")
+    domains = DOMAINS[::-1] if order & 2 else DOMAINS
+    forms = {domain: ("Y", "X") if rotation & (1 << index) else ("X", "Y")
+             for index, domain in enumerate(DOMAINS)}
+    return [(tutor, domain, *forms[domain]) for tutor, domain in zip(tutors, domains)]
+
+
+def assign_mcq(number):
+    if number < 1:
+        raise ValueError("Participant number must be positive.")
+    order = MCQ_ORDERS[(number - 1) % len(MCQ_ORDERS)]
+    rotation = ((number - 1) // len(MCQ_ORDERS)) % len(FORM_ROTATIONS)
+    return order, rotation, mcq_blocks(order, rotation)

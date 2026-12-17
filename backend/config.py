@@ -45,7 +45,13 @@ TIME_SCALE = float(os.environ.get("TIME_SCALE", "1.0"))
 if not math.isfinite(TIME_SCALE) or TIME_SCALE <= 0:
     raise ValueError("TIME_SCALE must be a positive finite number.")
 
-PROTOCOL_VERSION = "paper-aligned-v1"
+PAPER_PROTOCOL = "paper-aligned-v1"
+MCQ_PROTOCOL = "dual-domain-mcq-v1"
+PROTOCOL_VERSION = os.environ.get("STUDY_PROTOCOL", MCQ_PROTOCOL)
+if PROTOCOL_VERSION not in {PAPER_PROTOCOL, MCQ_PROTOCOL}:
+    raise ValueError(f"Unknown study protocol: {PROTOCOL_VERSION}")
+STUDY_CONTENT_DIR = Path(os.environ.get("STUDY_CONTENT_DIR", CONTENT_DIR / "dual-domain"))
+SYNTHETIC_CONTENT = _flag("STUDY_SYNTHETIC", "false")
 
 # The subprocess mode is for tests and trusted local examples only.
 CODE_RUNNER = os.environ.get("CODE_RUNNER", "docker")
@@ -61,7 +67,7 @@ if APP_BUILD_COMMIT is not None and not re.fullmatch(r"[0-9a-f]{40}", APP_BUILD_
     raise ValueError("APP_BUILD_COMMIT must be a full Git commit SHA.")
 
 # SQLite file. A relative path is relative to the repo root.
-DB_PATH = Path(os.environ.get("DB_PATH", "data/paper-aligned-v1.db"))
+DB_PATH = Path(os.environ.get("DB_PATH", f"data/{PROTOCOL_VERSION}.db"))
 if not DB_PATH.is_absolute():
     DB_PATH = ROOT / DB_PATH
 

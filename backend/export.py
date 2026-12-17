@@ -13,20 +13,21 @@ from sqlmodel import Session, select
 
 from backend import config
 from backend.db import now_ms
-from backend.metrics import BLOCK_COLUMNS, MEASUREMENT_VERSION, SESSION_COLUMNS, all_block_rows, session_fields
+from backend.metrics import BLOCK_COLUMNS, MCQ_MEASUREMENT_VERSION, MEASUREMENT_VERSION, SESSION_COLUMNS, all_block_rows, session_fields
 from backend.models import Attempt, Event, Participant, StepResponse
 from backend.provenance import SCORING_MODULES
 from backend.questionnaires import TECHNIQUES
 
 EXPORT_SCHEMA_VERSION = "research-export-v1"
 GRADING_COLUMNS = ["scorer_version", "grading_context", "review_reasons", "score_provisional"]
-BACKGROUND_FIELDS = ["years_programming", "python_level"] + [f"know_{t}" for t in TECHNIQUES] + ["ai_use"]
+BACKGROUND_FIELDS = ["years_programming", "python_level"] + [f"know_{t}" for t in TECHNIQUES] + ["ai_use", "know_genetics", "know_transmissions"]
 
 PARTICIPANT_COLUMNS = (
     [*SESSION_COLUMNS, "number", "order_letter", "rotation"]
     + [f"block{b}_{field}" for b in (1, 2, 3) for field in ("version", "subtopic")]
     + ["time_scale", "status", "created_at_ms", "started_at_ms", "completed_at_ms"]
     + BACKGROUND_FIELDS
+    + [f"block{b}_{phase}_form" for b in (1, 2) for phase in ("pre", "post")]
     + ["debrief_comment", "provenance_status", "session_provenance"]
 )
 
@@ -36,7 +37,7 @@ ATTEMPT_COLUMNS = (
     + [f"step_{i}_correct" for i in range(1, 5)]
     + ["score", "full_program_passed", "needs_review", "submit_reason"]
     + ["started_at_ms", "submitted_at_ms", "duration_s"]
-    + GRADING_COLUMNS
+    + GRADING_COLUMNS + ["form", "page", "question_ids", "answers", "step_results"]
 )
 
 EVENT_COLUMNS = [
@@ -48,6 +49,8 @@ RESPONSE_COLUMNS = [
     *SESSION_COLUMNS, "response_id", "step_index", "step_type", "block_index", "started_at_ms", "submitted_at_ms", "data",
 ]
 # answers.csv: the same answers as responses.csv, one row per question instead of one JSON cell per screen
+QUIZ_ITEM_COLUMNS = [*SESSION_COLUMNS, "attempt_id", "step_index", "block_index", "problem_id", "role",
+                     "form", "page", "question_id", "option_id", "correct"]
 ANSWER_COLUMNS = [*SESSION_COLUMNS, "response_id", "step_index", "step_type", "block_index", "question", "answer"]
 
 
@@ -89,6 +92,9 @@ def participant_rows(db: Session) -> list[dict]:
         for block_index, (version, subtopic) in enumerate(participant.blocks, start=1):
             row[f"block{block_index}_version"] = version
             row[f"block{block_index}_subtopic"] = subtopic
+        for step in participant.plan:
+            if "form" in step:
+                row[f"block{step['block_index']}_{step['type'].split('_')[0]}_form"] = step["form"]
         for field in BACKGROUND_FIELDS:
             row[field] = answers.get("background", {}).get(field)
         rows.append(row)
@@ -131,6 +137,11 @@ def attempt_rows(db: Session) -> list[dict]:
             "submitted_at_ms": attempt.submitted_at_ms,
             "duration_s": (attempt.submitted_at_ms - attempt.started_at_ms) / 1000,
         }
+        step = participant.plan[attempt.step_index]
+        if "question_ids" in step:
+            row.update(form=step.get("form"), page=step.get("page"),
+                       question_ids=json.dumps(step["question_ids"]), answers=json.dumps(attempt.answers),
+                       step_results=json.dumps(attempt.step_results))
         for i in range(4):
             row[f"answer_{i + 1}"] = attempt.answers[i] if i < len(attempt.answers) else None
             row[f"step_{i + 1}_correct"] = attempt.step_results[i] if i < len(attempt.step_results) else None
@@ -138,6 +149,22 @@ def attempt_rows(db: Session) -> list[dict]:
         if grade:
             row.update(grade, review_reasons=json.dumps(grade["review_reasons"], ensure_ascii=False))
         rows.append(row)
+    return rows
+
+
+def quiz_item_rows(db: Session) -> list[dict]:
+    participants = participants_by_id(db)
+    rows = []
+    for attempt in db.exec(select(Attempt).order_by(Attempt.id)).all():
+        participant = participants[attempt.participant_id]
+        step = participant.plan[attempt.step_index]
+        for question_id, selected, correct in zip(step.get("question_ids", []), attempt.answers, attempt.step_results):
+            rows.append({
+                **session_fields(participant), "attempt_id": attempt.id, "step_index": attempt.step_index,
+                "block_index": attempt.block_index, "problem_id": attempt.problem_id, "role": attempt.role,
+                "form": step.get("form"), "page": step.get("page"),
+                "question_id": question_id, "option_id": selected, "correct": correct,
+            })
     return rows
 
 
@@ -208,7 +235,7 @@ def answer_rows(db: Session) -> list[dict]:
 
 
 def export_manifest() -> dict:
-    files = [config.CONTENT_DIR / name for name in ("problems.json", "texts.json", "llm_prompts.json")]
+    files = [config.CONTENT_DIR / name for name in ("problems.json", "texts.json", "llm_prompts.json", "dual-domain-texts.json")]
     files += [config.ROOT / "backend" / name for name in ("metrics.py", "plan.py", "questionnaires.py", "counterbalance.py", "runner.py", "harness.py",
                   *(f"{module}.py" for module in SCORING_MODULES))]
     return {
@@ -245,6 +272,13 @@ def full_dump(db: Session) -> str:
         "events": raw_rows(Event),
         "blocks": all_block_rows(db),
     }
+    if any(p.protocol_version == config.MCQ_PROTOCOL for p in participants.values()):
+        dump["export_schema_version"] = "research-export-v2"
+        dump["measurement_versions"] = {config.PAPER_PROTOCOL: MEASUREMENT_VERSION,
+                                        config.MCQ_PROTOCOL: MCQ_MEASUREMENT_VERSION}
+        dump["quiz_items"] = quiz_item_rows(db)
+        if all(p.protocol_version == config.MCQ_PROTOCOL for p in participants.values()):
+            dump["measurement_version"] = MCQ_MEASUREMENT_VERSION
     return json.dumps(dump, ensure_ascii=False, indent=1)
 
 
@@ -253,6 +287,7 @@ EXPORTS = {
     "participants.csv": (lambda db: to_csv(PARTICIPANT_COLUMNS, participant_rows(db)), "text/csv"),
     "blocks.csv": (lambda db: to_csv(BLOCK_COLUMNS, all_block_rows(db)), "text/csv"),
     "attempts.csv": (lambda db: to_csv(ATTEMPT_COLUMNS, attempt_rows(db)), "text/csv"),
+    "quiz_items.csv": (lambda db: to_csv(QUIZ_ITEM_COLUMNS, quiz_item_rows(db)), "text/csv"),
     "events.csv": (lambda db: to_csv(EVENT_COLUMNS, event_rows(db)), "text/csv"),
     "responses.csv": (lambda db: to_csv(RESPONSE_COLUMNS, response_rows(db)), "text/csv"),
     "answers.csv": (lambda db: to_csv(ANSWER_COLUMNS, answer_rows(db)), "text/csv"),

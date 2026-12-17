@@ -21,7 +21,8 @@ FRONTEND_DIST = config.ROOT / "frontend" / "dist"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     build_snapshot()
-    content_snapshot()
+    if config.PROTOCOL_VERSION == config.PAPER_PROTOCOL:
+        content_snapshot()
     create_tables()
     yield
 

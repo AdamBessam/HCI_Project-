@@ -22,10 +22,13 @@ export interface Step {
   block_index: number | null;
   version: Version | null;
   time_limit_s: number | null;
+  page?: number;
 }
 
 /** One multiple-choice question of a quiz problem (no answer key). */
 export interface QuizQuestion {
+  id?: string;
+  option_ids?: string[];
   prompt: string;
   options: string[];
 }
@@ -73,7 +76,15 @@ export type ChatEvent =
   | { type: "error" }
   | { type: "limit" };
 
+export interface TopicReference {
+  title: string;
+  sections: { title: string; body: string }[];
+}
+
 export interface SessionState {
+  block_count?: number;
+  domain_title?: string;
+  reference?: TopicReference;
   status: "created" | "in_progress" | "completed";
   session_key: string;
   participant_code: string; // e.g. "P07": the watermark on problem screens (SPEC §4.1)
@@ -226,6 +237,7 @@ export interface QuestionnaireTexts {
   scale_min_label: string;
   scale_max_label: string;
   items: ControlItem[];
+  explanatory?: { id: string; text: string }[];
   manip_check: { question: string; scale_min_label: string; scale_max_label: string };
 }
 
@@ -246,6 +258,7 @@ export interface PartTransitionTexts {
 }
 
 export interface DebriefTexts {
+  explanatory?: { id: string; text: string }[];
   title: string;
   paragraphs: string[];
   comment_label: string;

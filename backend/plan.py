@@ -84,3 +84,35 @@ def build_plan(blocks, time_scale=1.0):
     for index, step in enumerate(steps):
         step["index"] = index
     return steps
+
+
+MCQ_TIME_LIMITS = {"pre_test": 120, "post_test": 120, "training": 180}
+
+
+def build_mcq_plan(blocks, problems, time_scale=1.0):
+    steps = [make_step("consent", time_scale), make_step("background", time_scale)]
+    for index, (version, domain, pre_form, post_form) in enumerate(blocks, start=1):
+        block = []
+
+        def add(kind, problem_id=None, **metadata):
+            step = make_step(kind, time_scale, index, version, domain, problem_id)
+            limit = MCQ_TIME_LIMITS.get(kind)
+            step["time_limit_s"] = limit * time_scale if limit is not None else None
+            if problem_id is not None:
+                step["question_ids"] = [question.id for question in problems[problem_id].questions]
+            block.append({**step, **metadata})
+
+        for page in (1, 2):
+            add("pre_test", f"{domain}_pre_{pre_form}_page{page}", form=pre_form, page=page)
+        add("version_intro")
+        for exercise in (1, 2):
+            add("training", f"{domain}_train{exercise}")
+        add("prediction")
+        for page in (1, 2):
+            add("post_test", f"{domain}_post_{post_form}_page{page}", form=post_form, page=page)
+        add("questionnaire")
+        steps += block
+    steps += [make_step("debrief", time_scale), make_step("done", time_scale)]
+    for index, step in enumerate(steps):
+        step["index"] = index
+    return steps

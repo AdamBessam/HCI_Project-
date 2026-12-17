@@ -17,7 +17,7 @@ export function problemNumber(problemId?: string): number | undefined {
 
 export function phaseLabel(step: Step, texts: HeaderTexts, problemId?: string): string {
   const number = problemNumber(problemId);
-  // One post-test per part since 16 Dec 2026: only practice problems are numbered.
+  if (step.page) return `${texts.steps[step.type]} · page ${step.page} of 2`;
   return texts.steps[step.type] + (number && step.type === "training" ? ` ${number} of 2` : "");
 }
 
@@ -39,7 +39,13 @@ export interface Transition {
   detail: string;
 }
 
-export function nextStep(step: Step, problemId?: string): Transition {
+export function nextStep(step: Step, problemId?: string, mcq = false): Transition {
+  if (step.page === 1) {
+    return { label: "Submit & start page 2", detail: "The next page has its own timer. This page is saved when you continue." };
+  }
+  if (mcq && step.type === "questionnaire" && step.block_index === 2) {
+    return { label: "Save & open debrief", detail: "Next is an untimed debrief and optional comment." };
+  }
   switch (step.type) {
     case "consent": return { label: "I agree and continue", detail: "Next is an untimed questionnaire about your programming background." };
     case "background": return { label: "Review session guide", detail: "You’ll review the instructions before the tutorial timer starts." };

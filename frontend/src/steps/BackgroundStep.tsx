@@ -25,6 +25,7 @@ interface Props {
   guide: GuideTexts;
   ui: UiTexts;
   onSubmit: SubmitAnswers;
+  mcq: boolean;
 }
 
 interface BackgroundDraft {
@@ -34,7 +35,7 @@ interface BackgroundDraft {
   aiUse: string | null;
 }
 
-export default function BackgroundStep({ texts, information, token, stepIndex, guide, ui, onSubmit }: Props) {
+export default function BackgroundStep({ texts, information, token, stepIndex, guide, ui, onSubmit, mcq }: Props) {
   const [{ years, pythonLevel, known, aiUse }, update] = useFormDraft<BackgroundDraft>(token, stepIndex, {
     years: "", pythonLevel: null, known: {}, aiUse: null,
   });
@@ -45,7 +46,7 @@ export default function BackgroundStep({ texts, information, token, stepIndex, g
   const techniques = Object.entries(texts.techniques); // [key, name]
   const yearsValue = parseYears(years);
   const unknownTechniques = techniques.map(([key]) => key).filter((key) => !known[key]);
-  const complete = yearsValue !== null && pythonLevel !== null && unknownTechniques.length === 0 && aiUse !== null;
+  const complete = unknownTechniques.length === 0 && (mcq || (yearsValue !== null && pythonLevel !== null && aiUse !== null));
 
   const levelOptions: [number, string][] = [1, 2, 3, 4, 5].map((level) => {
     if (level === 1) return [level, `1 (${texts.python_level_min})`];
@@ -65,7 +66,7 @@ export default function BackgroundStep({ texts, information, token, stepIndex, g
     return <ConsentStep {...information} onReturn={() => setView("background")} />;
   }
   if (view === "guide") {
-    const answers: Record<string, unknown> = { years_programming: yearsValue, python_level: pythonLevel, ai_use: aiUse };
+    const answers: Record<string, unknown> = mcq ? {} : { years_programming: yearsValue, python_level: pythonLevel, ai_use: aiUse };
     for (const [key] of techniques) answers[`know_${key}`] = known[key];
     return <GuideStep texts={guide} onBack={() => setView("background")} onContinue={() => void onSubmit(answers)} />;
   }
@@ -76,6 +77,7 @@ export default function BackgroundStep({ texts, information, token, stepIndex, g
       <p className="muted">{texts.intro}</p>
       <p className="required-note">* {ui.required_note}</p>
 
+      {!mcq && <>
       <Question
         label={texts.years_label}
         labelFor="years"
@@ -105,6 +107,7 @@ export default function BackgroundStep({ texts, information, token, stepIndex, g
         />
       </Question>
 
+      </>}
       <Question
         label={texts.techniques_label}
         missing={showMissing && unknownTechniques.length > 0}
@@ -125,7 +128,7 @@ export default function BackgroundStep({ texts, information, token, stepIndex, g
         ))}
       </Question>
 
-      <Question label={texts.ai_use_label} missing={showMissing && aiUse === null} missingText={ui.missing_answer}>
+      {!mcq && <Question label={texts.ai_use_label} missing={showMissing && aiUse === null} missingText={ui.missing_answer}>
         <ChoiceButtons
           name="ai_use"
           label={texts.ai_use_label}
@@ -133,13 +136,13 @@ export default function BackgroundStep({ texts, information, token, stepIndex, g
           value={aiUse}
           onChange={(value) => update((old) => ({ ...old, aiUse: value }))}
         />
-      </Question>
+      </Question>}
 
       <div className="consent-actions">
         <button type="button" className="secondary" onClick={() => setView("information")}>Back to study information</button>
         <FormActions
           buttonLabel="Review session guide"
-          detail="You’ll review the instructions before the tutorial timer starts."
+          detail={mcq ? "You’ll review the instructions before the first timer starts." : "You’ll review the instructions before the tutorial timer starts."}
           busy={false}
           warning={showMissing && !complete ? ui.answer_all : null}
           onClick={openGuide}

@@ -14,14 +14,15 @@ interface Props {
   token: string;
   stepIndex: number;
   tutor: TutorState; // mode + hints already shown (restored after a refresh)
-  answers: string[]; // current blanks for the event log
+  answers: string[];
+  quiz: boolean;
   texts: TutorTexts;
   errorText: string;
   disabled: boolean; // true once the problem is being submitted
 }
 
 export default function TutorPanel(props: Props) {
-  const { token, stepIndex, tutor, answers, texts, errorText, disabled } = props;
+  const { token, stepIndex, tutor, answers, quiz, texts, errorText, disabled } = props;
   const [{ revealed, cooldown }, setTutor] = useState(tutor);
   const [asking, setAsking] = useState<number | null>(null); // the level being loaded
   const [failed, setFailed] = useState(false);
@@ -136,7 +137,7 @@ export default function TutorPanel(props: Props) {
               <span className="hint-level">{texts.level.replace("{n}", String(hint.level))}</span>
               {texts.level_labels[hint.level]}
             </h3>
-            {hint.level === FULL_SOLUTION ? <pre className="hint-code">{highlight(hint.text)}</pre> : <HintText text={hint.text} />}
+            {hint.level === FULL_SOLUTION && !quiz ? <pre className="hint-code">{highlight(hint.text)}</pre> : <HintText text={hint.text} />}
           </article>
         ))}
       </div>

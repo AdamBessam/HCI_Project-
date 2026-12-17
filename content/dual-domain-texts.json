@@ -1,0 +1,96 @@
+{
+  "consent": {
+    "paragraphs": [
+      "You are invited to take part in a study about how students learn with a tutor. The topics are Mendelian genetics and mechanical gear transmissions.",
+      "There are two parts. In each part, you will take a timed multiple-choice pre-test on your own, complete two practice exercises with optional tutor help, predict your post-test score, take a timed post-test on your own, and answer questions about the tutor.",
+      "The app saves your answers and comments, scores, timing, tutor requests and logs of actions such as leaving the study window, attempting to paste or pressing PrintScreen. These records are linked to a study code and session identifier. The app does not ask for your name. Please leave names and contact details out of your answers and comments.",
+      "Taking part is voluntary. You can stop at any time without giving a reason. Tell the experimenter if you want to stop or request withdrawal of your data. Keep the study code and session identifier if you want the team to locate your records later.",
+      "Only the project team and the course instructor can access the records. They are stored on the study laptop, and exports are shared only through the team's university accounts. All records are deleted when the course ends. To ask a question or withdraw your data, contact any member of the study team below with your study code and session identifier before the course ends.",
+      "Please stay in this window while you work and do not take or share screenshots, photos or copies of the exercises. Ask the experimenter if you have any questions before you decide whether to take part."
+    ]
+  },
+  "background": {
+    "intro": "A few questions about what you have studied before. There are no right or wrong answers.",
+    "techniques_label": "How familiar are you with these topics?",
+    "techniques": {
+      "genetics": "Mendelian genetics",
+      "transmissions": "Mechanical gear transmissions"
+    },
+    "familiarity_options": {
+      "never_heard": "I have never studied it",
+      "heard": "I have studied it a little",
+      "used": "I have studied it in some depth"
+    }
+  },
+  "guide": {
+    "intro": "You will work on two different topics. The tutor works differently in each part.",
+    "sections": [
+      {
+        "heading": "In each part",
+        "steps": [
+          "Take an eight-question pre-test on your own. There are two pages of four questions, with two minutes per page.",
+          "Read the tutor instructions and the topic reference.",
+          "Complete two practice exercises. You have three minutes for each. You can ask the tutor for help if you want.",
+          "Predict your score on the post-test.",
+          "Take an eight-question post-test on your own. It uses the same timing as the pre-test.",
+          "Answer a few questions about the tutor."
+        ]
+      },
+      {
+        "heading": "Answering questions",
+        "items": [
+          "Choose one option per question. You can change your choices until you submit the page or the timer reaches zero.",
+          "Submit when you are ready. When time runs out, the app submits your saved answers and opens the next step. You cannot return to a submitted page.",
+          "During the pre-test and post-test, work on your own. The topic reference is available throughout the part."
+        ]
+      },
+      {
+        "heading": "While you work",
+        "items": [
+          "Stay in this window, in full screen.",
+          "Pasting is disabled. Please do not take screenshots, photos or copies of the exercises."
+        ]
+      }
+    ],
+    "next": "The first pre-test timer starts when you select “Start Part 1 pre-test”. Ask the experimenter about the instructions before starting.",
+    "button": "Start Part 1 pre-test"
+  },
+  "version_intro": {
+    "system": "Each request reveals the next hint, starting with a small hint and ending with the full solution. You can ask for the next hint immediately whenever you want."
+  },
+  "prediction": {
+    "unit_instruction": "Next you will answer eight questions on your own. Each correct answer counts for 12.5%. Enter your expected score as a whole number from 0 to 100."
+  },
+  "part_transition": {
+    "paragraphs": [
+      "You can take a moment before you continue.",
+      "Part 2 covers a new topic with a different tutor. It starts with a timed pre-test on your own."
+    ]
+  },
+  "debrief": {
+    "paragraphs": [
+      "The study compares two ways of offering help. In one part, each request showed the next hint. In the other, you could choose any of the four levels. Both tutors used prepared hints for each exercise.",
+      "We compare pre-test and post-test scores to see what students learn with each way of receiving help. We also compare predicted and actual scores and examine how students used the tutor.",
+      "If you want to withdraw your records, contact any member of the study team below with your study code and session identifier before the course ends. Only the project team and the course instructor can access the records, and they are deleted when the course ends.",
+      "Please wait until the study is finished before sharing the exercises or details of the tutor with other students."
+    ],
+    "explanatory": [
+      {
+        "id": "interface_preference",
+        "text": "If you were learning a third topic, would you prefer to open hints in order, choose any hint level, or have no preference? What makes you say that?"
+      }
+    ]
+  },
+  "questionnaire": {
+    "explanatory": [
+      {
+        "id": "help_seeking",
+        "text": "Think about the first time you opened a hint in this part. What made you open it then? If you did not open a hint, what made you continue without one?"
+      },
+      {
+        "id": "perceived_usefulness",
+        "text": "Which part of the help, if any, changed what you did next? If you did not use any hints, you can say so."
+      }
+    ]
+  }
+}

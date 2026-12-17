@@ -14,6 +14,7 @@ interface Props {
   texts: QuestionnaireTexts;
   token: string;
   stepIndex: number;
+  domain?: string;
   ui: UiTexts;
   transition: Transition;
   onSubmit: SubmitAnswers;
@@ -21,8 +22,8 @@ interface Props {
   pause?: PartTransitionTexts;
 }
 
-export default function QuestionnaireStep({ texts, token, stepIndex, ui, transition, onSubmit, pause }: Props) {
-  const [answers, update] = useFormDraft<Partial<Record<string, number>>>(token, stepIndex, {});
+export default function QuestionnaireStep({ texts, token, stepIndex, ui, transition, onSubmit, pause, domain }: Props) {
+  const [answers, update] = useFormDraft<Partial<Record<string, number | string>>>(token, stepIndex, {});
   const [showMissing, setShowMissing] = useState(false);
   const [review, setReview] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -54,7 +55,7 @@ export default function QuestionnaireStep({ texts, token, stepIndex, ui, transit
         statement={statement}
         minLabel={minLabel}
         maxLabel={maxLabel}
-        value={answers[key] ?? null}
+        value={typeof answers[key] === "number" ? answers[key] : null}
         onChange={(value) => setAnswer(key, value)}
         missing={showMissing && answers[key] === undefined}
         missingText={ui.missing_answer}
@@ -91,21 +92,33 @@ export default function QuestionnaireStep({ texts, token, stepIndex, ui, transit
           <div key={item.id}><dt>{item.text}</dt><dd>{answers[item.id]} / 7</dd></div>
         ))}
         <div><dt>{manip.question}</dt><dd>{answers.manip_check} / 7</dd></div>
+        {texts.explanatory?.map((item) => (
+          <div key={item.id}><dt>{item.text}</dt><dd>{answers[item.id] || "—"}</dd></div>
+        ))}
       </dl>
     </ReviewStep>;
   }
 
   return (
     <section className="card form questionnaire">
+      {domain && <p className="eyebrow">{domain}</p>}
       <h1 tabIndex={-1} ref={heading}>{texts.title}</h1>
       <p>{texts.intro}</p>
       <p className="required-note">{ui.required_note} <span aria-live="polite">{allKeys.length - missingKeys.length} of {allKeys.length} answered</span></p>
 
       {texts.items.map((item) => scale(item.id, item.text, texts.scale_min_label, texts.scale_max_label))}
       <section className="questionnaire-final">
-        <h2>Final question</h2>
+        <h2>Your experience with the tutor</h2>
         {scale("manip_check", manip.question, manip.scale_min_label, manip.scale_max_label)}
       </section>
+      {texts.explanatory?.map((item) => (
+        <p key={item.id}>
+          <label htmlFor={item.id}>{item.text} (optional)</label>
+          <textarea id={item.id} rows={3} maxLength={2000}
+            value={answers[item.id] ?? ""}
+            onChange={(event) => update((old) => ({ ...old, [item.id]: event.target.value }))} />
+        </p>
+      ))}
 
       <FormActions
         buttonLabel="Review responses"
