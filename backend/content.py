@@ -68,6 +68,7 @@ class QuizQuestion(BaseModel):
     answer: int
     id: str | None = None
     option_ids: list[str] | None = None
+    visual: dict | None = None  # interactive-mcq-v2: the situation scene shown with this question
 
     @property
     def allowed_answers(self):
@@ -86,7 +87,7 @@ class Problem(BaseModel):
     id: str
     # None for the tutorial; the last three are the topics of the earlier builds (kept to read their content).
     subtopic: Literal["loops", "lists", "strings", "two_pointers", "sliding_window", "prefix_sums",
-                      "genetics", "transmissions"] | None
+                      "genetics", "transmissions", "compression"] | None
     role: Literal["pre", "train", "post", "tutorial"]
     # "code": fill 4 blanks in a Python skeleton. "quiz": answer 4 multiple-choice questions (pilot amendment of
     # 16 Dec 2026, used for the prefix-sums pre-test and post-test). Each blank or question is worth 25 points; a
@@ -103,15 +104,19 @@ class Problem(BaseModel):
     example_note: str | None = None  # shown under the example: how its result is obtained
     tests: list[Example] = []  # hidden tests (used for scoring; code problems)
     hints: dict[str, str] | None  # {"1".."4"} for train problems, None otherwise
+    # interactive-mcq-v2 only. `visual`: the exercise's situation scene. `hint_media`: per level, the scene parts a
+    # hint points at ({"focus": [...]}) or its own example scene ({"visual": {...}}), sent only with that hint.
+    visual: dict | None = None
+    hint_media: dict[str, dict] | None = None
     round_decimals: int | None = None  # set when the statement says "round to N decimals"
     review_status: Literal["draft", "reviewed"]
 
     @model_validator(mode="after")
     def matches_its_kind(self):
         if self.kind == "quiz":
-            from backend.counterbalance import DOMAINS
+            from backend.counterbalance import ALL_MCQ_DOMAINS
 
-            objective = self.subtopic in DOMAINS
+            objective = self.subtopic in ALL_MCQ_DOMAINS
             questions = self.questions or []
             training = self.role == "train" and objective
             expected_hints = {"1", "2", "3", "4"} if training else set()

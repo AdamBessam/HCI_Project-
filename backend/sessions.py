@@ -19,6 +19,7 @@ from backend.content import NUM_BLANKS, Problem
 from backend.counterbalance import assign, assign_mcq, blocks_for, mcq_blocks, study_cell
 from backend.db import begin_write, now_ms
 from backend.dual_domain import study_banks, study_problems
+from backend.metrics import valid_corrected_help
 from backend.models import Attempt, Event, Participant, ParticipantNumber, StepResponse, StudyAllocation
 from backend.plan import build_mcq_plan, build_plan
 from backend.provenance import session_provenance
@@ -36,7 +37,9 @@ logger = logging.getLogger(__name__)
 CLIENT_EVENT_TYPES = {
     "problem_shown", "blank_changed", "reference_opened", "reference_closed", "hint_revisited",
     "copy_attempt", "paste_blocked", "focus_lost", "focus_back", "screenshot_key", "fullscreen_exit",
+    "lesson_replay",  # interactive-mcq-v2: an explicit Replay of a lesson scene
 }
+LESSON_REPLAY_CONTEXTS = ("lesson", "reference")
 
 # Event logged when each non-problem step is submitted.
 SUBMIT_EVENT_TYPES = {
@@ -112,7 +115,7 @@ EXTENDABLE_STEPS = {"training"}
 
 def extension_ms(db: Session | None, participant: Participant) -> int:
     """Extra time granted on the current step (0 when none, or when no database session is given)."""
-    if db is None or participant.id is None or participant.protocol_version == config.MCQ_PROTOCOL:
+    if db is None or participant.id is None or participant.protocol_version in config.MCQ_PROTOCOLS:
         return 0
     events = db.exec(select(Event).where(Event.participant_id == participant.id,
                                          Event.step_index == participant.current_step,
@@ -132,7 +135,7 @@ def extend_time(db: Session, participant: Participant, step_index: int) -> int:
     """Grant the one optional extra minute on the current practice problem; returns the new deadline."""
     step = current_step(participant)
     now = now_ms()
-    if (participant.protocol_version == config.MCQ_PROTOCOL
+    if (participant.protocol_version in config.MCQ_PROTOCOLS
             or step_index != participant.current_step or step["type"] not in EXTENDABLE_STEPS
             or pending_submission(db, participant) is not None):
         raise StepConflict("Extra time is only available on the current practice problem.")
@@ -177,17 +180,17 @@ def create_participant(
         number = next_available
     elif number < next_available:
         raise ValueError(f"Participant numbers cannot be reused. Next available number is {next_available}.")
-    mcq = config.PROTOCOL_VERSION == config.MCQ_PROTOCOL
+    mcq = config.PROTOCOL_VERSION in config.MCQ_PROTOCOLS
     time_scale = config.TIME_SCALE if time_scale is None else time_scale
     is_pilot = is_pilot or time_scale != 1.0 or (mcq and config.SYNTHETIC_CONTENT)
     allocation = {}
     if mcq and not is_pilot:
         if order_letter is not None or rotation is not None:
             raise ValueError("Only pilots can override the shuffled study assignment.")
-        sequence = db.get(StudyAllocation, config.MCQ_PROTOCOL)
+        sequence = db.get(StudyAllocation, config.PROTOCOL_VERSION)  # one shuffled sequence per protocol
         if sequence is None:
             seed = config.ALLOCATION_SEED if config.ALLOCATION_SEED is not None else secrets.randbits(62)
-            sequence = StudyAllocation(protocol=config.MCQ_PROTOCOL, seed=seed)
+            sequence = StudyAllocation(protocol=config.PROTOCOL_VERSION, seed=seed)
             db.add(sequence)
         elif config.ALLOCATION_SEED is not None and sequence.seed != config.ALLOCATION_SEED:
             raise ValueError("ALLOCATION_SEED differs from the seed recorded for this study.")
@@ -375,13 +378,46 @@ def submit_problem(db: Session, participant: Participant, problem: Problem, pend
     return attempt
 
 
+def hint_branches(db: Session, participant: Participant) -> dict[int, str]:
+    """interactive-mcq-v2: per part, whether any hint was revealed in either exercise. A help log that fails the
+    block's validity rule gives "unknown", so the explanations screen skips that part's reason."""
+    help_events = db.exec(select(Event).where(Event.participant_id == participant.id,
+                                              Event.type.in_(("help_requested", "hint_locked", "hint_unlocked", "llm_message")))
+                          ).all()
+    branches = {}
+    for block_index, (version, _) in enumerate(participant.blocks, start=1):
+        training = [step["index"] for step in participant.plan
+                    if step["block_index"] == block_index and step["type"] == "training"]
+        events = [event for event in help_events if event.step_index in training or event.block_index == block_index]
+        if not valid_corrected_help(version, training, events):
+            branches[block_index] = "unknown"
+        else:
+            opened = any(event.type == "help_requested" for event in events)
+            branches[block_index] = "opened" if opened else "not_opened"
+    return branches
+
+
+def answer_context(db: Session, participant: Participant, step: dict) -> dict:
+    """What the interactive-mcq-v2 checks need to know about the session (never taken from the browser)."""
+    if step["type"] == "reference_intro":
+        return {"animated_steps": study_banks()[step["subtopic"]].animated_steps()}
+    if step["type"] == "prediction":
+        return {"post_items": sum(len(s["question_ids"]) for s in participant.plan
+                                  if s["block_index"] == step["block_index"] and s["type"] == "post_test")}
+    if step["type"] == "explanations":
+        return {"branches": hint_branches(db, participant)}
+    return {}
+
+
 def submit_other_step(db: Session, participant: Participant, data: dict) -> None:
     """Check and store the answers of a non-problem step, then move to the next step.
 
     Raises questionnaires.InvalidAnswers (a ValueError) if answers are missing or out of range.
     """
     step = current_step(participant)
-    data = check_answers(step["type"], data, mcq=participant.protocol_version == config.MCQ_PROTOCOL)
+    interactive = participant.protocol_version == config.INTERACTIVE_PROTOCOL
+    data = check_answers(step["type"], data, mcq=participant.protocol_version in config.MCQ_PROTOCOLS,
+                         interactive=interactive, context=answer_context(db, participant, step) if interactive else None)
     db.add(
         StepResponse(
             participant_id=participant.id,
@@ -501,9 +537,11 @@ def tutor_state(participant: Participant, mode: str, problem: Problem, reveals: 
     available_at = None
     if reveals and policy and mode in policy["conditions"] and len(levels) < len(HINT_LEVELS):
         available_at = reveals[-1].ts_server + policy["effective_interval_ms"]
+    media = problem.hint_media or {}
     return {
         "mode": mode,
-        "revealed": [{"level": level, "text": problem.hints[str(level)]} for level in levels],
+        "revealed": [{"level": level, "text": problem.hints[str(level)], **media.get(str(level), {})}
+                     for level in levels],
         "cooldown": {
             "available_at_ms": available_at,
             "remaining_ms": max(0, available_at - checked_at) if available_at is not None else 0,
@@ -603,8 +641,17 @@ def store_client_events(db: Session, participant: Participant, events: list[dict
         if not (isinstance(step_index, int) and 0 <= step_index < len(participant.plan)):
             step_index = None
         payload = event.get("payload") or {}
+        if event["type"] == "lesson_replay":
+            lesson = []
+            if participant.protocol_version == config.INTERACTIVE_PROTOCOL and step_index is not None:
+                observed = participant.plan[step_index]
+                if observed["block_index"] and step_index <= participant.current_step:
+                    lesson = [entry.id for entry in study_banks()[observed["subtopic"]].lesson if entry.play]
+            if payload.get("step") not in lesson or payload.get("context") not in LESSON_REPLAY_CONTEXTS:
+                continue
+            payload = {"step": payload["step"], "context": payload["context"]}
         if event["type"] in {"reference_opened", "reference_closed", "hint_revisited"}:
-            if participant.protocol_version != config.MCQ_PROTOCOL or step_index is None:
+            if participant.protocol_version not in config.MCQ_PROTOCOLS or step_index is None:
                 continue
             observed = participant.plan[step_index]
             if not observed["block_index"] or step_index > participant.current_step:
@@ -640,8 +687,10 @@ def public_problem(problem: Problem) -> dict:
         return {
             "id": problem.id, "kind": "quiz", "title": problem.title, "statement": problem.statement,
             "questions": [{"prompt": q.prompt, "options": q.options,
-                           **({"id": q.id, "option_ids": q.option_ids} if q.id else {})} for q in problem.questions],
+                           **({"id": q.id, "option_ids": q.option_ids} if q.id else {}),
+                           **({"visual": q.visual} if q.visual else {})} for q in problem.questions],
             "skeleton": "", "example_call": "", "example_result": "", "example_note": None,
+            **({"visual": problem.visual} if problem.visual else {}),
         }
     if problem.example_display is not None:
         example_call, example_result = problem.example_display.call, problem.example_display.result
@@ -665,7 +714,8 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
     step = current_step(participant)
     deadline = deadline_ms(participant, db)
     checked_at = now_ms()
-    mcq = participant.protocol_version == config.MCQ_PROTOCOL
+    mcq = participant.protocol_version in config.MCQ_PROTOCOLS
+    interactive = participant.protocol_version == config.INTERACTIVE_PROTOCOL
     state = {
         "status": participant.status,
         "session_key": participant.session_key,
@@ -691,11 +741,20 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
         state["block_count"] = len(participant.blocks)
         if step["type"] == "explanations":
             state["domain_titles"] = [study_banks()[domain].title for _, domain in participant.blocks]
+            if interactive:
+                branches = hint_branches(db, participant)
+                # After both blocks: the condition of each part orders the preference labels as experienced.
+                state["hint_use"] = [{"part": part, "domain": domain, "title": study_banks()[domain].title,
+                                      "tutor": tutor, "opened": {"opened": True, "not_opened": False}.get(branches[part])}
+                                     for part, (tutor, domain) in enumerate(participant.blocks, start=1)]
         state["step"].update({key: step[key] for key in ("page",) if key in step})
         if step["block_index"] is not None:
             bank = study_banks()[step["subtopic"]]
             state["domain_title"] = bank.title
+            state["domain"] = bank.id
             state["reference"] = bank.reference.model_dump()
+            if interactive:
+                state["lesson"] = bank.public_lesson()
     if step["problem_id"] is not None:
         problem = problems[step["problem_id"]]
         state["problem"] = public_problem(problem)

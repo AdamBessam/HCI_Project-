@@ -13,7 +13,8 @@ from sqlmodel import Session, select
 
 from backend import config
 from backend.db import now_ms
-from backend.metrics import BLOCK_COLUMNS, MCQ_MEASUREMENT_VERSION, MEASUREMENT_VERSION, SESSION_COLUMNS, all_block_rows, session_fields
+from backend.metrics import (BLOCK_COLUMNS, INTERACTIVE_MEASUREMENT_VERSION, MCQ_MEASUREMENT_VERSION, MEASUREMENT_VERSION,
+                             SESSION_COLUMNS, all_block_rows, session_fields)
 from backend.models import Attempt, Event, Participant, StepResponse
 from backend.provenance import SCORING_MODULES
 from backend.questionnaires import TECHNIQUES
@@ -235,7 +236,8 @@ def answer_rows(db: Session) -> list[dict]:
 
 
 def export_manifest() -> dict:
-    files = [config.CONTENT_DIR / name for name in ("problems.json", "texts.json", "llm_prompts.json", "dual-domain-texts.json")]
+    files = [config.CONTENT_DIR / name for name in ("problems.json", "texts.json", "llm_prompts.json", "dual-domain-texts.json",
+                                                    "interactive-texts.json")]
     files += [config.ROOT / "backend" / name for name in ("metrics.py", "plan.py", "questionnaires.py", "counterbalance.py", "runner.py", "harness.py",
                   *(f"{module}.py" for module in SCORING_MODULES))]
     return {
@@ -272,13 +274,16 @@ def full_dump(db: Session) -> str:
         "events": raw_rows(Event),
         "blocks": all_block_rows(db),
     }
-    if any(p.protocol_version == config.MCQ_PROTOCOL for p in participants.values()):
+    if any(p.protocol_version in config.MCQ_PROTOCOLS for p in participants.values()):
         dump["export_schema_version"] = "research-export-v2"
         dump["measurement_versions"] = {config.PAPER_PROTOCOL: MEASUREMENT_VERSION,
-                                        config.MCQ_PROTOCOL: MCQ_MEASUREMENT_VERSION}
+                                        config.MCQ_PROTOCOL: MCQ_MEASUREMENT_VERSION,
+                                        config.INTERACTIVE_PROTOCOL: INTERACTIVE_MEASUREMENT_VERSION}
         dump["quiz_items"] = quiz_item_rows(db)
-        if all(p.protocol_version == config.MCQ_PROTOCOL for p in participants.values()):
-            dump["measurement_version"] = MCQ_MEASUREMENT_VERSION
+        for protocol, version in ((config.MCQ_PROTOCOL, MCQ_MEASUREMENT_VERSION),
+                                  (config.INTERACTIVE_PROTOCOL, INTERACTIVE_MEASUREMENT_VERSION)):
+            if all(p.protocol_version == protocol for p in participants.values()):
+                dump["measurement_version"] = version
     return json.dumps(dump, ensure_ascii=False, indent=1)
 
 

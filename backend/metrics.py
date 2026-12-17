@@ -5,7 +5,7 @@ from math import isfinite
 from sqlmodel import Session, col, select
 
 from backend import config, llm
-from backend.counterbalance import DOMAINS, mcq_blocks
+from backend.counterbalance import mcq_blocks, study_domains
 from backend.models import Attempt, Event, Participant, StepResponse
 
 from backend.plan import ALL_PROBLEM_PREFIXES, LEGACY_PROBLEM_PREFIX, PROBLEM_PREFIX
@@ -14,6 +14,7 @@ PAPER_PROTOCOL = "paper-aligned-v1"
 LEGACY_PROTOCOL = "legacy-unversioned"
 MEASUREMENT_VERSION = "block-metrics-v1"
 MCQ_MEASUREMENT_VERSION = "dual-domain-block-metrics-v1"
+INTERACTIVE_MEASUREMENT_VERSION = "interactive-block-metrics-v2"
 FULL_SOLUTION = 4
 SOLVED_SCORE = 100
 IMI_ITEMS = tuple(f"imi_pc_{i}" for i in range(1, 8))
@@ -31,7 +32,7 @@ BLOCK_COLUMNS = [
     "post_solved", "post1_problem_id", "post1_score", "post2_score", "learning_gain", "matched_learning_gain",
     "full_solution_share", "jumped_to_solution_count", "highest_level_max", "help_requests", "time_to_first_help_s",
     "unlock_by_attempt_count", "unlock_by_timer_count", "mean_time_between_hints_s",
-    "predicted", "gap", "absolute_gap", "perceived_control", *IMI_ITEMS, "manip_check",
+    "predicted_correct", "predicted", "gap", "absolute_gap", "perceived_control", *IMI_ITEMS, "manip_check",
     "legacy_predicted_count", "legacy_count_gap", "legacy_perceived_control",
     "llm_messages", "llm_mean_latency_ms", "llm_cost_usd",
     "focus_lost_count_pre", "time_away_s_pre", "focus_lost_count_train", "time_away_s_train",
@@ -353,9 +354,15 @@ def step_answers(step_type, plan, responses, skipped):
     return {}
 
 
+def measurement_version(protocol_version: str) -> str:
+    return {config.MCQ_PROTOCOL: MCQ_MEASUREMENT_VERSION,
+            config.INTERACTIVE_PROTOCOL: INTERACTIVE_MEASUREMENT_VERSION}.get(protocol_version, MEASUREMENT_VERSION)
+
+
 def block_rows(participant: Participant, attempts: list, responses: list, events: list) -> list[dict]:
     session = session_fields(participant)
-    mcq = session["protocol_version"] == config.MCQ_PROTOCOL
+    interactive = session["protocol_version"] == config.INTERACTIVE_PROTOCOL
+    mcq = session["protocol_version"] in config.MCQ_PROTOCOLS
     corrected = mcq or session["protocol_version"] == PAPER_PROTOCOL
     legacy = session["protocol_version"] == LEGACY_PROTOCOL or session["protocol_version"].startswith("legacy-")
     skipped = {e.step_index for e in events if e.type == "admin_override" and e.payload.get("action") == "skip_step"}
@@ -372,7 +379,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         pre_form, post_form = None, None
         sequence_valid = None
         if mcq:
-            assignment = mcq_blocks(participant.order_letter, participant.rotation)
+            assignment = mcq_blocks(participant.order_letter, participant.rotation, interactive=interactive)
             tutor, domain, pre_form, post_form = assignment[block_index - 1]
             objective_ids = {
                 "pre": [f"{domain}_pre_{pre_form}_page{page}" for page in (1, 2)],
@@ -404,7 +411,14 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
 
         prediction = step_answers("prediction", plan, block_responses, skipped)
         questionnaire = step_answers("questionnaire", plan, block_responses, skipped)
-        predicted = bounded_integer(prediction.get("predicted"), 0, 100) if corrected else None
+        predicted_correct = None
+        if interactive:
+            # The raw count from the 0-8 choice. Percentages are derived, never read from the response.
+            post_items = sum(len(step.get("question_ids", ())) for step in plan if step["type"] == "post_test")
+            predicted_correct = bounded_integer(prediction.get("predicted_correct"), 0, post_items) if post_items else None
+            predicted = 100 * predicted_correct / post_items if predicted_correct is not None else None
+        else:
+            predicted = bounded_integer(prediction.get("predicted"), 0, 100) if corrected else None
         legacy_predicted = bounded_integer(prediction.get("predicted"), 0, 2) if legacy else None
         control = perceived_control(questionnaire) if corrected else None
         manip_check = bounded_integer(questionnaire.get("manip_check"), 1, 7)
@@ -445,7 +459,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         gain = difference(phases["post_score"], phases["pre_score"]) if valid_block_path and phases_complete else None
         gap = difference(predicted, phases["post_score"]) if valid_block_path else None
         row = {
-            **session, "measurement_version": MCQ_MEASUREMENT_VERSION if mcq else MEASUREMENT_VERSION, "number": participant.number,
+            **session, "measurement_version": measurement_version(session["protocol_version"]), "number": participant.number,
             "order_letter": participant.order_letter, "rotation": participant.rotation, "session_status": participant.status,
             "block_index": block_index, "version": version, "subtopic": subtopic,
             "block_complete": block_complete, "sequence_valid": sequence_valid, "help_log_valid": help_log_valid,
@@ -456,7 +470,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
             "post_solved": post_solved, "post1_problem_id": post1_id, "post1_score": post1.score if post1 else None,
             "post2_score": post2.score if post2 else None, "learning_gain": gain,
             "matched_learning_gain": difference(post1.score, phases["pre_score"]) if post1 and gain is not None else None,
-            "predicted": predicted, "gap": gap, "absolute_gap": abs(gap) if gap is not None else None,
+            "predicted_correct": predicted_correct, "predicted": predicted, "gap": gap, "absolute_gap": abs(gap) if gap is not None else None,
             "perceived_control": control, **{item: questionnaire.get(item) for item in IMI_ITEMS}, "manip_check": manip_check,
             "legacy_predicted_count": legacy_predicted, "legacy_count_gap": difference(legacy_predicted, post_solved),
             "legacy_perceived_control": legacy_control(questionnaire) if legacy else None,
@@ -467,7 +481,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         }
         rows.append(row)
     condition_set = {"system", "learner"} if mcq else {"answer_first", "system", "learner"}
-    domain_sets = (set(DOMAINS),) if mcq else (set(PROBLEM_PREFIX), set(LEGACY_PROBLEM_PREFIX))
+    domain_sets = (set(study_domains(interactive)),) if mcq else (set(PROBLEM_PREFIX), set(LEGACY_PROBLEM_PREFIX))
     session_complete = (
         participant.status == "completed" and not skipped and len(rows) == len(condition_set)
         and all(row["block_complete"] for row in rows)

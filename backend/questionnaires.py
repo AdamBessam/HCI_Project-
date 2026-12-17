@@ -18,8 +18,13 @@ What each screen sends as `data` (all fields required unless noted):
 """
 
 from backend.content import study_texts
-from backend.counterbalance import DOMAINS
+from backend.counterbalance import study_domains
 from backend.dual_domain import study_copy
+
+# interactive-mcq-v2 (agreed with the analysis owner on 17 Dec 2026, see docs/interactive/contracts.md).
+LESSON_MOTION_VALUES = ("played", "skipped", "static")
+BRANCHES = ("opened", "not_opened", "unknown")
+MAX_EXPLANATION_COMMENT = 500
 
 TECHNIQUES = ["loops", "lists", "strings"]  # the topics of the three parts (16 Dec 2026)
 FAMILIARITY_VALUES = ["never_heard", "heard", "used"]
@@ -105,15 +110,83 @@ CHECKS = {
 }
 
 
-def check_answers(step_type: str, data: dict, *, mcq=False) -> dict:
+def strict_count(data: dict, key: str, high: int) -> int:
+    """A whole number typed as a JSON integer: never a boolean, a float such as 7.0, or a string."""
+    value = data.get(key)
+    if type(value) is not int or not 0 <= value <= high:
+        raise InvalidAnswers(f"'{key}' must be a whole number from 0 to {high}.")
+    return value
+
+
+def check_interactive(step_type: str, data: dict, context: dict) -> dict | None:
+    """interactive-mcq-v2 screens whose answers differ from v1. None: the v1 rule applies."""
+    if step_type == "reference_intro":
+        if data.get("ready") is not True:
+            raise InvalidAnswers("Confirm you are ready to start the pre-test.")
+        motion = data.get("lesson_motion", {})
+        animated = set(context.get("animated_steps", ()))
+        if (not isinstance(motion, dict) or not set(motion) <= animated
+                or any(value not in LESSON_MOTION_VALUES for value in motion.values())):
+            raise InvalidAnswers("'lesson_motion' must map lesson steps to played, skipped or static.")
+        return {"ready": True, "lesson_motion": dict(motion)}
+    if step_type == "prediction":
+        return {"predicted_correct": strict_count(data, "predicted_correct", context["post_items"])}
+    if step_type == "explanations":
+        return check_explanations(data, context["branches"])
+    if step_type == "debrief":
+        return {}  # the single optional comment belongs to the explanations step
+    return None
+
+
+def check_explanations(data: dict, branches: dict[int, str]) -> dict:
+    """One optional choice per part on the branch the server resolved, a preference and a comment.
+
+    Unanswered keys are omitted. A reason for the other branch, or for a part with an unknown branch, is rejected.
+    """
+    prompts = study_copy()["explanations"]
+    codes = {key: [option["code"] for option in prompts[key]["options"]]
+             for key in ("hint_reason", "no_hint_reason", "interface_preference")}
+    answers = {}
+    for part, branch in sorted(branches.items()):
+        if branch not in BRANCHES:
+            raise ValueError(f"part {part}: unknown branch {branch!r}")
+        answers[f"part{part}_branch"] = branch
+        expected = {"opened": "hint_reason", "not_opened": "no_hint_reason"}.get(branch)
+        for key in ("hint_reason", "no_hint_reason"):
+            field = f"part{part}_{key}"
+            if data.get(field) is None:
+                continue
+            if key != expected:
+                raise InvalidAnswers(f"'{field}' does not apply to part {part}.")
+            answers[field] = choice_answer(data, field, codes[key])
+    if data.get("interface_preference") is not None:
+        answers["interface_preference"] = choice_answer(data, "interface_preference", codes["interface_preference"])
+    comment = data.get("comment")
+    if comment is not None:
+        if not isinstance(comment, str) or len(comment) > MAX_EXPLANATION_COMMENT:
+            raise InvalidAnswers(f"'comment' must be text of at most {MAX_EXPLANATION_COMMENT} characters.")
+        if comment.strip():
+            answers["comment"] = comment.strip()
+    return answers
+
+
+def check_answers(step_type: str, data: dict, *, mcq=False, interactive=False, context=None) -> dict:
     """The cleaned answers to store for a screen (unknown fields are dropped).
 
-    Raises InvalidAnswers if something is missing or out of range.
+    Raises InvalidAnswers if something is missing or out of range. `context` carries what the server knows about
+    the session for the interactive-mcq-v2 rules: the lesson's animated steps, the post-test length and the hint
+    branches.
     """
+    if interactive:
+        mcq = True
+        checked = check_interactive(step_type, data, context or {})
+        if checked is not None:
+            return checked
     if mcq and step_type == "background":
         categories = list(study_copy()["background"]["familiarity_options"])
         return {"prior_exposure": choice_answer(data, "prior_exposure", ["yes", "no", "unsure"]),
-                **{f"know_{domain}": choice_answer(data, f"know_{domain}", categories) for domain in DOMAINS}}
+                **{f"know_{domain}": choice_answer(data, f"know_{domain}", categories)
+                   for domain in study_domains(interactive)}}
     if mcq and step_type == "reference_intro" and data.get("ready") is not True:
         raise InvalidAnswers("Confirm you are ready to start the pre-test.")
     if mcq and step_type == "reference_intro":

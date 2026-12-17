@@ -47,10 +47,16 @@ if not math.isfinite(TIME_SCALE) or TIME_SCALE <= 0:
 
 PAPER_PROTOCOL = "paper-aligned-v1"
 MCQ_PROTOCOL = "dual-domain-mcq-v1"
-PROTOCOL_VERSION = os.environ.get("STUDY_PROTOCOL", MCQ_PROTOCOL)
-if PROTOCOL_VERSION not in {PAPER_PROTOCOL, MCQ_PROTOCOL}:
+# 17 Dec 2026: visual lessons, count prediction and structured explanations (compression and transmissions).
+INTERACTIVE_PROTOCOL = "interactive-mcq-v2"
+MCQ_PROTOCOLS = frozenset({MCQ_PROTOCOL, INTERACTIVE_PROTOCOL})
+PROTOCOL_VERSION = os.environ.get("STUDY_PROTOCOL", INTERACTIVE_PROTOCOL)
+if PROTOCOL_VERSION not in {PAPER_PROTOCOL, *MCQ_PROTOCOLS}:
     raise ValueError(f"Unknown study protocol: {PROTOCOL_VERSION}")
-STUDY_CONTENT_DIR = Path(os.environ.get("STUDY_CONTENT_DIR", CONTENT_DIR / "dual-domain"))
+INTERACTIVE = PROTOCOL_VERSION == INTERACTIVE_PROTOCOL
+STUDY_CONTENT_DIR = Path(os.environ.get(
+    "STUDY_CONTENT_DIR", CONTENT_DIR / ("interactive" if INTERACTIVE else "dual-domain")))
+STUDY_TEXTS_PATH = CONTENT_DIR / ("interactive-texts.json" if INTERACTIVE else "dual-domain-texts.json")
 ALLOCATION_SEED = int(os.environ["ALLOCATION_SEED"]) if "ALLOCATION_SEED" in os.environ else None
 SYNTHETIC_CONTENT = _flag("STUDY_SYNTHETIC", "false")
 
