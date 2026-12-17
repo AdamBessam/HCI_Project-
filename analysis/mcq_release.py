@@ -3,19 +3,30 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-from backend.counterbalance import DOMAINS, mcq_blocks
+from analysis import interactive
+from backend import counterbalance
 from backend.plan import MCQ_TIME_LIMITS, build_mcq_plan
 
 PROTOCOL = "dual-domain-mcq-v1"
+V1_DOMAINS = ("genetics", "transmissions")
 SCHEMA = "session-provenance-mcq-v1"
 MEASUREMENT = "dual-domain-block-metrics-v1"
+PROTOCOLS = (PROTOCOL, *interactive.COUNT_PROTOCOLS)
+SCHEMAS = (SCHEMA, interactive.SCHEMA, interactive.V3_SCHEMA)
 SCORER = "objective-mcq-v1"
 
 
 def invariants(provenance, measurement):
     from analysis.release import duration, fingerprint
 
-    if provenance["schema_version"] != SCHEMA or measurement != MEASUREMENT:
+    protocol = provenance["protocol_version"]
+    visual = protocol in interactive.COUNT_PROTOCOLS
+    v3 = protocol == interactive.V3
+    schema = interactive.V3_SCHEMA if v3 else interactive.SCHEMA if visual else SCHEMA
+    metric = interactive.V3_MEASUREMENT if v3 else interactive.MEASUREMENT if visual else MEASUREMENT
+    if (protocol not in PROTOCOLS or provenance["schema_version"] != schema
+            or measurement != metric
+            or visual and provenance.get("measurement_version") != measurement):
         raise ValueError("Unsupported multiple-choice provenance or measurement")
     build = provenance["build"]
     frontend = build["frontend"]
@@ -25,13 +36,15 @@ def invariants(provenance, measurement):
         raise ValueError("Invalid multiple-choice build or scoring provenance")
     content = {field: fingerprint(provenance["content"][field], field)
                for field in ("domain_banks_sha256", "participant_texts_sha256")}
+    if v3:
+        content["assets_sha256"] = fingerprint(provenance["content"]["assets_sha256"], "visual assets")
     runtime = provenance["runtime"]
     scale = duration(runtime["time_scale"], "time scale")
     duration(runtime["integrity_away_limit_s"], "integrity threshold")
     additional = {}
     if "reference_intro" in runtime["effective_time_limits_s"]:
         additional = {"reference_intro": None, "explanations": None}
-    if (runtime["base_time_limits_s"] != MCQ_TIME_LIMITS
+    if (visual and not additional or runtime["base_time_limits_s"] != MCQ_TIME_LIMITS
             or runtime["effective_time_limits_s"] != {
                 **additional,
                 **{step: limit * scale for step, limit in MCQ_TIME_LIMITS.items()},
@@ -44,13 +57,15 @@ def invariants(provenance, measurement):
     keys = provenance["objective_keys"]
     for problem_id, items in keys.items():
         valid_size = 1 <= len(items) <= 100 if "_train" in problem_id else len(items) == 4
+        if v3 and "_train" in problem_id:
+            valid_size = len(items) == 2
         if not valid_size or any(not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str)
                                  or not item[0].strip() or item[1] not in ("A", "B", "C", "D") for item in items):
             raise ValueError(f"{problem_id} has invalid objective keys")
         if len({item[0] for item in items}) != len(items):
             raise ValueError(f"{problem_id} repeats an item")
     expected = set()
-    for domain in DOMAINS:
+    for domain in (interactive.V3_DOMAINS if v3 else interactive.DOMAINS if visual else V1_DOMAINS):
         expected.update(f"{domain}_train{number}" for number in (1, 2))
         for form in ("X", "Y"):
             for page in (1, 2):
@@ -58,10 +73,13 @@ def invariants(provenance, measurement):
                 if keys.get(pre) != keys.get(post):
                     raise ValueError(f"{domain} form {form} changes between pre-test and post-test")
                 expected.update((pre, post))
+            if v3 and len({item[0] for page in (1, 2)
+                           for item in keys[f"{domain}_pre_{form}_page{page}"]}) != 8:
+                raise ValueError("Repeated question across assessment pages")
     if set(keys) != expected:
         raise ValueError("Missing or unexpected objective keys")
     return {
-        "schema_version": SCHEMA, "protocol_version": PROTOCOL, "measurement_version": measurement,
+        "schema_version": schema, "protocol_version": protocol, "measurement_version": measurement,
         "build": {"commit": commit, "checkout_dirty": False, "scoring_implementation": SCORER,
                   "scoring_sha256": fingerprint(build["scoring_sha256"], "scorer"),
                   "frontend": {"commit": commit, "checkout_dirty": False,
@@ -70,8 +88,14 @@ def invariants(provenance, measurement):
     }
 
 
+def allocation(order, rotation, protocol):
+    if protocol not in PROTOCOLS:
+        raise ValueError("Unknown allocation protocol")
+    return counterbalance.mcq_blocks(order, rotation, protocol=protocol)
+
+
 def validate_plan(session, experiment):
-    assignment = mcq_blocks(session["order_letter"], session["rotation"])
+    assignment = allocation(session["order_letter"], session["rotation"], experiment["protocol_version"])
     problems = {problem_id: SimpleNamespace(questions=[SimpleNamespace(id=item_id) for item_id, _ in items])
                 for problem_id, items in experiment["objective_keys"].items()}
     original = "reference_intro" not in experiment["runtime"]["effective_time_limits_s"]
@@ -100,6 +124,10 @@ def validate_grade(attempt, step, keys):
 
 def reconcile(session, attempts, blocks, responses, events, items):
     from backend.metrics import METRIC_EVENT_TYPES, block_rows
+
+    if session["protocol_version"] == interactive.V3:
+        from analysis.visual import validate_records
+        validate_records(session, attempts, responses, events)
 
     joins = ("session_key", "participant_code", "protocol_version", "is_pilot", "data_origin")
     for record in [*attempts, *responses, *events, *items, *blocks]:
@@ -164,18 +192,30 @@ def reconcile(session, attempts, blocks, responses, events, items):
         derived = block_rows(SimpleNamespace(**session), [SimpleNamespace(**row) for row in attempts],
                              [SimpleNamespace(**row) for row in responses],
                              [SimpleNamespace(**row) for row in events if row["type"] in METRIC_EVENT_TYPES])
+    if session["protocol_version"] in interactive.COUNT_PROTOCOLS:
+        interactive.validate_responses(responses, blocks)
+    else:
+        # A combined export can add a blank count column to historical rows.
+        for row in derived:
+            if row.get("predicted_correct") is None:
+                row.pop("predicted_correct", None)
+        blocks = [{k: v for k, v in row.items() if k != "predicted_correct" or v is not None} for row in blocks]
     if blocks != derived:
         raise ValueError("Block measures disagree with raw responses, attempts or events")
 
 
-def materials_paths(content, texts, default_content, default_texts):
-    return (default_content.parent / "dual-domain" if content == default_content else Path(content),
-            default_texts.parent / "dual-domain-texts.json" if texts == default_texts else Path(texts))
+def materials_paths(content, texts, default_content, default_texts, protocol=PROTOCOL):
+    folder = {interactive.V3: "visual", interactive.PROTOCOL: "interactive", PROTOCOL: "dual-domain"}[protocol]
+    return (default_content.parent / folder if content == default_content else Path(content),
+            default_texts.parent / f"{folder}-texts.json" if texts == default_texts else Path(texts))
 
 
-def materials(content, texts, legacy_texts):
+def materials(content, texts, legacy_texts, protocol=PROTOCOL):
     from backend.dual_domain import load_banks, make_problems, participant_texts
     from backend.provenance import mcq_content_snapshot, mcq_key
 
-    banks = load_banks(content)
-    return mcq_content_snapshot(banks, participant_texts(legacy_texts, texts)), mcq_key(make_problems(banks))
+    visual = protocol in interactive.COUNT_PROTOCOLS
+    banks = load_banks(content, protocol=protocol)
+    copy = participant_texts(legacy_texts, texts, interactive=visual)
+    return (mcq_content_snapshot(banks, copy, content_dir=content, include_assets=protocol == interactive.V3),
+            mcq_key(make_problems(banks)))

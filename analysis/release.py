@@ -81,7 +81,7 @@ def duration(value, label):
 
 def release_invariants(provenance, measurement_version):
     """Project session setup fields shared within a release. The assignment and plan hash stay per session."""
-    if provenance["protocol_version"] == mcq_release.PROTOCOL:
+    if provenance["protocol_version"] in mcq_release.PROTOCOLS:
         return mcq_release.invariants(provenance, measurement_version)
     version = provenance["schema_version"]
     if (version not in (PROVENANCE_VERSION, COOLDOWN_PROVENANCE_VERSION) or provenance["protocol_version"] != PAPER_PROTOCOL
@@ -161,7 +161,7 @@ def load_manifest(path=CANDIDATE):
         experiment = manifest["experiment"]
         if release_invariants(experiment, experiment["measurement_version"]) != experiment:
             raise ValueError("Unexpected or missing fields in release manifest")
-        if experiment["protocol_version"] == mcq_release.PROTOCOL:
+        if experiment["protocol_version"] in mcq_release.PROTOCOLS:
             if manifest["rubric"] != {"version": mcq_release.SCORER}:
                 raise ValueError("Invalid objective scoring manifest")
         else:
@@ -199,9 +199,9 @@ def differing_fields(expected, actual, prefix=""):
 
 def validate_materials(manifest, content=CONTENT, texts=TEXTS, rubric=RUBRIC):
     experiment = manifest["experiment"]
-    if experiment["protocol_version"] == mcq_release.PROTOCOL:
-        content, texts = mcq_release.materials_paths(content, texts, CONTENT, TEXTS)
-        fingerprints, keys = mcq_release.materials(content, texts, TEXTS)
+    if experiment["protocol_version"] in mcq_release.PROTOCOLS:
+        content, texts = mcq_release.materials_paths(content, texts, CONTENT, TEXTS, experiment["protocol_version"])
+        fingerprints, keys = mcq_release.materials(content, texts, TEXTS, experiment["protocol_version"])
         changed = differing_fields(experiment, {**experiment, "content": fingerprints, "objective_keys": keys})
         if changed:
             raise ValueError("Frozen multiple-choice material mismatch: " + ", ".join(changed))
@@ -225,7 +225,7 @@ def session_cohort(session):
 def session_invariants(session, measurement_version):
     provenance = session.get("provenance")
     if (not isinstance(provenance, dict)
-            or session.get("provenance_status") not in (PROVENANCE_VERSION, COOLDOWN_PROVENANCE_VERSION, mcq_release.SCHEMA)):
+            or session.get("provenance_status") not in (PROVENANCE_VERSION, COOLDOWN_PROVENANCE_VERSION, *mcq_release.SCHEMAS)):
         raise ValueError("Missing session-time provenance")
     if (provenance["schema_version"] != session["provenance_status"]
             or provenance["is_pilot"] is not session["is_pilot"] or provenance["protocol_version"] != session["protocol_version"]
@@ -239,7 +239,7 @@ def session_invariants(session, measurement_version):
             or any(step["index"] != i for i, step in enumerate(plan))):
         raise ValueError("Participant plan disagrees with the frozen timing or step indices")
     experiment = release_invariants(provenance, measurement_version)
-    if experiment["protocol_version"] == mcq_release.PROTOCOL:
+    if experiment["protocol_version"] in mcq_release.PROTOCOLS:
         mcq_release.validate_plan(session, experiment)
     return experiment
 
@@ -283,7 +283,10 @@ def validate_cohort(dump, manifest, cohort, *, exclude_other_releases=False):
         raise ValueError("Duplicate attempt IDs in dump")
     expected = manifest["experiment"]
     expected_protocol = expected["protocol_version"]
-    mcq = expected_protocol == mcq_release.PROTOCOL
+    if expected_protocol == mcq_release.interactive.V3:
+        from analysis.visual import validate_header
+        validate_header(dump, exclude_other_releases)
+    mcq = expected_protocol in mcq_release.PROTOCOLS
     raw = {field: defaultdict(list) for field in ("step_responses", "events", "quiz_items")} if mcq else {}
     for field, groups in raw.items():
         for row in dump[field]:
@@ -298,7 +301,7 @@ def validate_cohort(dump, manifest, cohort, *, exclude_other_releases=False):
         status, detail = "selected", ""
         if not protocol and session.get("data_origin") == selected_origin and origin in (cohort, "unknown"):
             status, detail = "rejected", "Missing explicit protocol version"
-        elif protocol in {PAPER_PROTOCOL, mcq_release.PROTOCOL} and protocol != expected_protocol and origin == cohort:
+        elif protocol in {PAPER_PROTOCOL, *mcq_release.PROTOCOLS} and protocol != expected_protocol and origin == cohort:
             status = "other_release" if exclude_other_releases else "rejected"
             detail = f"Incompatible study protocol {protocol}"
         elif protocol != expected_protocol:
@@ -306,7 +309,7 @@ def validate_cohort(dump, manifest, cohort, *, exclude_other_releases=False):
         elif origin == "unknown":
             status = "rejected" if session.get("data_origin") in (selected_origin, None) else "unknown_origin"
             detail = "Missing or invalid data origin or pilot status"
-        elif origin != cohort:
+        elif origin != cohort and expected_protocol != mcq_release.interactive.V3:
             status = "other_cohort"
         else:
             try:
@@ -319,6 +322,8 @@ def validate_cohort(dump, manifest, cohort, *, exclude_other_releases=False):
                     mcq_release.reconcile(session, attempts[key], blocks[key],
                                           raw["step_responses"][key], raw["events"][key], raw["quiz_items"][key])
                 changed = differing_fields(expected, actual)
+                if origin != cohort:
+                    status = "other_cohort"
                 if changed:
                     status = "other_release" if exclude_other_releases else "rejected"
                     detail = "Incompatible release fields: " + ", ".join(changed)
@@ -342,7 +347,7 @@ def freeze(dump, session_key, content=CONTENT, texts=TEXTS, rubric=RUBRIC):
     attempts = [a for a in dump["attempts"] if a["session_key"] == session_key]
     blocks = [b for b in dump["blocks"] if b["session_key"] == session_key]
     experimental_steps = {step["index"] for step in witnesses[0]["plan"] if step["type"] in ("pre_test", "training", "post_test")}
-    if protocol == mcq_release.PROTOCOL:
+    if protocol in mcq_release.PROTOCOLS:
         if (experiment["runtime"]["time_scale"] != 1 or witness["status"] != "completed"
                 or len(experimental_steps) != 12 or len(blocks) != 2
                 or any(b["session_complete"] is not True for b in blocks)
@@ -351,7 +356,7 @@ def freeze(dump, session_key, content=CONTENT, texts=TEXTS, rubric=RUBRIC):
         manifest = {"manifest_version": MANIFEST_VERSION, "experiment": experiment,
                     "rubric": {"version": mcq_release.SCORER}}
         validate_materials(manifest, content, texts, rubric)
-        validate_cohort(dump, manifest, "pilot", exclude_other_releases=True)
+        validate_cohort(dump, manifest, "pilot", exclude_other_releases=protocol != mcq_release.interactive.V3)
         return manifest
     if (experiment["runtime"]["code_runner"] != "docker" or experiment["runtime"]["time_scale"] != 1
             or witnesses[0]["status"] != "completed"
