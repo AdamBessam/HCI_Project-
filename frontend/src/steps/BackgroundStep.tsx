@@ -149,7 +149,7 @@ export default function BackgroundStep({ texts, information, token, stepIndex, g
       <div className="consent-actions">
         <button type="button" className="secondary" onClick={() => setView("information")}>Back to study information</button>
         <FormActions
-          buttonLabel="Review session guide"
+          buttonLabel={information.interactive ? "See how the session works" : "Review session guide"}
           detail={mcq ? "You’ll review the instructions before the first timer starts." : "You’ll review the instructions before the tutorial timer starts."}
           busy={false}
           warning={showMissing && !complete ? ui.answer_all : null}

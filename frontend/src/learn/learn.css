@@ -1853,3 +1853,500 @@ button.large {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* --- v2 reading pages: welcome and consent, background, guide, pause, debrief, completion ---
+   One sheet per page, a short measure, larger body text and clear section breaks (readability of the
+   Daylight direction, in the charcoal palette). */
+
+.v2 .card.narrow,
+.v2 .card.form,
+.v2 .card.consent,
+.v2 .card.guide,
+.v2 .simple-page {
+  max-width: 820px;
+  margin: var(--space-5) auto var(--space-7);
+  padding: var(--space-7) var(--space-7) var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: none;
+}
+
+.v2 .simple-page.wide,
+.v2 .card.guide {
+  max-width: 1040px;
+}
+
+.v2 .simple-page.estimate,
+.v2 .simple-page.choices-page,
+.v2 .simple-page.ratings {
+  max-width: 900px;
+}
+
+.v2 .card h1,
+.v2 .simple-page h1 {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-2xl);
+  letter-spacing: -0.02em;
+}
+
+.v2 .eyebrow {
+  margin: 0 0 var(--space-2);
+  color: var(--topic);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.v2 .card .lead,
+.v2 .simple-page .lede,
+.v2 .simple-page .lead {
+  max-width: var(--measure);
+  color: var(--color-text-muted);
+  font-size: var(--text-lg);
+  line-height: var(--line-height-reading);
+}
+
+.v2 .card p,
+.v2 .reading-sections p,
+.v2 .facts li {
+  max-width: var(--measure);
+  font-size: var(--text-body);
+  line-height: var(--line-height-reading);
+}
+
+.v2 .reading-sections {
+  display: grid;
+  gap: 0;
+  margin-top: var(--space-6);
+}
+
+.v2 .reading-sections > section {
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.v2 .reading-sections h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.v2 .reading-sections p:last-child {
+  margin-bottom: 0;
+}
+
+.v2 .overview-route {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-6) 0 var(--space-2);
+  border: 0;
+  background: none;
+  counter-reset: route;
+}
+
+.v2 .overview-route li {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  counter-increment: route;
+}
+
+.v2 .overview-route li::before {
+  content: counter(route);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-bottom: var(--space-1);
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.v2 .overview-route li span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.v2 .consent-actions,
+.v2 .card .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.v2 .consent-actions .form-actions {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.v2 details.withdrawal-reference,
+.v2 .study-team details {
+  margin-top: var(--space-3);
+}
+
+.v2 .card details > summary,
+.v2 .simple-page details > summary {
+  color: var(--color-accent);
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.v2 .study-team ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+
+/* background: one question per block, choices as a calm segmented row */
+.v2 .question {
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.v2 .question-label {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.v2 .technique {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2.2fr);
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.v2 .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.v2 .choice span {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+}
+
+.v2 .choice input:checked + span {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+}
+
+.v2 .required-note {
+  color: var(--color-text-faint);
+  font-size: var(--text-sm);
+}
+
+/* guide */
+.v2 .guide .reading-sections {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.v2 .guide .reading-sections > section {
+  border-top: 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.v2 .guide-items li {
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+
+/* ratings */
+.v2 .ratings .likert-row {
+  grid-template-columns: 120px minmax(0, 1fr) 120px;
+}
+
+.v2 .ratings .question {
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.v2 .ratings .likert-options .choice span {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-code);
+  font-size: var(--text-md);
+}
+
+.v2 .questionnaire-final {
+  margin-top: var(--space-6);
+}
+
+.v2 .questionnaire-final h2 {
+  font-size: var(--text-lg);
+}
+
+/* completion */
+.v2 .completion {
+  text-align: left;
+}
+
+.completion-mark {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: var(--space-4);
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.v2 .completion-code,
+.v2 .completion-reference {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.v2 .completion-reference h2 {
+  font-size: var(--text-lg);
+}
+
+@media (max-width: 900px) {
+  .v2 .card.narrow,
+  .v2 .card.form,
+  .v2 .simple-page {
+    padding: var(--space-5);
+  }
+
+  .v2 .overview-route,
+  .v2 .guide .reading-sections {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .v2 .technique {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* --- linked highlighting (lesson text <-> picture) --- */
+
+.link-mark {
+  border-radius: 3px;
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--topic) 70%, transparent);
+  color: var(--color-text);
+  cursor: default;
+  transition: background var(--transition), box-shadow var(--transition);
+}
+
+.link-mark:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.link-mark.on {
+  background: color-mix(in srgb, var(--topic) 28%, transparent);
+  box-shadow: inset 0 -2px 0 var(--topic);
+}
+
+/* Light ring with a topic glow: distinct from the topic colour that marks the given wheel. */
+.pixel-highlight,
+.wheel-highlight {
+  fill: none;
+  stroke: var(--color-text);
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 5px var(--topic));
+  pointer-events: none;
+}
+
+/* An opened hint shown again: a short flash so the card reads as live, not dead. */
+.level.flash {
+  animation: level-flash 700ms var(--ease-out);
+}
+
+@keyframes level-flash {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-tutor) 55%, transparent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+/* --- /kit content preview --- */
+
+.kit .site-header-inner {
+  grid-template-columns: minmax(220px, auto) 1fr auto;
+}
+
+.kit-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  justify-content: center;
+}
+
+.kit .tool-button.file {
+  position: relative;
+  cursor: pointer;
+}
+
+.kit .tool-button.file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.kit .tool-button.file:focus-within {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.kit .switch.inline {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.kit-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.kit-controls.bar {
+  max-width: 1440px;
+  margin: var(--space-4) auto 0;
+  padding: 0 var(--space-5);
+}
+
+.kit-checks {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kit-checks li {
+  max-width: none;
+  color: var(--color-text);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-md);
+}
+
+.kit-checks li.ok span {
+  color: var(--color-accent);
+}
+
+.kit-checks li.fail {
+  border-color: var(--color-warning);
+}
+
+.kit-checks li.fail span {
+  color: var(--color-warning);
+}
+
+.scene.missing-kind {
+  display: grid;
+  gap: var(--space-2);
+  min-height: 200px;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.scene.missing-kind figcaption {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.scene.missing-kind pre {
+  overflow: auto;
+  max-height: 260px;
+  margin: 0;
+  color: var(--color-text-faint);
+  font-family: var(--font-code);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+}
+
+
+/* Options that are pictures (rendering contract 3): a 2x2 grid of small situation drawings, letter on top. */
+.q-options.pictures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.q-options.pictures .option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.q-options.pictures .option-picture {
+  grid-column: 1 / -1;
+  display: block;
+  min-width: 0;
+}
+
+.q-options.pictures .option-picture .scene {
+  margin: 0;
+}
+
+
+/* Short laptop screens (1280 x 720, 1366 x 640 with browser bars): a one-line page head gives the cards room. */
+@media (max-height: 800px) {
+  .v2 .work-head {
+    align-items: center;
+    margin-bottom: var(--space-3);
+  }
+
+  .v2 .work-head h1 {
+    font-size: var(--text-xl);
+  }
+
+  .v2 .work-head .kicker {
+    margin-bottom: var(--space-1);
+  }
+
+  .v2 .work-head .on-your-own {
+    flex-direction: row;
+    gap: var(--space-3);
+  }
+}

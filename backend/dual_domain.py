@@ -161,6 +161,22 @@ class Variant(Material):
     teeth: Annotated[list[Annotated[int, Field(ge=6, le=72)]], Field(min_length=1, max_length=6)]
 
 
+LINK = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")
+
+
+def link_targets(scene) -> set[str]:
+    """Targets a lesson link may name in a scene (rendering contract: [[target|words]])."""
+    if scene is None:
+        return set()
+    if scene.kind == "gears":
+        return {f"w:{n}" for n in range(1, len(scene.teeth) + 1)}
+    if scene.kind == "pixels":
+        rows, columns = len(scene.rows), len(scene.rows[0])
+        return ({f"c:{n}" for n in range(1, rows * columns + 1)} | {f"r:{n}" for n in range(1, rows + 1)}
+                | {f"col:{n}" for n in range(1, columns + 1)})
+    return set()
+
+
 class LessonStep(Material):
     id: Slug
     title: Text
@@ -185,6 +201,9 @@ class LessonStep(Material):
             raise ValueError(f"lesson step {self.id}: a variant gives every wheel a tooth count")
         if self.inset and (kind != "gears" or "axle" not in self.visual.links):
             raise ValueError(f"lesson step {self.id}: an axle inset needs a rod")
+        unknown = {m.group(1).strip() for m in LINK.finditer(self.text)} - link_targets(self.visual)
+        if unknown:
+            raise ValueError(f"lesson step {self.id}: links to {sorted(unknown)}, which its picture does not have")
         return self
 
 

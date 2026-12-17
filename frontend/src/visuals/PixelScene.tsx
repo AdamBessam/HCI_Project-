@@ -6,6 +6,7 @@
 import { useMemo, useState } from "react";
 import { colourOf, flipCells, paths, runLabel, runsAlong, type Run } from "./rle";
 import { PlayerControls, useMotion, useTimeline } from "./motion";
+import { pixelCells, useHighlight } from "./highlight";
 import type { Colour, PixelScene as PixelSceneData, Play, SceneMode } from "./types";
 
 const CELLS = { small: 30, medium: 40, large: 52 } as const;
@@ -68,8 +69,10 @@ function Grid({ scene, g, cell, shownBits, hiddenCells, focus, flipped, cursor }
 }) {
   const columns = scene.rows[0].length;
   const rows = shownBits ?? scene.rows;
+  const { highlight, onTarget } = useHighlight();
+  const lit = pixelCells(highlight, scene.rows.length, columns);
   return (
-    <g>
+    <g onMouseLeave={onTarget ? () => onTarget(null) : undefined}>
       {Array.from({ length: columns }, (_, col) => (
         <text key={`n${col}`} className="pixel-number" x={g.x(col) + cell / 2} y={TOP - 8} textAnchor="middle">{col + 1}</text>
       ))}
@@ -81,12 +84,17 @@ function Grid({ scene, g, cell, shownBits, hiddenCells, focus, flipped, cursor }
         const hidden = hiddenCells?.has(index);
         return (
           <rect key={index} x={g.x(col)} y={g.y(row)} width={cell} height={cell} rx={3}
-            className={`pixel ${hidden ? "empty" : bit === "1" ? "black" : "white"}${flipped?.has(index) ? " flipped" : ""}`} />
+            className={`pixel ${hidden ? "empty" : bit === "1" ? "black" : "white"}${flipped?.has(index) ? " flipped" : ""}`}
+            onMouseEnter={onTarget ? () => onTarget(`c:${index + 1}`) : undefined} />
         );
       }))}
       {focus && [...focus].map((index) => (
         <rect key={`f${index}`} className="pixel-focus" x={g.x(index % columns) - 4} y={g.y(Math.floor(index / columns)) - 4}
           width={cell + 8} height={cell + 8} rx={6} />
+      ))}
+      {[...lit].map((index) => (
+        <rect key={`h${index}`} className="pixel-highlight" x={g.x(index % columns) - 3} y={g.y(Math.floor(index / columns)) - 3}
+          width={cell + 6} height={cell + 6} rx={5} />
       ))}
       {cursor !== null && cursor !== undefined && (
         <rect className="pixel-cursor" x={g.x(cursor % columns) - 3} y={g.y(Math.floor(cursor / columns)) - 3}

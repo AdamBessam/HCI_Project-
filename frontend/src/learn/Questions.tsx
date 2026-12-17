@@ -32,6 +32,7 @@ export default function Questions({ questions, answers, disabled, onChange, numb
   return (
     <ol className="questions" start={numberOffset + 1}>
       {questions.map((question, index) => {
+        const pictures = question.option_visuals?.some(Boolean) ?? false;
         const short = question.options.every((option) => option.length <= 26);
         const answered = answers[index] !== "" && answers[index] !== undefined;
         return (
@@ -41,7 +42,7 @@ export default function Questions({ questions, answers, disabled, onChange, numb
               <p className="q-prompt quiz-prompt" id={`quiz-prompt-${index}`}>{inline(question.prompt)}</p>
             </div>
             {question.visual && <SituationScene scene={question.visual} />}
-            <div className={`q-options${short ? " grid" : ""}`} role="radiogroup" aria-labelledby={`quiz-prompt-${index}`}>
+            <div className={`q-options${pictures ? " pictures" : short ? " grid" : ""}`} role="radiogroup" aria-labelledby={`quiz-prompt-${index}`}>
               {question.options.map((option, optionIndex) => {
                 const value = question.option_ids?.[optionIndex] ?? String(optionIndex);
                 const chosen = answers[index] === value;
@@ -50,7 +51,11 @@ export default function Questions({ questions, answers, disabled, onChange, numb
                     <input type="radio" name={`quiz-${index}`} value={value} checked={chosen} disabled={disabled}
                       onChange={() => onChange(index, value)} />
                     <span className="option-letter" aria-hidden="true">{question.option_ids?.[optionIndex] ?? LETTERS[optionIndex]}</span>
-                    <span className="option-text">{inline(option)}</span>
+                    {pictures && question.option_visuals?.[optionIndex] && (
+                      // Option pictures are situations too: nothing in them may move or show a derived value.
+                      <span className="option-picture"><SceneView scene={question.option_visuals[optionIndex]!} mode="situation" size="small" /></span>
+                    )}
+                    {option && <span className="option-text">{inline(option)}</span>}
                   </label>
                 );
               })}

@@ -167,6 +167,7 @@ export default function ParticipantApp({ token, logger }: Props) {
   };
   const information = {
     mcq,
+    interactive,
     texts: currentTexts.consent,
     participantCode: currentState.participant_code,
     sessionKey: currentState.session_key,

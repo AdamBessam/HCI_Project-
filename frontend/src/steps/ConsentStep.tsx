@@ -10,6 +10,7 @@ export interface StudyInformation {
   sessionKey: string;
   pilot: boolean;
   mcq: boolean;
+  interactive?: boolean;
 }
 
 export function WithdrawalReference({ code, sessionKey }: { code: string; sessionKey: string }) {
@@ -46,7 +47,7 @@ type Props = StudyInformation & (
   { onSubmit: SubmitAnswers; onReturn?: never } | { onSubmit?: never; onReturn: () => void }
 );
 
-export default function ConsentStep({ texts, onSubmit, onReturn, participantCode, sessionKey, pilot, mcq }: Props) {
+export default function ConsentStep({ texts, onSubmit, onReturn, participantCode, sessionKey, pilot, mcq, interactive = false }: Props) {
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState(false);
   const [intro, activities, data, voluntary, access, rules] = texts.paragraphs;
@@ -66,7 +67,14 @@ export default function ConsentStep({ texts, onSubmit, onReturn, participantCode
       {onReturn && <p className="muted">You are reviewing the study information. You can stop at any time and tell the experimenter.</p>}
       <p className="lead">{intro}</p>
       <ol className="overview-route" aria-label="Session overview">
-        {mcq ? (
+        {interactive ? (
+          <>
+            <li><strong>Setup</strong><span>Two questions and a short guide</span></li>
+            <li><strong>Part 1</strong><span>A lesson, two short checks and practice with a tutor</span></li>
+            <li><strong>Pause</strong><span>As long as you like</span></li>
+            <li><strong>Part 2</strong><span>A new topic, the same rhythm, then a few choices</span></li>
+          </>
+        ) : mcq ? (
           <>
             <li><strong>Setup</strong><span>Background and guide</span></li>
             <li><strong>Part 1</strong><span>Tests, practice and questionnaire</span></li>
@@ -100,7 +108,7 @@ export default function ConsentStep({ texts, onSubmit, onReturn, participantCode
         <FormActions
           buttonLabel={texts.button}
           busy={busy}
-          detail={mcq ? "Next, tell us how familiar you are with each topic." : "Next is an untimed questionnaire about your programming background."}
+          detail={interactive ? "Next: two quick questions. Nothing is timed yet." : mcq ? "Next, tell us how familiar you are with each topic." : "Next is an untimed questionnaire about your programming background."}
           warning={null}
           onClick={() => {
             requestFullscreen();

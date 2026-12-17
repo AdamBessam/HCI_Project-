@@ -35,6 +35,7 @@ export interface QuizQuestion {
   prompt: string;
   options: string[];
   visual?: Scene; // interactive-mcq-v2: the situation this question is about
+  option_visuals?: (Scene | null)[]; // rendering contract 3: options that are pictures (a profile to match, say)
 }
 
 /** A problem as the browser sees it: no reference solution, tests, hints or answer key. */

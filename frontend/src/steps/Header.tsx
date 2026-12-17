@@ -27,6 +27,8 @@ export default function Header({ state, texts, ui, remainingMs, onOpenReference,
     : step.type === "break" ? null : step.type === "explanations" || step.type === "debrief" || step.type === "done" ? texts.end : texts.start;
   const phase = viewLabel ?? phaseLabel(step, texts, state.problem?.id);
   const position = step.index + 1;
+  // v1 protocols keep their own wording and have no animations to slow down.
+  const interactive = state.protocol_version === "interactive-mcq-v2";
 
   return (
     <header className="site-header" data-domain={step.block_index ? state.domain : undefined}>
@@ -51,16 +53,18 @@ export default function Header({ state, texts, ui, remainingMs, onOpenReference,
             </button>
           )}
           <details className="session-help">
-            <summary>Help</summary>
+            <summary>{interactive ? "Help" : "Session help"}</summary>
             <div className="popover">
-              <p>Ask the experimenter if anything is unclear.</p>
+              <p>{interactive ? "Ask the experimenter if anything is unclear." : "Ask the experimenter if you need help with the session."}</p>
               <p>You can stop at any time by closing this tab and telling the experimenter.</p>
               {remainingMs !== null && <p>The timer keeps running while this is open.</p>}
-              <label className="switch">
-                <input type="checkbox" checked={reduced} onChange={(event) => setReduced(event.target.checked)} />
-                <span>Reduce motion</span>
-                <small>Animations show their result and can be stepped through instead.</small>
-              </label>
+              {interactive && (
+                <label className="switch">
+                  <input type="checkbox" checked={reduced} onChange={(event) => setReduced(event.target.checked)} />
+                  <span>Reduce motion</span>
+                  <small>Animations show their result and can be stepped through instead.</small>
+                </label>
+              )}
             </div>
           </details>
           {remainingMs !== null

@@ -4,7 +4,7 @@
 // and turns. No other arrows and no motion, so the drawing never answers a question about direction or speed.
 // explain (lessons, hints): every wheel turns at its derived speed, with direction arrows and turn counters.
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { bounds, formatTurns, gearPath, layout, MODULE, outerRadius, type PlacedGear } from "./gears";
 
 interface Label {
@@ -17,7 +17,8 @@ interface Label {
 
 /** Puts each wheel's label below, above, left or right of it, whichever first avoids the wheels, the input arrow and
  *  the labels already placed. Text sizes are estimates (14 px Figtree). */
-function placeLabels(scene: GearSceneData, gears: PlacedGear[], partner: Map<number, PlacedGear>, explain: boolean, k: number): Label[] {
+function placeLabels(scene: GearSceneData, gears: PlacedGear[], partner: Map<number, PlacedGear>, explain: boolean, k: number,
+  compact = false): Label[] {
   const height = (explain ? 36 : 18) * k;
   const reach = (gear: PlacedGear) => {
     const other = partner.get(gear.index);
@@ -48,11 +49,23 @@ function placeLabels(scene: GearSceneData, gears: PlacedGear[], partner: Map<num
     ];
     // The far wheel of a rod pair tries above first, so the pair's two labels sit on either side.
     if (other && other.index > gear.index) candidates.unshift(candidates.splice(1, 1)[0]);
+    // Small drawings can run out of room on all four sides: then try rows further out (the view grows to fit).
+    const [below, above] = [candidates.find((c) => c.box[1] > gear.y)!, candidates.find((c) => c.box[1] + c.box[3] < gear.y)!];
+    // In a narrow box (tutor dock, option pictures) a label beside a wheel costs width, and width is what shrinks
+    // the wheels: keep labels above and below there.
+    if (compact) candidates.splice(0, candidates.length, ...candidates.filter((c) => c.anchor === "middle"));
+    for (let row = 1; row <= 3; row++) {
+      const step = row * (height + 6);
+      candidates.push({ ...below, y: below.y + step, box: [below.box[0], below.box[1] + step, w, height] });
+      candidates.push({ ...above, y: above.y - step, box: [above.box[0], above.box[1] - step, w, height] });
+    }
     placed.push(candidates.find((candidate) => !hits(candidate.box)) ?? candidates[0]);
   }
   return placed;
 }
 import { PlayerControls, useMotion, useTimeline } from "./motion";
+import { useHighlight } from "./highlight";
+import { useLabelScale } from "./labelScale";
 import { wrap } from "./PixelScene";
 import type { GearScene as GearSceneData, SceneMode } from "./types";
 
@@ -117,8 +130,11 @@ function Wheel({ gear, angle, back, focused, input }: {
 }) {
   const path = useMemo(() => gearPath(gear.teeth), [gear.teeth]);
   const marker = gear.radius - MODULE * 2.6;
+  const { highlight, onTarget } = useHighlight();
+  const target = `w:${gear.index + 1}`;
   return (
-    <g className={`wheel${back ? " back" : ""}${input ? " input" : ""}`}>
+    <g className={`wheel${back ? " back" : ""}${input ? " input" : ""}${highlight === target ? " lit" : ""}`}
+      onMouseEnter={onTarget ? () => onTarget(target) : undefined} onMouseLeave={onTarget ? () => onTarget(null) : undefined}>
       <g transform={`translate(${gear.x} ${gear.y}) rotate(${((gear.phase + angle) * 180) / Math.PI})`}>
         <path className="wheel-body" d={path} />
         <circle className="wheel-pitch" r={gear.radius - MODULE * 1.9} />
@@ -126,6 +142,7 @@ function Wheel({ gear, angle, back, focused, input }: {
       </g>
       <circle className="wheel-hub" cx={gear.x} cy={gear.y} r={Math.max(5, gear.radius * 0.16)} />
       {focused && <circle className="wheel-focus" cx={gear.x} cy={gear.y} r={outerRadius(gear.teeth) + 6} />}
+      {highlight === target && <circle className="wheel-highlight" cx={gear.x} cy={gear.y} r={outerRadius(gear.teeth) + 5} />}
     </g>
   );
 }
@@ -158,10 +175,10 @@ export default function GearScene(props: Props) {
   // Natural size in px per drawing unit; the drawing may shrink to fit but never grows past it.
   const natural = size === "large" ? 1.5 : size === "medium" ? 1.2 : 1;
   const svgRef = useRef<SVGSVGElement>(null);
-  // Label size in drawing units, kept near 14 px on screen whatever the drawing's scale (at least 12 px).
+  // Labels are placed with the font size of the last measure; placing them can grow the view, which re-measures.
   const [fontUnits, setFontUnits] = useState(14 / natural);
   const textScale = fontUnits / 14;
-  const labels = useMemo(() => placeLabels(shown, gears, partner, explain, textScale), [shown, gears, explain, textScale]); // eslint-disable-line react-hooks/exhaustive-deps
+  const labels = useMemo(() => placeLabels(shown, gears, partner, explain, textScale, size === "small"), [shown, gears, explain, textScale, size]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = bounds(gears);
   const pad = 20;
   const minX = Math.min(box.minX, ...labels.map((l) => l.box[0])) - pad;
@@ -170,21 +187,8 @@ export default function GearScene(props: Props) {
   const maxY = Math.max(box.maxY, ...labels.map((l) => l.box[1] + l.box[3])) + pad;
   const viewWidth = maxX - minX;
   const viewHeight = maxY - minY;
-  useLayoutEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    const measure = () => {
-      const box = svg.getBoundingClientRect();
-      const px = Math.min(box.width / viewWidth, box.height / viewHeight);
-      if (!px) return;
-      const wanted = Math.min(40, Math.max(8, 14 / px));
-      setFontUnits((old) => (Math.abs(old - wanted) > 0.5 ? wanted : old));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(svg);
-    return () => observer.disconnect();
-  }, [viewWidth, viewHeight]);
+  const measured = useLabelScale(svgRef, viewWidth, viewHeight, 14 / natural);
+  useEffect(() => setFontUnits(measured), [measured]);
   const given = `${wheelName(shown, 0)} turns ${shown.direction}${shown.turns ? ` · ${shown.turns} ${turnWord(shown.turns)}` : ""}`;
 
   return (

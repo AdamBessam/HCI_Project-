@@ -89,6 +89,10 @@
   --text-3xl: 40px;
   --text-code: 15px;
   --line-height: 1.55;
+  /* reading pages (consent, guide, lesson text, debrief): a little larger, more leading, a short measure */
+  --text-body: 17px;
+  --line-height-reading: 1.65;
+  --measure: 64ch;
 
   /* --- shadows: only for things that float above the page (drawer, sticky bars, popovers) --- */
   --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.4);

@@ -25,6 +25,8 @@ interface Props {
   texts: TutorTexts;
   errorText: string;
   disabled: boolean;
+  /** The content preview (/kit) reveals hints from a local bank instead of asking the server. */
+  reveal?: (level: number) => Promise<RevealedHint[]>;
 }
 
 /** Numbered lines ("1. ...") become a list of steps; other lines stay paragraphs. */
@@ -54,9 +56,10 @@ function HintScene({ hint, exerciseScene, fresh }: { hint: RevealedHint; exercis
     );
   }
   if (hint.visual) {
+    // Level 2 may carry a general method diagram (no numbers of this exercise or of the example); level 3 an example.
     return (
       <figure className="hint-figure example">
-        <figcaption>Example · not this exercise</figcaption>
+        <figcaption>{hint.level === 2 ? "The method, in general · not this exercise" : "Example · not this exercise"}</figcaption>
         <SceneView scene={hint.visual} mode="explain" play={defaultPlay(hint.visual)} autoPlay={fresh} startAtEnd={!fresh} size="small" />
       </figure>
     );
@@ -74,12 +77,18 @@ function HintScene({ hint, exerciseScene, fresh }: { hint: RevealedHint; exercis
 }
 
 export default function Tutor(props: Props) {
-  const { token, stepIndex, tutor, answers, exerciseScene, texts, errorText, disabled, onRevisit } = props;
+  const { token, stepIndex, tutor, answers, exerciseScene, texts, errorText, disabled, onRevisit, reveal } = props;
   const [revealed, setRevealed] = useState(tutor.revealed);
   const [asking, setAsking] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [expanded, setExpanded] = useState<number | null>(() => tutor.revealed.at(-1)?.level ?? null);
   const [fresh, setFresh] = useState<number | null>(null);
+  const [flash, setFlash] = useState<number | null>(null);
+  useEffect(() => {
+    if (flash === null) return;
+    const timer = window.setTimeout(() => setFlash(null), 700);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
   const body = useRef<HTMLDivElement>(null);
   const opened = new Map(revealed.map((hint) => [hint.level, hint]));
   const mode = tutor.mode;
@@ -99,7 +108,7 @@ export default function Tutor(props: Props) {
     setAsking(level);
     setFailed(false);
     try {
-      const result = await requestHelp(token, stepIndex, level, answers);
+      const result = reveal ? { revealed: await reveal(level), code: undefined } : await requestHelp(token, stepIndex, level, answers);
       setRevealed(result.revealed);
       if (result.code !== "hint_cooldown") {
         setExpanded(level);
@@ -119,6 +128,7 @@ export default function Tutor(props: Props) {
     }
     setExpanded(level);
     setFresh(null);
+    setFlash(level);
     onRevisit(level); // reopening an opened hint is an explicit revisit
   }
 
@@ -140,7 +150,7 @@ export default function Tutor(props: Props) {
             const state = hint ? "opened" : available ? "available" : "locked";
             const isOpen = hint && expanded === level;
             return (
-              <li key={level} className={`level ${state}${isOpen ? " expanded" : ""}`} id={`hint-${level}`}>
+              <li key={level} className={`level ${state}${isOpen ? " expanded" : ""}${flash === level ? " flash" : ""}`} id={`hint-${level}`}>
                 {hint ? (
                   <button type="button" className="level-head" aria-expanded={!!isOpen} aria-controls={`hint-body-${level}`}
                     onClick={() => toggle(level)} disabled={disabled} aria-label={`Level ${level}: ${label}. Opened. ${isOpen ? "Collapse" : "Show again"}`}>

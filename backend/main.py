@@ -49,7 +49,9 @@ def frontend(path: str, request: Request):
     """Serve the built frontend. Pages like /s/<token> or /admin all get index.html."""
     if path.startswith("api/") or path == "build-info.json":
         raise HTTPException(status_code=404, detail="Not found.")
-    if (path == "admin" or path.startswith("admin/")) and not config.ALLOW_REMOTE_ADMIN and not network.is_local(request):
+    # /kit, the content preview for topic authors, is local only like the experimenter page.
+    local_only = any(path == page or path.startswith(page + "/") for page in ("admin", "kit"))
+    if local_only and not config.ALLOW_REMOTE_ADMIN and not network.is_local(request):
         return PlainTextResponse(admin.REMOTE_ADMIN_REFUSED, status_code=403)
     dist = FRONTEND_DIST.resolve()
     file = (dist / path).resolve()

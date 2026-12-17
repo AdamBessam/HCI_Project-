@@ -11,6 +11,7 @@ import { Spinner } from "../icons";
 import type { TopicReference } from "../types";
 import { useMotion } from "../visuals/motion";
 import SceneView from "../visuals/Scene";
+import { LinkedText } from "../visuals/highlight";
 import type { LessonStep, MotionRecord } from "../visuals/types";
 import { StatementText } from "../steps/RichText";
 import type { Transition } from "../steps/Journey";
@@ -30,18 +31,20 @@ interface CardProps {
 
 /** In the lesson: text on the left, a large stage on the right. In the drawer: stacked. */
 export function LessonCard({ step, index, count, context, autoPlay, startAtEnd, onPlayedThrough, onSkip, onReplay, children }: CardProps) {
+  const [highlight, setHighlight] = useState<string | null>(null);
   return (
     <article className={`lesson-card${context === "lesson" ? " split" : ""}`} aria-labelledby={`lesson-${context}-${step.id}`}>
       <div className="lesson-copy">
         <p className="lesson-count">Step {index + 1} of {count}</p>
         <h2 id={`lesson-${context}-${step.id}`}>{step.title}</h2>
-        <p className="lesson-text">{step.text}</p>
+        <p className="lesson-text"><LinkedText text={step.text} scene={step.visual} active={highlight} onTarget={setHighlight} /></p>
         {children}
       </div>
       {step.visual && (
         <div className="stage">
           <SceneView key={step.id} scene={step.visual} mode="explain" play={step.play} flip={step.flip} variant={step.variant}
             inset={step.inset} autoPlay={autoPlay} startAtEnd={startAtEnd} size={context === "lesson" ? "large" : "medium"}
+            highlight={highlight} onTarget={setHighlight}
             onPlayedThrough={onPlayedThrough} onSkip={onSkip} onReplay={onReplay} />
         </div>
       )}
