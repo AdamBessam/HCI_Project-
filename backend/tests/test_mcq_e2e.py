@@ -1,19 +1,23 @@
-"""Rehearse both orders in Chrome with disposable banks and a scaled clock."""
+"""Rehearse both orders in Chrome with the study banks and a disposable database."""
 
 import os
 import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import httpx
 import pytest
 
 from backend.config import ROOT
-from backend.tests.mcq_fixtures import write_banks
+from backend.dual_domain import load_banks
+from backend.tests.test_e2e import FULL_DURATION
 from backend.tests.test_e2e import INDEX_HTML, PIN, browser, expect, free_port  # noqa: F401
 
 pytestmark = pytest.mark.e2e
+BANK_DIR = ROOT / "content" / "dual-domain"
+SCALE = 1.0 if FULL_DURATION else 0.1
 
 
 @pytest.fixture
@@ -25,10 +29,10 @@ def mcq_server(tmp_path):
     env = {
         **os.environ,
         "STUDY_PROTOCOL": "dual-domain-mcq-v1",
-        "STUDY_CONTENT_DIR": str(write_banks(tmp_path / "banks")),
-        "STUDY_SYNTHETIC": "true",
+        "STUDY_CONTENT_DIR": str(BANK_DIR),
+        "STUDY_SYNTHETIC": "false",
         "DB_PATH": str(tmp_path / "browser.db"),
-        "TIME_SCALE": "0.1",
+        "TIME_SCALE": str(SCALE),
         "ADMIN_PIN": PIN,
     }
     process = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.main:app", "--port", str(port)],
@@ -67,18 +71,33 @@ def test_mcq_rehearsal(mcq_server, browser, order, rotation, size):  # noqa: F81
         page = context.new_page()
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
+        payloads = []
+        page.on("response", lambda response: payloads.append(response.text())
+                if "/api/" in response.url and response.ok and response.request.resource_type == "fetch" else None)
         page.goto(mcq_server + "/s/" + link.get_attribute("href").split("/s/")[1])
         page.bring_to_front()
 
         def button(name):
             return page.get_by_role("button", name=name, exact=True)
 
-        def answer(count, label="Alpha"):
-            expect(page.locator(".quiz-question")).to_have_count(count)
-            for index in range(count):
-                page.locator(".quiz-question").nth(index).get_by_role("radio", name=label, exact=True).check()
+        banks = load_banks(BANK_DIR)
+
+        def answer(items):
+            expect(page.locator(".quiz-question")).to_have_count(len(items))
+            for index, item in enumerate(items):
+                question = page.locator(".quiz-question").nth(index)
+                expect(question.locator(".quiz-prompt")).to_have_text(item.prompt)
+                expect(question.locator(".quiz-option")).to_have_text([option.text for option in item.options])
+                question.locator(f'input[value="{item.correctOptionId}"]').check()
+
+        def assessment(form, page_number):
+            expect(page.locator("[data-area=hints]")).to_have_count(0)
+            expect(page.locator(".topic-reference summary")).to_have_text(bank.reference.title)
+            start = 4 * (page_number - 1)
+            answer(bank.forms[form][start:start + 4])
 
         expect(page.get_by_text("Withdrawal reference", exact=False)).to_be_visible()
+        expect(page.locator(".overview-route")).not_to_contain_text(re.compile("Programming|Part 3|tutorial"))
         button("I agree and continue").click()
         for topic in ("Mendelian genetics", "Mechanical gear transmissions"):
             page.get_by_role("radio", name=f"{topic}: I have studied it a little", exact=True).check()
@@ -101,43 +120,48 @@ def test_mcq_rehearsal(mcq_server, browser, order, rotation, size):  # noqa: F81
             page.route("**/api/session/*/submit", lose_first_submit_response)
 
         modes = ("system", "learner") if order == "A" else ("learner", "system")
+        domains = ("genetics", "transmissions") if order == "A" else ("transmissions", "genetics")
+        pre, post = ("X", "Y") if rotation == 0 else ("Y", "X")
         for period, mode in enumerate(modes, start=1):
+            bank = banks[domains[period - 1]]
             expect(page.get_by_text(f"Part {period} of 2", exact=True)).to_be_visible()
             expect(page.locator(".site-header-step")).to_have_text("Pre-test · page 1 of 2")
             expect(page.locator("[data-area=hints]")).to_have_count(0)
             page.locator(".topic-reference summary").click()
-            expect(page.get_by_text("Reference text for a technical rehearsal.")).to_be_visible()
-            answer(4)
+            expect(page.get_by_text(bank.reference.sections[0].body, exact=True)).to_be_visible()
+            assessment(pre, 1)
             button("Submit & start page 2").click()
             expect(page.locator(".site-header-step")).to_have_text("Pre-test · page 2 of 2")
             if period == 1 and order == "A":
                 assert lost == [2]
-                page.locator(".quiz-question").first.get_by_role("radio", name="Alpha", exact=True).check()
+                first = bank.forms[pre][4]
+                selected = page.locator(".quiz-question").first.locator(f'input[value="{first.correctOptionId}"]')
+                selected.check()
                 expect(page.get_by_text("Draft saved to server")).to_be_visible()
                 page.reload()
-                expect(page.locator(".quiz-question").first.get_by_role("radio", name="Alpha", exact=True)).to_be_checked()
-                expect(button("Start timed practice 1")).to_be_visible(timeout=16_000)
+                expect(selected).to_be_checked()
+                expect(button("Start timed practice 1")).to_be_visible(timeout=120_000 * SCALE + 5_000)
             else:
-                answer(4)
+                assessment(pre, 2)
                 button("Submit & review tutor instructions").click()
             button("Start timed practice 1").click()
-            answer(2)
+            answer(bank.training[0].questions)
             tutor = page.locator("[data-area=hints]")
             if mode == "system":
                 for level in range(1, 5):
                     button("Show next hint").click()
-                    expect(tutor.get_by_text(f"Fixture hint {level}.", exact=True)).to_be_visible()
+                    expect(tutor.get_by_text(bank.training[0].hints[level - 1].text, exact=True)).to_be_visible()
             else:
                 for level, label in ((4, "Full solution"), (1, "Small hint"), (3, "Detailed hint"), (2, "Hint")):
                     button(label).click()
-                    expect(tutor.get_by_text(f"Fixture hint {level}.", exact=True)).to_be_visible()
+                    expect(tutor.get_by_text(bank.training[0].hints[level - 1].text, exact=True)).to_be_visible()
             expect(page.get_by_role("timer", name="Time until another hint is available")).to_have_count(0)
             button("Submit & start practice 2").click()
-            answer(5)
+            answer(bank.training[1].questions)
             if period == 1 and order == "D":
                 expect(page.get_by_text("Draft saved to server")).to_be_visible()
                 page.reload()
-                expect(page.locator(".quiz-question").last.get_by_role("radio", name="Alpha", exact=True)).to_be_checked()
+                expect(page.locator(".quiz-question").last.locator("input:checked")).to_have_count(1)
             button("Submit & go to prediction").click()
             page.get_by_role("spinbutton").fill("75")
             button("Review prediction").click()
@@ -145,10 +169,10 @@ def test_mcq_rehearsal(mcq_server, browser, order, rotation, size):  # noqa: F81
             expect(page.locator(".site-header-step")).to_have_text("Post-test · page 1 of 2")
             expect(page.locator(".topic-reference summary")).to_be_visible()
             expect(page.locator("[data-area=hints]")).to_have_count(0)
-            answer(4)
+            assessment(post, 1)
             button("Submit & start page 2").click()
             expect(page.locator(".site-header-step")).to_have_text("Post-test · page 2 of 2")
-            answer(4)
+            assessment(post, 2)
             button("Submit & open questionnaire").click()
             ratings = page.locator(".questionnaire").get_by_role("radiogroup")
             expect(ratings).to_have_count(8)
@@ -171,6 +195,20 @@ def test_mcq_rehearsal(mcq_server, browser, order, rotation, size):  # noqa: F81
         api.post("/api/admin/login", json={"pin": PIN}).raise_for_status()
         dump = api.get("/api/admin/export/dump.json").raise_for_status().json()
         assert not errors
-        assert len(dump["attempts"]) == 12 and len(dump["quiz_items"]) == 46
+        assert len(payloads) >= 22
+        for payload in payloads:
+            assert not re.search(r'"(correctOptionId|objective_keys|step_results|reference_blanks|score|answer)"\s*:',
+                                 payload)
+        assert len(dump["attempts"]) == 12 and len(dump["quiz_items"]) == 40
+        assert dump["participants"][0]["time_scale"] == SCALE
+        assert all(attempt["score"] == (25 if attempt["submit_reason"] == "timeout" else 100)
+                   for attempt in dump["attempts"])
+        if export_dir := os.environ.get("MCQ_EXPORT_DIR"):
+            destination = Path(export_dir) / order
+            destination.mkdir(parents=True, exist_ok=False)
+            for filename in ("dump.json", "participants.csv", "attempts.csv", "blocks.csv", "quiz_items.csv",
+                             "responses.csv", "answers.csv", "events.csv"):
+                result = api.get(f"/api/admin/export/{filename}").raise_for_status()
+                (destination / filename).write_bytes(result.content)
         assert all(block["session_complete"] and block["gap"] == -25 for block in dump["blocks"])
         assert [a["submit_reason"] for a in dump["attempts"]].count("timeout") == (1 if order == "A" else 0)

@@ -155,6 +155,7 @@ export default function ParticipantApp({ token, logger }: Props) {
     }
   };
   const information = {
+    mcq,
     texts: currentTexts.consent,
     participantCode: currentState.participant_code,
     sessionKey: currentState.session_key,
@@ -201,7 +202,7 @@ export default function ParticipantApp({ token, logger }: Props) {
             version={step.version!}
             text={currentTexts.version_intro[step.version!]}
             tutorTexts={currentTexts.tutor}
-            workspaceInstructions={currentTexts.guide.sections.slice(2)}
+            workspaceInstructions={currentTexts.guide.sections.slice(mcq ? 1 : 2)}
             transition={transition}
             onContinue={() => submit({})}
           />

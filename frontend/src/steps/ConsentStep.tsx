@@ -9,6 +9,7 @@ export interface StudyInformation {
   participantCode: string;
   sessionKey: string;
   pilot: boolean;
+  mcq: boolean;
 }
 
 export function WithdrawalReference({ code, sessionKey }: { code: string; sessionKey: string }) {
@@ -45,7 +46,7 @@ type Props = StudyInformation & (
   { onSubmit: SubmitAnswers; onReturn?: never } | { onSubmit?: never; onReturn: () => void }
 );
 
-export default function ConsentStep({ texts, onSubmit, onReturn, participantCode, sessionKey, pilot }: Props) {
+export default function ConsentStep({ texts, onSubmit, onReturn, participantCode, sessionKey, pilot, mcq }: Props) {
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState(false);
   const [intro, activities, data, voluntary, access, rules] = texts.paragraphs;
@@ -65,10 +66,21 @@ export default function ConsentStep({ texts, onSubmit, onReturn, participantCode
       {onReturn && <p className="muted">You are reviewing the study information. You can stop at any time and tell the experimenter.</p>}
       <p className="lead">{intro}</p>
       <ol className="overview-route" aria-label="Session overview">
-        <li><strong>Setup</strong><span>Background and tutorial</span></li>
-        <li><strong>Parts 1 and 2</strong><span>Programming and questionnaires</span></li>
-        <li><strong>Break</strong><span>Before the last part</span></li>
-        <li><strong>Part 3</strong><span>Programming and debrief</span></li>
+        {mcq ? (
+          <>
+            <li><strong>Setup</strong><span>Background and guide</span></li>
+            <li><strong>Part 1</strong><span>Tests, practice and questionnaire</span></li>
+            <li><strong>Pause</strong><span>Before the second topic</span></li>
+            <li><strong>Part 2</strong><span>Repeat with a new topic, then debrief</span></li>
+          </>
+        ) : (
+          <>
+            <li><strong>Setup</strong><span>Background and tutorial</span></li>
+            <li><strong>Parts 1 and 2</strong><span>Programming and questionnaires</span></li>
+            <li><strong>Break</strong><span>Before the last part</span></li>
+            <li><strong>Part 3</strong><span>Programming and debrief</span></li>
+          </>
+        )}
       </ol>
       <div className="reading-sections">
         <section><h2>What you’ll do</h2><p>{activities}</p></section>
@@ -88,7 +100,7 @@ export default function ConsentStep({ texts, onSubmit, onReturn, participantCode
         <FormActions
           buttonLabel={texts.button}
           busy={busy}
-          detail="Next is an untimed questionnaire about your programming background."
+          detail={mcq ? "Next, tell us how familiar you are with each topic." : "Next is an untimed questionnaire about your programming background."}
           warning={null}
           onClick={() => {
             requestFullscreen();

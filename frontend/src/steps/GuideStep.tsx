@@ -33,7 +33,7 @@ export default function GuideStep({ texts, onContinue, onBack }: Props) {
 
   return (
     <section className="card narrow guide">
-      <p className="eyebrow">Session guide · before the tutorial</p>
+      <p className="eyebrow">Session guide</p>
       <h1 tabIndex={-1} ref={heading}>{texts.title}</h1>
       <p className="lead">{texts.intro}</p>
       <GuideSections sections={texts.sections} />

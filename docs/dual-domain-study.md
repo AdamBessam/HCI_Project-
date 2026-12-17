@@ -6,11 +6,11 @@ Each block starts with an eight-question pre-test, then tutor instructions, two 
 
 ## Run locally
 
-1. Place the two reviewed banks at `content/dual-domain/genetics.json` and `content/dual-domain/transmissions.json`, or set `STUDY_CONTENT_DIR` to their directory. The draft banks are maintained in the research branch. The interface and exports load without them, but creating a session requires both.
+1. The draft banks are included at `content/dual-domain/genetics.json` and `content/dual-domain/transmissions.json`. To use another reviewed pair, set `STUDY_CONTENT_DIR` to their directory. The interface and exports load without them, but creating a session requires both.
 2. Run `python scripts/validate_content.py --dual-domain <bank-directory>`, then `make build` and `make serve` from the project checkout. The default database is `data/dual-domain-mcq-v1.db`.
 3. Visit `/admin`, check the two assignments and open the participant link. Use `python analysis/allocation.py --seed <seed>` for a shuffled offline schedule, then enter its assignments in the admin screen. The default automatic sequence cycles through the same 16 cells.
 
-Keep standard timings at `TIME_SCALE=1`. Rehearsals with synthetic banks set `STUDY_SYNTHETIC=true` and use a disposable database. Run `python -m pytest -m e2e backend/tests/test_mcq_e2e.py` after building to rehearse both tutor orders in Chrome with synthetic banks.
+Keep standard timings at `TIME_SCALE=1`. Rehearsals with synthetic banks set `STUDY_SYNTHETIC=true` and use a disposable database. Run `python -m pytest -m e2e backend/tests/test_mcq_e2e.py` after building to rehearse both tutor orders in Chrome with the included banks. Set `E2E_FULL_DURATION=1` for standard page and practice clocks.
 
 A domain file uses `schemaVersion: 1` and contains an ID, title, reference, forms X and Y with eight items each, and two training exercises. Items have stable IDs, four options with stable IDs A–D and one correct option ID. A training exercise has its own item count and four ordered hint levels. Keep bank IDs and option IDs stable once a pilot release is frozen. Restart after changing content.
 

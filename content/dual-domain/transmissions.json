@@ -1,0 +1,552 @@
+{
+  "schemaVersion": 1,
+  "id": "transmissions",
+  "title": "Mechanical transmissions",
+  "reference": {
+    "title": "Mechanical transmissions reference",
+    "sections": [
+      {
+        "title": "Notation and assumptions",
+        "body": "A → B means gear A drives gear B through an external mesh (their teeth touch). A gear's size is given by its tooth count. All gears are ideal, with no slipping. Directions are viewed from the same side. CW means clockwise, CCW means counterclockwise, and rpm means revolutions per minute."
+      },
+      {
+        "title": "One mesh",
+        "body": "Multiply the driver's speed by driver teeth ÷ driven teeth to get the driven speed. The direction flips at every mesh. The same ratio applies to the number of turns over a fixed time. For example, a 12-tooth gear turning at 84 rpm CW drives a 16-tooth gear at 63 rpm CCW."
+      },
+      {
+        "title": "Idlers and shared shafts",
+        "body": "An idler is a gear between the driver and the driven gear. It meshes with both. Its tooth count cancels from the overall speed ratio, but its meshes still flip the direction. Two different gears fixed on one shaft turn at the same speed and in the same direction. Passing along the shaft is a separate step from crossing a mesh."
+      },
+      {
+        "title": "Working through a train",
+        "body": "Trace the path from input to output. Multiply the ratios for all meshes and count the direction flips. In an inverse problem, work backward from the target speed to find a tooth count or check a candidate layout. Check direction separately from speed."
+      }
+    ]
+  },
+  "forms": {
+    "X": [
+      {
+        "id": "MX01",
+        "prompt": "An 18-tooth gear turns at 150 rpm CW and directly drives a 30-tooth gear. How does the driven gear turn?",
+        "options": [
+          {
+            "id": "A",
+            "text": "90 rpm CW"
+          },
+          {
+            "id": "B",
+            "text": "150 rpm CCW"
+          },
+          {
+            "id": "C",
+            "text": "90 rpm CCW"
+          },
+          {
+            "id": "D",
+            "text": "250 rpm CCW"
+          }
+        ],
+        "correctOptionId": "C"
+      },
+      {
+        "id": "MX03",
+        "prompt": "The path is A(16) → B(40), then a shared shaft from B to C(30), then C → D(20). The numbers are tooth counts. When A makes 10 turns CW, how many turns does D make and in which direction?",
+        "options": [
+          {
+            "id": "A",
+            "text": "4 turns CW"
+          },
+          {
+            "id": "B",
+            "text": "6 turns CCW"
+          },
+          {
+            "id": "C",
+            "text": "8 turns CW"
+          },
+          {
+            "id": "D",
+            "text": "6 turns CW"
+          }
+        ],
+        "correctOptionId": "D"
+      },
+      {
+        "id": "MX06",
+        "prompt": "A 24-tooth gear turns at 150 rpm and directly drives an output gear. The output must turn at 100 rpm. How many teeth must the output gear have?",
+        "options": [
+          {
+            "id": "A",
+            "text": "36"
+          },
+          {
+            "id": "B",
+            "text": "16"
+          },
+          {
+            "id": "C",
+            "text": "54"
+          },
+          {
+            "id": "D",
+            "text": "24"
+          }
+        ],
+        "correctOptionId": "A"
+      },
+      {
+        "id": "MX08",
+        "prompt": "Gear A has 20 teeth and turns at 120 rpm CW. Which layout makes its output turn at 60 rpm CCW? Each number is a tooth count.",
+        "options": [
+          {
+            "id": "A",
+            "text": "A directly drives a 30-tooth output."
+          },
+          {
+            "id": "B",
+            "text": "A directly drives a 40-tooth output."
+          },
+          {
+            "id": "C",
+            "text": "A drives a 36-tooth idler, which drives a 40-tooth output."
+          },
+          {
+            "id": "D",
+            "text": "A drives a 40-tooth gear on a shared shaft with an 18-tooth gear. The 18-tooth gear drives a 30-tooth output."
+          }
+        ],
+        "correctOptionId": "B"
+      },
+      {
+        "id": "MX02",
+        "prompt": "A 12-tooth gear turns at 120 rpm CCW. It drives a 36-tooth idler, which drives a 24-tooth output gear. How does the output gear turn?",
+        "options": [
+          {
+            "id": "A",
+            "text": "60 rpm CW"
+          },
+          {
+            "id": "B",
+            "text": "60 rpm CCW"
+          },
+          {
+            "id": "C",
+            "text": "40 rpm CCW"
+          },
+          {
+            "id": "D",
+            "text": "240 rpm CCW"
+          }
+        ],
+        "correctOptionId": "B"
+      },
+      {
+        "id": "MX04",
+        "prompt": "Two layouts use A(18) as input and D(36) as output. The idler layout is A → B(24) → D. The compound layout is A → B(24), a shared shaft from B to C(48), then C → D. For the same input speed, how do the output speeds compare?",
+        "options": [
+          {
+            "id": "A",
+            "text": "The compound output is four times as fast."
+          },
+          {
+            "id": "B",
+            "text": "The idler output is twice as fast."
+          },
+          {
+            "id": "C",
+            "text": "They have the same speed."
+          },
+          {
+            "id": "D",
+            "text": "The compound output is twice as fast."
+          }
+        ],
+        "correctOptionId": "D"
+      },
+      {
+        "id": "MX05",
+        "prompt": "The path is A(16) → B(32) → C(24), then a shared shaft from C to D(18), then D → E(36). A turns at 96 rpm CW. How does E turn?",
+        "options": [
+          {
+            "id": "A",
+            "text": "32 rpm CCW"
+          },
+          {
+            "id": "B",
+            "text": "32 rpm CW"
+          },
+          {
+            "id": "C",
+            "text": "64 rpm CCW"
+          },
+          {
+            "id": "D",
+            "text": "24 rpm CCW"
+          }
+        ],
+        "correctOptionId": "A"
+      },
+      {
+        "id": "MX07",
+        "prompt": "The path is A(18) → B(36), then a shared shaft from B to C, then C → D(30). A turns at 120 rpm. D must turn at 48 rpm. How many teeth does C need?",
+        "options": [
+          {
+            "id": "A",
+            "text": "12"
+          },
+          {
+            "id": "B",
+            "text": "36"
+          },
+          {
+            "id": "C",
+            "text": "24"
+          },
+          {
+            "id": "D",
+            "text": "48"
+          }
+        ],
+        "correctOptionId": "C"
+      }
+    ],
+    "Y": [
+      {
+        "id": "MY01",
+        "prompt": "A 16-tooth gear turns at 120 rpm CCW and directly drives a 24-tooth gear. How does the driven gear turn?",
+        "options": [
+          {
+            "id": "A",
+            "text": "180 rpm CW"
+          },
+          {
+            "id": "B",
+            "text": "80 rpm CW"
+          },
+          {
+            "id": "C",
+            "text": "120 rpm CW"
+          },
+          {
+            "id": "D",
+            "text": "80 rpm CCW"
+          }
+        ],
+        "correctOptionId": "B"
+      },
+      {
+        "id": "MY03",
+        "prompt": "The path is A(18) → B(24), then a shared shaft from B to C(12), then C → D(36). The numbers are tooth counts. When A makes 20 turns CCW, how many turns does D make and in which direction?",
+        "options": [
+          {
+            "id": "A",
+            "text": "5 turns CCW"
+          },
+          {
+            "id": "B",
+            "text": "10 turns CCW"
+          },
+          {
+            "id": "C",
+            "text": "5 turns CW"
+          },
+          {
+            "id": "D",
+            "text": "15 turns CCW"
+          }
+        ],
+        "correctOptionId": "A"
+      },
+      {
+        "id": "MY06",
+        "prompt": "A 30-tooth gear turns at 80 rpm and directly drives an output gear. The output must turn at 120 rpm. How many teeth must the output gear have?",
+        "options": [
+          {
+            "id": "A",
+            "text": "30"
+          },
+          {
+            "id": "B",
+            "text": "45"
+          },
+          {
+            "id": "C",
+            "text": "20"
+          },
+          {
+            "id": "D",
+            "text": "50"
+          }
+        ],
+        "correctOptionId": "C"
+      },
+      {
+        "id": "MY08",
+        "prompt": "Gear A has 18 teeth and turns at 150 rpm CCW. Which layout makes its output turn at 100 rpm CW? Each number is a tooth count.",
+        "options": [
+          {
+            "id": "A",
+            "text": "A drives a 20-tooth idler, which drives a 27-tooth output."
+          },
+          {
+            "id": "B",
+            "text": "A drives a 27-tooth gear on a shared shaft with a 16-tooth gear. The 16-tooth gear drives a 32-tooth output."
+          },
+          {
+            "id": "C",
+            "text": "A directly drives a 30-tooth output."
+          },
+          {
+            "id": "D",
+            "text": "A directly drives a 27-tooth output."
+          }
+        ],
+        "correctOptionId": "D"
+      },
+      {
+        "id": "MY02",
+        "prompt": "A 20-tooth gear turns at 90 rpm CW. It drives a 10-tooth idler, which drives a 30-tooth output gear. How does the output gear turn?",
+        "options": [
+          {
+            "id": "A",
+            "text": "135 rpm CW"
+          },
+          {
+            "id": "B",
+            "text": "60 rpm CCW"
+          },
+          {
+            "id": "C",
+            "text": "180 rpm CW"
+          },
+          {
+            "id": "D",
+            "text": "60 rpm CW"
+          }
+        ],
+        "correctOptionId": "D"
+      },
+      {
+        "id": "MY04",
+        "prompt": "Two layouts use A(20) as input and D(40) as output. The idler layout is A → B(30) → D. The compound layout is A → B(30), a shared shaft from B to C(15), then C → D. For the same input speed, how do the output speeds compare?",
+        "options": [
+          {
+            "id": "A",
+            "text": "The idler output is twice as fast."
+          },
+          {
+            "id": "B",
+            "text": "They have the same speed."
+          },
+          {
+            "id": "C",
+            "text": "The compound output is twice as fast."
+          },
+          {
+            "id": "D",
+            "text": "The idler output is four times as fast."
+          }
+        ],
+        "correctOptionId": "A"
+      },
+      {
+        "id": "MY05",
+        "prompt": "The path is A(15) → B(30) → C(25), then a shared shaft from C to D(14), then D → E(21). A turns at 90 rpm CCW. How does E turn?",
+        "options": [
+          {
+            "id": "A",
+            "text": "54 rpm CW"
+          },
+          {
+            "id": "B",
+            "text": "30 rpm CW"
+          },
+          {
+            "id": "C",
+            "text": "36 rpm CW"
+          },
+          {
+            "id": "D",
+            "text": "36 rpm CCW"
+          }
+        ],
+        "correctOptionId": "C"
+      },
+      {
+        "id": "MY07",
+        "prompt": "The path is A(24) → B(36), then a shared shaft from B to C, then C → D(42). A turns at 90 rpm. D must turn at 30 rpm. How many teeth does C need?",
+        "options": [
+          {
+            "id": "A",
+            "text": "28"
+          },
+          {
+            "id": "B",
+            "text": "21"
+          },
+          {
+            "id": "C",
+            "text": "42"
+          },
+          {
+            "id": "D",
+            "text": "14"
+          }
+        ],
+        "correctOptionId": "B"
+      }
+    ]
+  },
+  "training": [
+    {
+      "id": "MT1",
+      "title": "A two-stage transmission",
+      "prompt": "Gear A has 24 teeth and turns at 140 rpm CW. A drives B, which has 32 teeth. B and the 28-tooth gear C share a shaft. C drives the 20-tooth gear D.",
+      "questions": [
+        {
+          "id": "MT1-1",
+          "prompt": "How does gear C turn?",
+          "options": [
+            {
+              "id": "A",
+              "text": "105 rpm CW"
+            },
+            {
+              "id": "B",
+              "text": "120 rpm CCW"
+            },
+            {
+              "id": "C",
+              "text": "140 rpm CCW"
+            },
+            {
+              "id": "D",
+              "text": "105 rpm CCW"
+            }
+          ],
+          "correctOptionId": "D"
+        },
+        {
+          "id": "MT1-2",
+          "prompt": "How does gear D turn?",
+          "options": [
+            {
+              "id": "A",
+              "text": "147 rpm CCW"
+            },
+            {
+              "id": "B",
+              "text": "147 rpm CW"
+            },
+            {
+              "id": "C",
+              "text": "168 rpm CW"
+            },
+            {
+              "id": "D",
+              "text": "75 rpm CW"
+            }
+          ],
+          "correctOptionId": "B"
+        }
+      ],
+      "hints": [
+        {
+          "level": 1,
+          "title": "Orientation",
+          "text": "Trace the path to each gear. Identify the two places where teeth touch and the place where two gears share a shaft."
+        },
+        {
+          "level": 2,
+          "title": "Approach",
+          "text": "Use driver teeth ÷ driven teeth to find the speed at B, and flip the direction. Carry B's speed and direction across the shaft to C, then apply the second mesh ratio and flip once more."
+        },
+        {
+          "level": 3,
+          "title": "Worked example",
+          "text": "For example, a 15-tooth gear at 112 rpm CW drives a 30-tooth gear at 56 rpm CCW. An 18-tooth gear on that same shaft also turns at 56 rpm CCW. If it drives a 24-tooth output gear, the output turns at 56 × 18/24 = 42 rpm CW."
+        },
+        {
+          "level": 4,
+          "title": "Complete solution",
+          "text": "B turns at 140 × 24/32 = 105 rpm CCW. C shares B's shaft so it also turns at 105 rpm CCW. The next mesh gives D a speed of 105 × 28/20 = 147 rpm and flips its direction to CW."
+        }
+      ]
+    },
+    {
+      "id": "MT2",
+      "title": "Design for an output speed and direction",
+      "prompt": "Gear A has 18 teeth and turns at 144 rpm CCW. A drives the 36-tooth gear B. B shares a shaft with C. Gear C drives the 40-tooth output D either directly or through one idler. The target for D is 54 rpm CW.",
+      "questions": [
+        {
+          "id": "MT2-1",
+          "prompt": "Which layout gives the target output direction?",
+          "options": [
+            {
+              "id": "A",
+              "text": "Both layouts"
+            },
+            {
+              "id": "B",
+              "text": "Direct mesh only"
+            },
+            {
+              "id": "C",
+              "text": "One idler only"
+            },
+            {
+              "id": "D",
+              "text": "Neither layout"
+            }
+          ],
+          "correctOptionId": "C"
+        },
+        {
+          "id": "MT2-2",
+          "prompt": "How many teeth must C have to give the target speed?",
+          "options": [
+            {
+              "id": "A",
+              "text": "30"
+            },
+            {
+              "id": "B",
+              "text": "15"
+            },
+            {
+              "id": "C",
+              "text": "40"
+            },
+            {
+              "id": "D",
+              "text": "54"
+            }
+          ],
+          "correctOptionId": "A"
+        }
+      ],
+      "hints": [
+        {
+          "level": 1,
+          "title": "Orientation",
+          "text": "Check the output direction and speed separately. A shared shaft and an idler have different effects."
+        },
+        {
+          "level": 2,
+          "title": "Approach",
+          "text": "Try counting direction flips with and without the idler. For speed, first find the speed on B and C's shared shaft. The target divided by that speed gives the ratio C's teeth ÷ D's teeth."
+        },
+        {
+          "level": 3,
+          "title": "Worked example",
+          "text": "For example, a 16-tooth input at 120 rpm CW drives a 24-tooth gear at 80 rpm CCW. Its shaft carries another gear that must drive a 30-tooth output at 48 rpm CCW. An idler adds two flips after the shaft, so the output stays CCW. The required tooth count is (48 ÷ 80) × 30 = 18. The idler's tooth count cancels."
+        },
+        {
+          "level": 4,
+          "title": "Complete solution",
+          "text": "A → B gives 144 × 18/36 = 72 rpm CW on B and C. A direct C → D mesh would turn D CCW. With an idler there are two flips after C, so D turns CW. Its speed is 72 × (C's teeth ÷ 40) either way, so C needs 40 × 54/72 = 30 teeth. Use the 30-tooth C with one idler."
+        }
+      ]
+    }
+  ]
+}

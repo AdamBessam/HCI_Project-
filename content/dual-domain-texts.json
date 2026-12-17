@@ -41,14 +41,14 @@
         "items": [
           "Choose one option per question. You can change your choices until you submit the page or the timer reaches zero.",
           "Submit when you are ready. When time runs out, the app submits your saved answers and opens the next step. You cannot return to a submitted page.",
-          "During the pre-test and post-test, work on your own. The topic reference is available throughout the part."
+          "You can open the topic reference during both tests and practice. The timer keeps running while you read it. Work on your own during the tests."
         ]
       },
       {
         "heading": "While you work",
         "items": [
           "Stay in this window, in full screen.",
-          "Pasting is disabled. Please do not take screenshots, photos or copies of the exercises."
+          "Please do not take screenshots, photos or copies of the exercises."
         ]
       }
     ],
@@ -59,11 +59,12 @@
     "system": "Each request reveals the next hint, starting with a small hint and ending with the full solution. You can ask for the next hint immediately whenever you want."
   },
   "prediction": {
-    "unit_instruction": "Next you will answer eight questions on your own. Each correct answer counts for 12.5%. Enter your expected score as a whole number from 0 to 100."
+    "unit_instruction": "Next you will answer eight questions on your own. Each correct answer counts for 12.5%. Enter your expected score as a whole number from 0 to 100.",
+    "question": "What percentage of the eight questions on the next assessment do you expect to answer correctly?"
   },
   "part_transition": {
     "paragraphs": [
-      "You can take a moment before you continue.",
+      "You can take a two-minute break before you continue.",
       "Part 2 covers a new topic with a different tutor. It starts with a timed pre-test on your own."
     ]
   },
