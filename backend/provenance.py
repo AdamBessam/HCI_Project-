@@ -18,6 +18,8 @@ SCHEMA_VERSION = "session-provenance-v2"
 MCQ_SCHEMA_VERSION = "session-provenance-mcq-v1"
 INTERACTIVE_SCHEMA_VERSION = "session-provenance-mcq-v2"
 INTERACTIVE_MEASUREMENT_VERSION = "interactive-block-metrics-v2"  # the same name as backend.metrics
+VISUAL_SCHEMA_VERSION = "session-provenance-mcq-v3"
+VISUAL_MEASUREMENT_VERSION = "visual-block-metrics-v3"  # the same name as backend.metrics
 HINT_COOLDOWN_MS = config.HINT_COOLDOWN_SECONDS * 1000  # set in .env (R01)
 # Only the system-controlled version spaces its hints: the learner can request any level at any time (paper §2.6).
 HINT_COOLDOWN_CONDITIONS = config.HINT_COOLDOWN_CONDITIONS  # set in .env (R01)
@@ -137,11 +139,29 @@ def session_provenance(plan: list, time_scale: float, is_pilot: bool) -> dict:
     }
 
 
-def mcq_content_snapshot(banks, texts):
-    return {
+def asset_digests(content_dir: Path, domains) -> dict[str, str]:
+    """sha256 of every file under content_dir/assets/<domain>/, so asset-only edits break provenance equality."""
+    digests = {}
+    root = (content_dir / "assets").resolve()
+    for domain in sorted(domains):
+        folder = (root / domain).resolve()
+        if not folder.is_dir() or not folder.is_relative_to(root):
+            continue
+        for file in sorted(folder.rglob("*")):
+            if file.is_file():
+                digests[file.relative_to(root).as_posix()] = sha256(file.read_bytes()).hexdigest()
+    return digests
+
+
+def mcq_content_snapshot(banks, texts, *, content_dir: Path | None = None, include_assets: bool = False):
+    snapshot = {
         "domain_banks_sha256": canonical_hash({key: bank.model_dump(mode="json") for key, bank in banks.items()}),
         "participant_texts_sha256": canonical_hash(texts),
     }
+    if include_assets:
+        assets = asset_digests(content_dir or config.STUDY_CONTENT_DIR, banks.keys())
+        snapshot["assets_sha256"] = canonical_hash(assets)
+    return snapshot
 
 
 def mcq_key(problems):
@@ -151,17 +171,24 @@ def mcq_key(problems):
 
 @lru_cache(maxsize=1)
 def mcq_snapshot():
-    return mcq_content_snapshot(study_banks(), study_copy()), mcq_key(study_problems())
+    visual = config.PROTOCOL_VERSION == config.VISUAL_PROTOCOL
+    return (
+        mcq_content_snapshot(study_banks(), study_copy(), content_dir=config.STUDY_CONTENT_DIR, include_assets=visual),
+        mcq_key(study_problems()),
+    )
 
 
 def mcq_provenance(plan, time_scale, is_pilot):
     content, keys = mcq_snapshot()
     build = build_snapshot()
+    visual = config.PROTOCOL_VERSION == config.VISUAL_PROTOCOL
     interactive = config.PROTOCOL_VERSION == config.INTERACTIVE_PROTOCOL
+    schema = VISUAL_SCHEMA_VERSION if visual else INTERACTIVE_SCHEMA_VERSION if interactive else MCQ_SCHEMA_VERSION
+    m_ver = VISUAL_MEASUREMENT_VERSION if visual else INTERACTIVE_MEASUREMENT_VERSION if interactive else None
     return {
-        "schema_version": INTERACTIVE_SCHEMA_VERSION if interactive else MCQ_SCHEMA_VERSION,
+        "schema_version": schema,
         "protocol_version": config.PROTOCOL_VERSION,
-        **({"measurement_version": INTERACTIVE_MEASUREMENT_VERSION} if interactive else {}),
+        **({"measurement_version": m_ver} if m_ver else {}),
         "is_pilot": is_pilot,
         "data_origin": "synthetic" if config.SYNTHETIC_CONTENT else "recorded",
         "build": {

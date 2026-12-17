@@ -42,7 +42,7 @@ export function LessonCard({ step, index, count, context, autoPlay, startAtEnd, 
       </div>
       {step.visual && (
         <div className="stage">
-          <SceneView key={step.id} scene={step.visual} mode="explain" play={step.play} flip={step.flip} variant={step.variant}
+          <SceneView key={step.id} scene={step.visual} mode="explain" play={step.play} options={step.options} flip={step.flip} variant={step.variant}
             inset={step.inset} autoPlay={autoPlay} startAtEnd={startAtEnd} size={context === "lesson" ? "large" : "medium"}
             highlight={highlight} onTarget={setHighlight}
             onPlayedThrough={onPlayedThrough} onSkip={onSkip} onReplay={onReplay} />

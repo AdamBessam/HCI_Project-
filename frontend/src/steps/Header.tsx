@@ -28,7 +28,7 @@ export default function Header({ state, texts, ui, remainingMs, onOpenReference,
   const phase = viewLabel ?? phaseLabel(step, texts, state.problem?.id);
   const position = step.index + 1;
   // v1 protocols keep their own wording and have no animations to slow down.
-  const interactive = state.protocol_version === "interactive-mcq-v2";
+  const interactive = state.protocol_version === "interactive-mcq-v2" || state.protocol_version === "visual-mcq-v3";
 
   return (
     <header className="site-header" data-domain={step.block_index ? state.domain : undefined}>

@@ -6,6 +6,8 @@
 // "col:N" (column N). Situation pictures never highlight anything.
 
 import { createContext, useContext, type ReactNode } from "react";
+import { imageTargets } from "./kinds/image";
+import { terrainTargets } from "./kinds/terrain";
 import type { Scene } from "./types";
 
 interface HighlightState {
@@ -29,6 +31,8 @@ export function targetsOf(scene: Scene | undefined): { id: string; label: string
       ...Array.from({ length: columns }, (_, i) => ({ id: `col:${i + 1}`, label: `column ${i + 1}` })),
     ];
   }
+  if (scene.kind === "image") return imageTargets(scene);
+  if (scene.kind === "terrain") return terrainTargets(scene);
   return [];
 }
 

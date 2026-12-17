@@ -1,0 +1,275 @@
+{
+  "consent": {
+    "paragraphs": [
+      "You are invited to take part in a study about how students learn with a tutor. The two topics are digital image processing and topographic map interpretation. Allow about 45 minutes for the session, including breaks and instructions.",
+      "There are two parts. In each part, you will go through a short visual lesson, answer eight multiple-choice questions on your own, work through two practice exercises with optional tutor help, estimate your score, answer eight more questions on your own, and tell us about the tutor.",
+      "The app saves your answers and comments, scores, timing, tutor requests and logs of actions such as replaying a lesson animation, leaving the study window, attempting to paste or pressing PrintScreen. These records are linked to a study code and session identifier. The app does not ask for your name. Please leave names and contact details out of your answers and comments.",
+      "Taking part is voluntary. You can stop at any time without giving a reason. Tell the experimenter if you want to stop or request withdrawal of your data. Keep the study code and session identifier if you want the team to locate your records later.",
+      "Only the project team and the course instructor can access the records. They are stored on the study laptop, and exports are shared only through the team's university accounts. All records are deleted when the course ends. To ask a question or withdraw your data, contact any member of the study team below with your study code and session identifier before the course ends.",
+      "Please stay in this window while you work and do not take or share screenshots, photos or copies of the exercises. Ask the experimenter if you have any questions before you decide whether to take part."
+    ]
+  },
+  "background": {
+    "title": "A little about you",
+    "intro": "Two quick questions about what you have seen before. There are no right or wrong answers, and nothing here is scored.",
+    "techniques_label": "How familiar are you with these topics?",
+    "techniques": {
+      "image-processing": "Digital image processing",
+      "topography": "Topographic map interpretation"
+    },
+    "familiarity_options": {
+      "never_heard": "Never studied",
+      "heard": "Seen but not practised",
+      "used": "Practised",
+      "comfortable": "Comfortable solving similar problems"
+    }
+  },
+  "guide": {
+    "title": "How the session works",
+    "intro": "Two topics, the same rhythm in each. Nothing is timed until you choose to start.",
+    "timeline": [
+      {
+        "id": "lesson",
+        "title": "Lesson",
+        "time": "Untimed",
+        "text": "A short visual lesson. Start the first check whenever you feel ready."
+      },
+      {
+        "id": "pre",
+        "title": "First check",
+        "time": "2 × 2 min",
+        "text": "Eight questions on your own, four per page. Nobody expects you to know everything yet."
+      },
+      {
+        "id": "practice",
+        "title": "Practice",
+        "time": "2 × 3 min",
+        "text": "Two exercises with the tutor beside you. Use it as much or as little as you like."
+      },
+      {
+        "id": "estimate",
+        "title": "Your estimate",
+        "time": "Untimed",
+        "text": "Guess how many of the next eight you will get right."
+      },
+      {
+        "id": "post",
+        "title": "Final check",
+        "time": "2 × 2 min",
+        "text": "Eight new questions on your own."
+      },
+      {
+        "id": "about",
+        "title": "About the tutor",
+        "time": "Untimed",
+        "text": "Eight quick ratings."
+      }
+    ],
+    "sections": [
+      {
+        "heading": "While you answer",
+        "items": [
+          "Choose one option per question. You can change any choice until you submit the page or its timer ends.",
+          "When a page's time ends, the app saves the choices you made and moves on. Unanswered questions are not penalised beyond being unanswered.",
+          "The topic reference stays one click away on every page, including the checks. The timer keeps running while you read it."
+        ]
+      },
+      {
+        "heading": "While you work",
+        "items": [
+          "Stay in this window, in full screen.",
+          "Please do not take screenshots, photos or copies of the exercises."
+        ]
+      }
+    ],
+    "next": "Next is the first topic's lesson. Take your time.",
+    "button": "Open the first lesson"
+  },
+  "version_intro": {
+    "system": "In this part, the tutor opens its hints one level at a time, in order. Each request opens the next level, up to the full solution. You can ask for the next level straight away.",
+    "learner": "In this part, you can open any of the tutor's four levels at any time, in any order, up to the full solution. You can open a level straight away."
+  },
+  "tutor": {
+    "title": "Tutor",
+    "ask_button": "Ask the tutor",
+    "level": "Level {n}",
+    "shown": "Opened",
+    "all_shown": "All four levels are open.",
+    "solution_shown": "The full solution is open.",
+    "illustration": "How the tutor works in this part",
+    "empty": {
+      "answer_first": "One request shows the full solution for this exercise.",
+      "system": "Levels open one at a time, in order. Opened hints stay here.",
+      "learner": "Open any level, in any order. Opened hints stay here."
+    },
+    "level_labels": {
+      "1": "Help me get started",
+      "2": "Show me the method",
+      "3": "Walk me through a similar example",
+      "4": "Show me the solution"
+    },
+    "level_details": {
+      "1": "Where to look first",
+      "2": "The general method, without the answer",
+      "3": "Worked on a different situation",
+      "4": "Full working for this exercise"
+    },
+    "availability": {
+      "system": "Opens in order: level 1, then 2, 3 and 4",
+      "learner": "Any level, any order"
+    },
+    "locked": "Opens after level {n}",
+    "reassurance": "Your answers stay editable while hints are open.",
+    "chat": {
+      "placeholder": "Ask the AI tutor anything...",
+      "send_button": "Send",
+      "you": "You",
+      "typing": "Tutor is typing…",
+      "unavailable": "The tutor is temporarily unavailable, please try again",
+      "limit_reached": "You have reached the maximum number of questions for this part."
+    }
+  },
+  "prediction": {
+    "question": "How many of the 8 questions on the next test do you expect to answer correctly?",
+    "unit_instruction": "Choose a number from 0 to 8. It's your own estimate, and nothing depends on it.",
+    "input_label": "My estimate"
+  },
+  "questionnaire": {
+    "title": "About the tutor in this part",
+    "intro": "For the part you just finished, how true is each statement for you?"
+  },
+  "part_transition": {
+    "eyebrow": "Part 1 complete",
+    "title": "Halfway there",
+    "paragraphs": [
+      "Take a short break if you like: stand up, stretch, have some water.",
+      "Part 2 is a new topic, and the tutor opens its hints differently. It starts with an untimed lesson."
+    ],
+    "timer_note": "Nothing is timed until you start Part 2's first check.",
+    "button": "Begin Part 2"
+  },
+  "explanations": {
+    "title": "A few quick choices",
+    "intro": "Everything here is optional. Pick what fits best, or skip.",
+    "hint_reason": {
+      "text": "What was the main reason you first opened a hint?",
+      "options": [
+        { "code": "start", "label": "To get started" },
+        { "code": "stuck", "label": "I got stuck" },
+        { "code": "check", "label": "To check my approach" },
+        { "code": "curious", "label": "To see what was available" },
+        { "code": "accidental", "label": "I opened it by accident" },
+        { "code": "other", "label": "Another reason" },
+        { "code": "unsure", "label": "I don't remember" }
+      ]
+    },
+    "no_hint_reason": {
+      "text": "What was the main reason you didn't open a hint?",
+      "options": [
+        { "code": "unnoticed", "label": "I didn't notice the hints" },
+        { "code": "unclear", "label": "I wasn't sure how to open one" },
+        { "code": "enough", "label": "I had enough information" },
+        { "code": "independent", "label": "I wanted to work it out myself" },
+        { "code": "time", "label": "I ran out of time" },
+        { "code": "other", "label": "Another reason" },
+        { "code": "unsure", "label": "I don't remember" }
+      ]
+    },
+    "interface_preference": {
+      "text": "Which would you prefer for another topic?",
+      "options": [
+        { "code": "system", "label": "Open hints in order" },
+        { "code": "learner", "label": "Choose any level" },
+        { "code": "neither", "label": "Neither" },
+        { "code": "equal", "label": "No preference" },
+        { "code": "unsure", "label": "Unsure" }
+      ]
+    },
+    "comment": {
+      "text": "Anything else about the experience?",
+      "hint": "Optional. Please leave out names or other identifying details.",
+      "max_length": 500
+    },
+    "_note": "Stable choice codes confirmed with methodology lead."
+  },
+  "debrief": {
+    "title": "About this study",
+    "paragraphs": [
+      "The study compares two ways of offering help. In one part, each request opened the next hint in order. In the other, you could open any of the four levels. Both tutors used the same prepared hints for each exercise.",
+      "We compare the first and final checks to see what students learn with each way of receiving help. We also compare estimated and actual scores and look at how students used the tutor.",
+      "If you want to withdraw your records, contact any member of the study team below with your study code and session identifier before the course ends. Only the project team and the course instructor can access the records, and they are deleted when the course ends.",
+      "Please wait until the study is finished before sharing the exercises or details of the tutor with other students."
+    ],
+    "comment_label": "",
+    "button": "Finish"
+  },
+  "header": {
+    "part": "Part {n} of {total}",
+    "start": "Getting started",
+    "end": "Wrapping up",
+    "progress": "Session progress",
+    "progress_value": "Step {n} of {total}",
+    "steps": {
+      "consent": "Welcome",
+      "background": "About you",
+      "tutorial": "Tutorial",
+      "pre_test": "First check",
+      "version_intro": "Meet the tutor",
+      "training": "Practice",
+      "prediction": "Your estimate",
+      "post_test": "Final check",
+      "questionnaire": "About the tutor",
+      "break": "Short break",
+      "debrief": "About this study",
+      "done": "Finished"
+    }
+  },
+  "ui": {
+    "problem_headings": {
+      "tutorial": "Practice problem (does not count)",
+      "pre_test": "First check",
+      "training": "Practice",
+      "post_test": "Final check"
+    },
+    "tutorial_note": "",
+    "no_help": "On your own · the reference is available",
+    "example_label": "Example",
+    "time_left": "Time left",
+    "timer_warning": "Less than 30 s",
+    "timer_danger": "Less than 10 s",
+    "timer_one_minute": "1 minute left",
+    "timer_ten_seconds": "10 seconds left",
+    "blank_placeholder": "…",
+    "run_button": "Run",
+    "running": "Running...",
+    "run_shortcut": "Ctrl or ⌘ + Enter",
+    "run_output_title": "Output on the example",
+    "run_error_title": "Error",
+    "fill_all_blanks": "Fill in all 4 blanks before running.",
+    "submit_button": "Submit",
+    "submitting": "Saving…",
+    "confirm_one": "1 blank is empty. Submit anyway?",
+    "confirm_many": "{n} blanks are empty. Submit anyway?",
+    "extension_button": "+1 minute",
+    "extension_note": "",
+    "extension_used": "",
+    "quiz_heading": "Questions",
+    "quiz_hint": "One answer per question · arrow keys change the answer",
+    "quiz_confirm_one": "1 question is still open. Submit anyway?",
+    "quiz_confirm_many": "{n} questions are still open. Submit anyway?",
+    "confirm_submit": "Submit anyway",
+    "confirm_cancel": "Keep working",
+    "submitted": "Saved.",
+    "timeout_submitted": "Time ended on the previous page. Your choices were saved.",
+    "start_button": "Start",
+    "continue_button": "Continue",
+    "answer_all": "Please answer every question before continuing.",
+    "required_note": "Every rating is needed.",
+    "missing_answer": "Please answer this one.",
+    "connection_problem": "Connection problem. Retrying…"
+  },
+  "protection": {
+    "fullscreen_banner": "Full screen is off. The study is easier to follow in full screen.",
+    "fullscreen_button": "Go full screen"
+  }
+}

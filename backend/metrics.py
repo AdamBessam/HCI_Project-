@@ -15,6 +15,7 @@ LEGACY_PROTOCOL = "legacy-unversioned"
 MEASUREMENT_VERSION = "block-metrics-v1"
 MCQ_MEASUREMENT_VERSION = "dual-domain-block-metrics-v1"
 INTERACTIVE_MEASUREMENT_VERSION = "interactive-block-metrics-v2"
+VISUAL_MEASUREMENT_VERSION = "visual-block-metrics-v3"
 FULL_SOLUTION = 4
 SOLVED_SCORE = 100
 IMI_ITEMS = tuple(f"imi_pc_{i}" for i in range(1, 8))
@@ -355,13 +356,16 @@ def step_answers(step_type, plan, responses, skipped):
 
 
 def measurement_version(protocol_version: str) -> str:
-    return {config.MCQ_PROTOCOL: MCQ_MEASUREMENT_VERSION,
-            config.INTERACTIVE_PROTOCOL: INTERACTIVE_MEASUREMENT_VERSION}.get(protocol_version, MEASUREMENT_VERSION)
+    return {
+        config.MCQ_PROTOCOL: MCQ_MEASUREMENT_VERSION,
+        config.INTERACTIVE_PROTOCOL: INTERACTIVE_MEASUREMENT_VERSION,
+        config.VISUAL_PROTOCOL: VISUAL_MEASUREMENT_VERSION,
+    }.get(protocol_version, MEASUREMENT_VERSION)
 
 
 def block_rows(participant: Participant, attempts: list, responses: list, events: list) -> list[dict]:
     session = session_fields(participant)
-    interactive = session["protocol_version"] == config.INTERACTIVE_PROTOCOL
+    interactive = session["protocol_version"] in config.INTERACTIVE_PROTOCOLS
     mcq = session["protocol_version"] in config.MCQ_PROTOCOLS
     corrected = mcq or session["protocol_version"] == PAPER_PROTOCOL
     legacy = session["protocol_version"] == LEGACY_PROTOCOL or session["protocol_version"].startswith("legacy-")
@@ -379,7 +383,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         pre_form, post_form = None, None
         sequence_valid = None
         if mcq:
-            assignment = mcq_blocks(participant.order_letter, participant.rotation, interactive=interactive)
+            assignment = mcq_blocks(participant.order_letter, participant.rotation, protocol=session["protocol_version"])
             tutor, domain, pre_form, post_form = assignment[block_index - 1]
             objective_ids = {
                 "pre": [f"{domain}_pre_{pre_form}_page{page}" for page in (1, 2)],
@@ -481,7 +485,7 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         }
         rows.append(row)
     condition_set = {"system", "learner"} if mcq else {"answer_first", "system", "learner"}
-    domain_sets = (set(study_domains(interactive)),) if mcq else (set(PROBLEM_PREFIX), set(LEGACY_PROBLEM_PREFIX))
+    domain_sets = (set(study_domains(protocol=session["protocol_version"])),) if mcq else (set(PROBLEM_PREFIX), set(LEGACY_PROBLEM_PREFIX))
     session_complete = (
         participant.status == "completed" and not skipped and len(rows) == len(condition_set)
         and all(row["block_complete"] for row in rows)

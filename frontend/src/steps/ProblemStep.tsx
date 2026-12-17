@@ -247,7 +247,7 @@ export default function ProblemStep(props: Props) {
     </div>
   );
 
-  if (quiz && state.protocol_version === "interactive-mcq-v2") {
+  if (quiz && (state.protocol_version === "interactive-mcq-v2" || state.protocol_version === "visual-mcq-v3")) {
     const assessment = step.type === "pre_test" || step.type === "post_test";
     const heading = texts.problem_headings[step.type];
     const practiceNumber = /train(\d)$/.exec(problem.id)?.[1];

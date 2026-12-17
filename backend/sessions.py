@@ -415,9 +415,10 @@ def submit_other_step(db: Session, participant: Participant, data: dict) -> None
     Raises questionnaires.InvalidAnswers (a ValueError) if answers are missing or out of range.
     """
     step = current_step(participant)
-    interactive = participant.protocol_version == config.INTERACTIVE_PROTOCOL
+    interactive = participant.protocol_version in config.INTERACTIVE_PROTOCOLS
     data = check_answers(step["type"], data, mcq=participant.protocol_version in config.MCQ_PROTOCOLS,
-                         interactive=interactive, context=answer_context(db, participant, step) if interactive else None)
+                         interactive=interactive, context=answer_context(db, participant, step) if interactive else None,
+                         protocol=participant.protocol_version)
     db.add(
         StepResponse(
             participant_id=participant.id,
@@ -643,11 +644,12 @@ def store_client_events(db: Session, participant: Participant, events: list[dict
         payload = event.get("payload") or {}
         if event["type"] == "lesson_replay":
             lesson = []
-            if participant.protocol_version == config.INTERACTIVE_PROTOCOL and step_index is not None:
+            allowed_contexts = ("lesson",) if participant.protocol_version == config.VISUAL_PROTOCOL else LESSON_REPLAY_CONTEXTS
+            if participant.protocol_version in config.INTERACTIVE_PROTOCOLS and step_index is not None:
                 observed = participant.plan[step_index]
                 if observed["block_index"] and step_index <= participant.current_step:
                     lesson = [entry.id for entry in study_banks()[observed["subtopic"]].lesson if entry.play]
-            if payload.get("step") not in lesson or payload.get("context") not in LESSON_REPLAY_CONTEXTS:
+            if payload.get("step") not in lesson or payload.get("context") not in allowed_contexts:
                 continue
             payload = {"step": payload["step"], "context": payload["context"]}
         if event["type"] in {"reference_opened", "reference_closed", "hint_revisited"}:
@@ -688,7 +690,8 @@ def public_problem(problem: Problem) -> dict:
             "id": problem.id, "kind": "quiz", "title": problem.title, "statement": problem.statement,
             "questions": [{"prompt": q.prompt, "options": q.options,
                            **({"id": q.id, "option_ids": q.option_ids} if q.id else {}),
-                           **({"visual": q.visual} if q.visual else {})} for q in problem.questions],
+                           **({"visual": q.visual} if q.visual else {}),
+                           **({"option_visuals": q.option_visuals} if q.option_visuals else {})} for q in problem.questions],
             "skeleton": "", "example_call": "", "example_result": "", "example_note": None,
             **({"visual": problem.visual} if problem.visual else {}),
         }
@@ -715,7 +718,8 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
     deadline = deadline_ms(participant, db)
     checked_at = now_ms()
     mcq = participant.protocol_version in config.MCQ_PROTOCOLS
-    interactive = participant.protocol_version == config.INTERACTIVE_PROTOCOL
+    interactive = participant.protocol_version in config.INTERACTIVE_PROTOCOLS
+    visual = participant.protocol_version == config.VISUAL_PROTOCOL
     state = {
         "status": participant.status,
         "session_key": participant.session_key,
@@ -754,7 +758,9 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
             state["domain"] = bank.id
             state["reference"] = bank.reference.model_dump()
             if interactive:
-                state["lesson"] = bank.public_lesson()
+                # visual-mcq-v3 keeps the reference drawer rules-only during checks and practice.
+                if not visual or step["type"] == "reference_intro":
+                    state["lesson"] = bank.public_lesson()
                 if step["type"] == "prediction":
                     state["post_items"] = answer_context(db, participant, step)["post_items"]
     if step["problem_id"] is not None:

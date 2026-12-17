@@ -52,22 +52,31 @@ def assign(n: int, subtopics=SUBTOPICS) -> tuple[str, int, list[tuple[str, str]]
 
 V1_DOMAINS = ("genetics", "transmissions")
 INTERACTIVE_DOMAINS = ("compression", "transmissions")  # interactive-mcq-v2
+VISUAL_DOMAINS = ("image-processing", "topography")  # visual-mcq-v3
 DOMAINS = V1_DOMAINS  # dual-domain-mcq-v1 (kept under its original name)
-ALL_MCQ_DOMAINS = frozenset(V1_DOMAINS + INTERACTIVE_DOMAINS)
+ALL_MCQ_DOMAINS = frozenset(V1_DOMAINS + INTERACTIVE_DOMAINS + VISUAL_DOMAINS)
 MCQ_ORDERS = ("A", "B", "C", "D")
 FORM_ROTATIONS = tuple(range(4))
 
 
-def study_domains(interactive=None):
+def study_domains(interactive=None, *, protocol=None):
     """The two domains of a multiple-choice protocol. None follows the running protocol."""
     from backend import config
 
+    if protocol is not None:
+        if protocol == config.VISUAL_PROTOCOL:
+            return VISUAL_DOMAINS
+        if protocol == config.INTERACTIVE_PROTOCOL:
+            return INTERACTIVE_DOMAINS
+        return V1_DOMAINS
     if interactive is None:
+        if config.PROTOCOL_VERSION == config.VISUAL_PROTOCOL:
+            return VISUAL_DOMAINS
         interactive = config.INTERACTIVE
     return INTERACTIVE_DOMAINS if interactive else V1_DOMAINS
 
 
-def mcq_blocks(order_letter: str, rotation: int, *, interactive=None):
+def mcq_blocks(order_letter: str, rotation: int, *, interactive=None, protocol=None):
     """(tutor, domain, pre form, post form) for each block.
 
     Orders A and B start with the first domain, A and C with the system tutor. Rotation bit 0 sets the first
@@ -75,7 +84,7 @@ def mcq_blocks(order_letter: str, rotation: int, *, interactive=None):
     """
     if order_letter not in MCQ_ORDERS or rotation not in FORM_ROTATIONS:
         raise ValueError("The multiple-choice study uses orders A–D and form rotations 0–3.")
-    domain_ids = study_domains(interactive)
+    domain_ids = study_domains(interactive, protocol=protocol)
     order = MCQ_ORDERS.index(order_letter)
     tutors = ("learner", "system") if order & 1 else ("system", "learner")
     domains = domain_ids[::-1] if order & 2 else domain_ids

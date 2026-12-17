@@ -319,7 +319,34 @@ def main() -> int:
     parser.add_argument("--texts", default=str(TEXTS_PATH), help="texts file to check")
     parser.add_argument("--prompts", default=str(PROMPTS_PATH), help="LLM prompts file to check")
     parser.add_argument("--dual-domain", type=Path, help="directory with genetics.json and transmissions.json")
+    parser.add_argument("--interactive", type=Path, help="schemaVersion 3 topic bank JSON or directory of banks")
     args = parser.parse_args()
+
+    if args.interactive is not None:
+        from backend.scenes import Domain3, check_bank_assets
+
+        target = args.interactive
+        paths = [target] if target.is_file() else sorted(target.glob("*.json"))
+        if not paths:
+            print(f"ERROR    no JSON bank found at {target}")
+            return 1
+        errors = 0
+        for path in paths:
+            try:
+                bank = Domain3.model_validate_json(path.read_text(encoding="utf-8"))
+                make_problems({bank.id: bank})
+            except (OSError, ValueError) as exc:
+                print(f"ERROR    {path.name}: {exc}")
+                errors += 1
+                continue
+            asset_errors = check_bank_assets(bank, path.parent)
+            for err in asset_errors:
+                print(f"ERROR    {err}")
+                errors += 1
+            if not asset_errors:
+                sizes = ", ".join(str(len(ex.questions)) for ex in bank.training)
+                print(f"OK       {bank.id} (schema 3): {len(bank.lesson)} lesson steps, 8+8 items, training counts {sizes}, {len(bank.referenced_assets())} asset(s)")
+        return 1 if errors else 0
 
     if args.dual_domain is not None:
         try:

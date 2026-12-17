@@ -260,16 +260,25 @@ class Domain2(Domain):
 
 
 def scene(value):
-    return value.model_dump(mode="json", exclude_none=True) if value is not None else None
+    return value.model_dump(mode="json", exclude_none=True, by_alias=True) if value is not None else None
 
 
-def load_banks(directory: Path, *, interactive=None):
+def load_banks(directory: Path, *, interactive=None, protocol=None):
     """Both domain banks of a multiple-choice protocol. None follows the running protocol."""
-    if interactive is None:
-        interactive = config.INTERACTIVE
-    model = Domain2 if interactive else Domain
+    from backend.scenes import Domain3
+
+    if protocol is None and interactive is None:
+        protocol = config.PROTOCOL_VERSION
+    if protocol == config.VISUAL_PROTOCOL:
+        model = Domain3
+        domains = study_domains(protocol=protocol)
+    else:
+        if interactive is None:
+            interactive = protocol == config.INTERACTIVE_PROTOCOL if protocol is not None else config.INTERACTIVE
+        model = Domain2 if interactive else Domain
+        domains = study_domains(interactive)
     banks = {}
-    for domain_id in study_domains(interactive):
+    for domain_id in domains:
         path = directory / f"{domain_id}.json"
         try:
             bank = model.model_validate_json(path.read_text(encoding="utf-8"))
@@ -287,7 +296,8 @@ def make_problems(banks):
     def add(problem_id, bank, role, title, prompt, items, hints=None, visual=None, hint_media=None):
         questions = [item.quiz_question() for item in items]
         for question, item in zip(questions, items):
-            question.visual = scene(getattr(item, "visual", None))
+            if question.visual is None and getattr(item, "visual", None) is not None:
+                question.visual = scene(getattr(item, "visual", None))
         problems[problem_id] = Problem(
             id=problem_id, subtopic=bank.id, role=role, kind="quiz", title=title, statement=prompt,
             questions=questions, hints=hints, reference_blanks=[q.allowed_answers[q.answer] for q in questions],
@@ -301,14 +311,23 @@ def make_problems(banks):
                 for role in ("pre", "post"):
                     add(f"{bank.id}_{role}_{form}_page{page}", bank, role, bank.title, "", items[start:start + 4])
         for number, exercise in enumerate(bank.training, start=1):
+            hint_list = exercise.normalized_hints() if hasattr(exercise, "normalized_hints") else exercise.hints
             media = {}
-            for hint in exercise.hints:
+            for hint in hint_list:
+                entry = {}
                 if getattr(hint, "focus", None):
-                    media[str(hint.level)] = {"focus": hint.focus}
-                elif getattr(hint, "visual", None):
-                    media[str(hint.level)] = {"visual": scene(hint.visual)}
-            add(f"{bank.id}_train{number}", bank, "train", exercise.title, exercise.prompt, exercise.questions,
-                {str(hint.level): hint.text for hint in exercise.hints}, scene(getattr(exercise, "visual", None)),
+                    entry["focus"] = list(hint.focus)
+                if getattr(hint, "visual", None):
+                    entry["visual"] = scene(hint.visual)
+                if getattr(hint, "play", None):
+                    entry["play"] = hint.play
+                if getattr(hint, "options", None):
+                    entry["options"] = hint.options
+                if entry:
+                    media[str(hint.level)] = entry
+            body = exercise.body_text if hasattr(exercise, "body_text") else exercise.prompt
+            add(f"{bank.id}_train{number}", bank, "train", exercise.title, body, exercise.questions,
+                {str(hint.level): hint.text for hint in hint_list}, scene(getattr(exercise, "visual", None)),
                 media)
     return problems
 

@@ -1,5 +1,5 @@
 // Shapes of the JSON exchanged with the backend (see backend/sessions.py build_state).
-import type { LessonStep, Scene } from "./visuals/types";
+import type { FocusTarget, LessonStep, Play, Scene } from "./visuals/types";
 
 export type StepType =
   | "consent"
@@ -53,10 +53,12 @@ export interface PublicProblem {
 }
 
 export interface RevealedHint {
-  level: number; // 1 get started, 2 steps, 3 similar example, 4 solution
+  level: number; // 1 get started, 2 method, 3 similar example, 4 solution
   text: string;
-  focus?: number[]; // interactive-mcq-v2: parts of the exercise scene this hint points at
-  visual?: Scene; // interactive-mcq-v2: a separate example scene
+  focus?: FocusTarget[]; // parts of the exercise scene this hint points at
+  visual?: Scene; // a separate example, general method diagram, or L4 solution strip
+  play?: Play;
+  options?: Record<string, unknown>;
 }
 
 /** Training steps only. The server sends only revealed hints. */

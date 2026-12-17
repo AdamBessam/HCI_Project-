@@ -47,20 +47,42 @@ export function HintBody({ text }: { text: string }) {
 }
 
 function HintScene({ hint, exerciseScene, fresh }: { hint: RevealedHint; exerciseScene?: Scene; fresh: boolean }) {
-  if (hint.focus && exerciseScene) {
+  if (hint.focus && exerciseScene && !hint.visual) {
     return (
       <figure className="hint-figure">
         <figcaption>In this exercise</figcaption>
-        <SceneView scene={exerciseScene} mode="situation" focus={hint.focus} size="small" />
+        <SceneView
+          scene={exerciseScene}
+          mode={hint.play === "spot" ? "explain" : "situation"}
+          play={hint.play === "spot" ? "spot" : undefined}
+          focus={hint.focus}
+          size="small"
+        />
       </figure>
     );
   }
   if (hint.visual) {
-    // Level 2 may carry a general method diagram (no numbers of this exercise or of the example); level 3 an example.
+    const isExample = hint.level === 2 || hint.level === 3;
+    const caption = hint.level === 1
+      ? "In this exercise"
+      : hint.level === 2
+        ? "The method, in general · not this exercise"
+        : hint.level === 3
+          ? "Example · not this exercise"
+          : "This exercise, worked through";
     return (
-      <figure className="hint-figure example">
-        <figcaption>{hint.level === 2 ? "The method, in general · not this exercise" : "Example · not this exercise"}</figcaption>
-        <SceneView scene={hint.visual} mode="explain" play={defaultPlay(hint.visual)} autoPlay={fresh} startAtEnd={!fresh} size="small" />
+      <figure className={`hint-figure${isExample ? " example" : ""}`}>
+        <figcaption>{caption}</figcaption>
+        <SceneView
+          key={`${hint.level}-${hint.play ?? "def"}`}
+          scene={hint.visual}
+          mode="explain"
+          play={hint.play ?? defaultPlay(hint.visual)}
+          options={hint.options}
+          autoPlay={fresh}
+          startAtEnd={!fresh}
+          size="small"
+        />
       </figure>
     );
   }
@@ -69,7 +91,16 @@ function HintScene({ hint, exerciseScene, fresh }: { hint: RevealedHint; exercis
     return (
       <figure className="hint-figure">
         <figcaption>This exercise, worked through</figcaption>
-        <SceneView scene={exerciseScene} mode="explain" play={defaultPlay(exerciseScene)} autoPlay={fresh} startAtEnd={!fresh} size="small" />
+        <SceneView
+          key={`sol-${hint.play ?? "def"}`}
+          scene={exerciseScene}
+          mode="explain"
+          play={hint.play ?? defaultPlay(exerciseScene)}
+          options={hint.options}
+          autoPlay={fresh}
+          startAtEnd={!fresh}
+          size="small"
+        />
       </figure>
     );
   }
@@ -134,9 +165,10 @@ export default function Tutor(props: Props) {
 
   const levels = mode === "answer_first" ? [4] : LEVELS;
   const allOpen = levels.every((level) => opened.has(level));
+  const activeHint = expanded !== null ? opened.get(expanded) ?? null : null;
 
   return (
-    <aside className="tutor" aria-label={texts.title} data-area="hints">
+    <aside className={`tutor${activeHint ? " has-active-hint" : ""}`} aria-label={texts.title} data-area="hints">
       <TutorHead texts={texts} mode={mode} />
       {failed && <p className="tutor-error" role="alert"><Icon name="alert" size={16} /> {errorText}</p>}
 
@@ -169,20 +201,32 @@ export default function Tutor(props: Props) {
                     <span className="level-state locked-state"><Icon name="lock" size={14} /> {(texts.locked ?? "Opens after level {n}").replace("{n}", String(level - 1))}</span>
                   </div>
                 )}
-                {hint && isOpen && (
-                  <div className="hint-body" id={`hint-body-${level}`} tabIndex={-1}>
-                    <HintBody text={hint.text} />
-                    <HintScene hint={hint} exerciseScene={exerciseScene} fresh={fresh === level} />
-                  </div>
-                )}
               </li>
             );
           })}
         </ol>
-        <p className="tutor-foot" aria-live="polite">
-          {allOpen ? (mode === "answer_first" ? texts.solution_shown : texts.all_shown) : revealed.length === 0 ? texts.empty[mode] : ""}
-        </p>
+        {!activeHint && (
+          <p className="tutor-foot" aria-live="polite">
+            {allOpen ? (mode === "answer_first" ? texts.solution_shown : texts.all_shown) : revealed.length === 0 ? texts.empty[mode] : ""}
+          </p>
+        )}
       </div>
+
+      {activeHint && (
+        <div className="tutor-active-hint" aria-live="polite">
+          <div className="hint-body" id={`hint-body-${activeHint.level}`} tabIndex={-1}>
+            <p className="hint-active-label">
+              <span className="level-number" aria-hidden="true">{activeHint.level}</span>
+              <strong>{texts.level_labels[activeHint.level]}</strong>
+            </p>
+            <HintBody text={activeHint.text} />
+            <HintScene hint={activeHint} exerciseScene={exerciseScene} fresh={fresh === activeHint.level} />
+          </div>
+          {allOpen && (
+            <p className="tutor-foot">{mode === "answer_first" ? texts.solution_shown : texts.all_shown}</p>
+          )}
+        </div>
+      )}
     </aside>
   );
 }

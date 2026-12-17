@@ -37,13 +37,50 @@
   --color-danger: #ff7c86; /* timer below 10 s, connection problems, missing answers */
   --color-danger-soft: #331619;
 
-  /* --- scenes: pixels and gears --- */
+  /* --- scenes: pixels, gears, images and terrain --- */
   --color-pixel-black: #111317;
   --color-pixel-white: #f3f0e8;
   --color-pixel-grid: #4a5260;
   --color-gear: #2d333c;
   --color-gear-edge: #8a93a1;
   --color-gear-back: #1e2329;
+
+  /* --- topic accents (rendering contract: teal, amber, violet, rose) --- */
+  --color-teal: #5ed8c4;
+  --color-teal-soft: #10282a;
+  --color-amber: #f0be62;
+  --color-amber-soft: #2b2214;
+  --color-violet: #bba4ff;
+  --color-violet-soft: #1f1a33;
+  --color-rose: #ffa3b1;
+  --color-rose-soft: #2e1a1f;
+
+  /* --- data tokens: topographic maps (contrast-verified over muted relief) --- */
+  --relief-0: #2f4b47;
+  --relief-1: #3b5a4a;
+  --relief-2: #4e6a4c;
+  --relief-3: #677853;
+  --relief-4: #83875d;
+  --relief-5: #9f9568;
+  --relief-6: #b7a57b;
+  --relief-7: #cbb994;
+  --relief-8: #ddd0b5;
+  --map-paper: #191b1e;
+  --map-contour: rgba(214, 190, 150, 0.56);
+  --map-contour-index: rgba(232, 208, 166, 0.95);
+  --map-contour-tinted: rgba(236, 222, 196, 0.8);
+  --map-contour-index-tinted: rgba(246, 236, 214, 0.95);
+  --map-label: #ecd8b4;
+  --map-water: #1f3a52;
+  --map-water-line: #8ec5ff;
+  --flow: #8ec5ff;
+  --route-1: #ff8a65;
+  --route-2: #8ec5ff;
+  --route-3: #e3cf6a;
+  --route-4: #8fd19e;
+  --map-mark: #f3efe6;
+  --map-focus: #ffffff;
+  --image-focus: #ffbe68;
 
   /* --- historical code problems (paper-aligned-v1) --- */
   --color-blank: #26221a;

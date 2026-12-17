@@ -170,12 +170,12 @@ def check_explanations(data: dict, branches: dict[int, str]) -> dict:
     return answers
 
 
-def check_answers(step_type: str, data: dict, *, mcq=False, interactive=False, context=None) -> dict:
+def check_answers(step_type: str, data: dict, *, mcq=False, interactive=False, context=None, protocol=None) -> dict:
     """The cleaned answers to store for a screen (unknown fields are dropped).
 
     Raises InvalidAnswers if something is missing or out of range. `context` carries what the server knows about
-    the session for the interactive-mcq-v2 rules: the lesson's animated steps, the post-test length and the hint
-    branches.
+    the session for the interactive-mcq-v2 / visual-mcq-v3 rules: the lesson's animated steps, the post-test length
+    and the hint branches.
     """
     if interactive:
         mcq = True
@@ -186,7 +186,7 @@ def check_answers(step_type: str, data: dict, *, mcq=False, interactive=False, c
         categories = list(study_copy()["background"]["familiarity_options"])
         return {"prior_exposure": choice_answer(data, "prior_exposure", ["yes", "no", "unsure"]),
                 **{f"know_{domain}": choice_answer(data, f"know_{domain}", categories)
-                   for domain in study_domains(interactive)}}
+                   for domain in study_domains(interactive if protocol is None else None, protocol=protocol)}}
     if mcq and step_type == "reference_intro" and data.get("ready") is not True:
         raise InvalidAnswers("Confirm you are ready to start the pre-test.")
     if mcq and step_type == "reference_intro":
