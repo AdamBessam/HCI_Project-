@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="444" height="218" viewBox="0 0 444 218">
+<rect width="444" height="218" fill="#f3f7fa" rx="8"/>
+<g text-anchor="middle" font-family="sans-serif" font-size="14" fill="#11334a">
+<text x="222.0" y="22">Wheel 1 turns counterclockwise</text>
+<circle cx="80" cy="110" r="24" fill="#154d63" stroke="#11334a" stroke-width="2"/>
+<text x="80" y="116" fill="white" font-size="18" font-weight="bold">1</text>
+<text x="80" y="204">12 teeth</text>
+<circle cx="152" cy="110" r="48" fill="#dae8ed" stroke="#11334a" stroke-width="2"/>
+<text x="152" y="116" fill="#11334a" font-size="18" font-weight="bold">2</text>
+<text x="152" y="204">24 teeth</text>
+<path d="M 200 110 h 140" stroke="#11334a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="270" y="98">Same rod</text>
+<circle cx="364" cy="110" r="24" fill="#dae8ed" stroke="#11334a" stroke-width="2"/>
+<text x="364" y="116" fill="#11334a" font-size="18" font-weight="bold">3</text>
+<text x="364" y="204">12 teeth</text>
+</g></svg>

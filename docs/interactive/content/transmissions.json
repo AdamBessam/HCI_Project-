@@ -1,0 +1,501 @@
+{
+  "schemaVersion": 2,
+  "id": "transmissions",
+  "title": "Turning a toy windmill",
+  "reference": {
+    "title": "Quick reference",
+    "sections": [
+      {
+        "title": "Look from the front",
+        "body": "Clockwise follows a clock hand. Counterclockwise goes the other way. Touching teeth reverse direction."
+      },
+      {
+        "title": "Count turns",
+        "body": "The same number of teeth pass on both sides of a contact. Twice as many teeth means half as many turns. Half as many means twice as many turns."
+      },
+      {
+        "title": "Follow the connection",
+        "body": "A middle wheel adds a second contact, so the two ends turn the same way. In a chain of touching wheels, only the end sizes set the overall speed. Wheels fixed to the same rod (axle) turn together, whatever their sizes."
+      }
+    ]
+  },
+  "lesson": [
+    {
+      "title": "Turn the handle",
+      "text": "Can you make a toy windmill turn backwards? Each toothed wheel is a gear. Turn the handle clockwise. Its teeth push down where the wheels meet, so the blades turn counterclockwise.",
+      "visual": {
+        "kind": "gears",
+        "teeth": [
+          18,
+          18
+        ],
+        "direction": "clockwise",
+        "links": [
+          "touch"
+        ],
+        "turns": 1
+      },
+      "action": "Front view. Label Handle and Blades. Show a clock face briefly. Drag Handle one turn. Pause after a quarter turn to show both touching edges moving down, then finish. Reverse on rewind."
+    },
+    {
+      "title": "Slow the blades",
+      "text": "Put 36 teeth on the blade wheel. Two turns of the 18-tooth handle move 36 teeth past the contact. That gives the blades one turn in the opposite direction.",
+      "visual": {
+        "kind": "gears",
+        "teeth": [
+          18,
+          36
+        ],
+        "direction": "clockwise",
+        "links": [
+          "touch"
+        ],
+        "turns": 2
+      },
+      "action": "Run one handle turn per tap. Track a dot on each rim. Show blade counter at half a turn, then one."
+    },
+    {
+      "title": "Add a wheel",
+      "text": "The middle wheel turns opposite the handle. The blades turn opposite the middle wheel. The handle and blades now turn the same way. Their sizes still give two turns for one.",
+      "visual": {
+        "kind": "gears",
+        "teeth": [
+          18,
+          18,
+          36
+        ],
+        "direction": "clockwise",
+        "links": [
+          "touch",
+          "touch"
+        ],
+        "turns": 2
+      },
+      "action": "Insert Middle between Handle and Blades. Show direction arrows in order. Play two handle turns. Switch Middle to 36 teeth, move centres apart and replay with the same end counts."
+    },
+    {
+      "title": "Use a rod",
+      "text": "The rod through the centre is an axle. Both wheels are fixed to it. When one turns once, the other turns once in the same direction, even though it is smaller.",
+      "visual": {
+        "kind": "gears",
+        "teeth": [
+          36,
+          18
+        ],
+        "direction": "counterclockwise",
+        "links": [
+          "axle"
+        ],
+        "turns": 1
+      },
+      "action": "Show aligned centres in front and back layers. Separate the layers in a side inset to expose the labelled rod. Keep the same front view for both arrows. Rotate both markers together once."
+    }
+  ],
+  "forms": {
+    "X": [
+      {
+        "id": "MX01",
+        "prompt": "Which way do wheels 2 and 3 turn, in that order?",
+        "options": [
+          {
+            "id": "A",
+            "text": "Both clockwise"
+          },
+          {
+            "id": "B",
+            "text": "Clockwise then counterclockwise"
+          },
+          {
+            "id": "C",
+            "text": "Counterclockwise then clockwise"
+          },
+          {
+            "id": "D",
+            "text": "Both counterclockwise"
+          }
+        ],
+        "correctOptionId": "C",
+        "visual": {
+          "kind": "gears",
+          "teeth": [
+            12,
+            24,
+            24
+          ],
+          "direction": "clockwise",
+          "links": [
+            "touch",
+            "touch"
+          ]
+        }
+      },
+      {
+        "id": "MX02",
+        "prompt": "How many turns does wheel 2 make while wheel 1 makes the turns shown?",
+        "options": [
+          {
+            "id": "A",
+            "text": "2"
+          },
+          {
+            "id": "B",
+            "text": "4"
+          },
+          {
+            "id": "C",
+            "text": "6"
+          },
+          {
+            "id": "D",
+            "text": "8"
+          }
+        ],
+        "correctOptionId": "A",
+        "visual": {
+          "kind": "gears",
+          "teeth": [
+            12,
+            24
+          ],
+          "direction": "counterclockwise",
+          "links": [
+            "touch"
+          ],
+          "turns": 4
+        }
+      },
+      {
+        "id": "MX03",
+        "prompt": "A label says wheel 3 turns clockwise at the same speed as wheel 1. What needs correcting?",
+        "options": [
+          {
+            "id": "A",
+            "text": "Direction only"
+          },
+          {
+            "id": "B",
+            "text": "Speed only"
+          },
+          {
+            "id": "C",
+            "text": "Both"
+          },
+          {
+            "id": "D",
+            "text": "Nothing"
+          }
+        ],
+        "correctOptionId": "B",
+        "visual": {
+          "kind": "gears",
+          "teeth": [
+            12,
+            24,
+            12
+          ],
+          "direction": "counterclockwise",
+          "links": [
+            "touch",
+            "axle"
+          ]
+        }
+      },
+      {
+        "id": "MX04",
+        "prompt": "Replace wheel 3 and move its centre so the teeth still touch. How many teeth give it exactly 2 turns for the input shown?",
+        "options": [
+          {
+            "id": "A",
+            "text": "6"
+          },
+          {
+            "id": "B",
+            "text": "12"
+          },
+          {
+            "id": "C",
+            "text": "18"
+          },
+          {
+            "id": "D",
+            "text": "24"
+          }
+        ],
+        "correctOptionId": "D",
+        "visual": {
+          "kind": "gears",
+          "teeth": [
+            12,
+            18,
+            18
+          ],
+          "direction": "clockwise",
+          "links": [
+            "touch",
+            "touch"
+          ],
+          "turns": 4
+        }
+      }
+    ],
+    "Y": [
+      {
+        "id": "MY01",
+        "prompt": "Which way do wheels 2 and 3 turn, in that order?",
+        "options": [
+          {
+            "id": "A",
+            "text": "Both clockwise"
+          },
+          {
+            "id": "B",
+            "text": "Clockwise then counterclockwise"
+          },
+          {
+            "id": "C",
+            "text": "Counterclockwise then clockwise"
+          },
+          {
+            "id": "D",
+            "text": "Both counterclockwise"
+          }
+        ],
+        "correctOptionId": "B",
+        "visual": {
+          "kind": "gears",
+          "teeth": [
+            24,
+            12,
+            12
+          ],
+          "direction": "counterclockwise",
+          "links": [
+            "touch",
+            "touch"
+          ]
+        }
+      },
+      {
+        "id": "MY02",
+        "prompt": "How many turns does wheel 2 make while wheel 1 makes the turns shown?",
+        "options": [
+          {
+            "id": "A",
+            "text": "1"
+          },
+          {
+            "id": "B",
+            "text": "2"
+          },
+          {
+            "id": "C",
+            "text": "3"
+          },
+          {
+            "id": "D",
+            "text": "4"
+          }
+        ],
+        "correctOptionId": "D",
+        "visual": {
+          "kind": "gears",
+          "teeth": [
+            32,
+            16
+          ],
+          "direction": "clockwise",
+          "links": [
+            "touch"
+          ],
+          "turns": 2
+        }
+      },
+      {
+        "id": "MY03",
+        "prompt": "A label says wheel 3 turns clockwise at the same speed as wheel 1. What needs correcting?",
+        "options": [
+          {
+            "id": "A",
+            "text": "Direction only"
+          },
+          {
+            "id": "B",
+            "text": "Speed only"
+          },
+          {
+            "id": "C",
+            "text": "Both"
+          },
+          {
+            "id": "D",
+            "text": "Nothing"
+          }
+        ],
+        "correctOptionId": "A",
+        "visual": {
+          "kind": "gears",
+          "teeth": [
+            16,
+            32,
+            32
+          ],
+          "direction": "clockwise",
+          "links": [
+            "axle",
+            "touch"
+          ]
+        }
+      },
+      {
+        "id": "MY04",
+        "prompt": "Replace wheel 3 and move its centre so the teeth still touch. How many teeth give it exactly 2 turns for the input shown?",
+        "options": [
+          {
+            "id": "A",
+            "text": "18"
+          },
+          {
+            "id": "B",
+            "text": "24"
+          },
+          {
+            "id": "C",
+            "text": "12"
+          },
+          {
+            "id": "D",
+            "text": "48"
+          }
+        ],
+        "correctOptionId": "C",
+        "visual": {
+          "kind": "gears",
+          "teeth": [
+            24,
+            18,
+            18
+          ],
+          "direction": "counterclockwise",
+          "links": [
+            "touch",
+            "touch"
+          ],
+          "turns": 1
+        }
+      }
+    ]
+  },
+  "training": [
+    {
+      "id": "MT",
+      "title": "Check a toy lift",
+      "prompt": "A handle on wheel 1 drives a toy lift on wheel 4. Wheels 2 and 3 are fixed to one rod.",
+      "visual": {
+        "kind": "gears",
+        "teeth": [
+          12,
+          24,
+          18,
+          36
+        ],
+        "direction": "counterclockwise",
+        "links": [
+          "touch",
+          "axle",
+          "touch"
+        ],
+        "turns": 8
+      },
+      "questions": [
+        {
+          "id": "MT1",
+          "prompt": "How does wheel 3 turn?",
+          "options": [
+            {
+              "id": "A",
+              "text": "8 turns clockwise"
+            },
+            {
+              "id": "B",
+              "text": "4 turns counterclockwise"
+            },
+            {
+              "id": "C",
+              "text": "4 turns clockwise"
+            },
+            {
+              "id": "D",
+              "text": "8 turns counterclockwise"
+            }
+          ],
+          "correctOptionId": "C"
+        },
+        {
+          "id": "MT2",
+          "prompt": "How does wheel 4 turn?",
+          "options": [
+            {
+              "id": "A",
+              "text": "2 turns counterclockwise"
+            },
+            {
+              "id": "B",
+              "text": "4 turns clockwise"
+            },
+            {
+              "id": "C",
+              "text": "2 turns clockwise"
+            },
+            {
+              "id": "D",
+              "text": "4 turns counterclockwise"
+            }
+          ],
+          "correctOptionId": "A"
+        }
+      ],
+      "hints": [
+        {
+          "level": 1,
+          "title": "Locate the rod",
+          "text": "Find the two wheels held together by the rod. Imagine a pencil mark at the top of each. Can one mark move ahead of the other?",
+          "focus": [
+            2,
+            3
+          ]
+        },
+        {
+          "level": 2,
+          "title": "Trace two things",
+          "text": "First follow direction. Reverse at touching teeth and keep the direction along the rod. Then start again with turns. At each contact, check which wheel has more teeth."
+        },
+        {
+          "level": 3,
+          "title": "Try a different lift",
+          "text": "Here wheel 1 turns once clockwise. Wheel 2 has half as many teeth, so it turns twice counterclockwise. Wheel 3 copies those two turns on the rod. Wheels 3 and 4 are equal, so wheel 4 turns twice clockwise.",
+          "visual": {
+            "kind": "gears",
+            "teeth": [
+              24,
+              12,
+              18,
+              18
+            ],
+            "direction": "clockwise",
+            "links": [
+              "touch",
+              "axle",
+              "touch"
+            ],
+            "turns": 1
+          }
+        },
+        {
+          "level": 4,
+          "title": "Follow the bucket",
+          "text": "Wheel 1 makes 8 counterclockwise turns. Wheel 2 has twice as many teeth, so it makes 4 clockwise turns. The rod gives wheel 3 those same 4 clockwise turns. Wheel 4 has twice as many teeth as wheel 3, so it makes 2 counterclockwise turns."
+        }
+      ]
+    }
+  ]
+}
