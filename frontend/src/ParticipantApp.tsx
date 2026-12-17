@@ -15,7 +15,8 @@ import DebriefStep from "./steps/DebriefStep";
 import Header from "./steps/Header";
 import PredictionStep from "./steps/PredictionStep";
 import ProblemStep from "./steps/ProblemStep";
-import Reference from "./steps/Reference";
+import Reference, { ReferenceIntro } from "./steps/Reference";
+import ExplanationsStep from "./steps/ExplanationsStep";
 import QuestionnaireStep from "./steps/QuestionnaireStep";
 import { Message } from "./steps/SimpleSteps";
 import { useStepCountdown } from "./steps/Timer";
@@ -172,6 +173,12 @@ export default function ParticipantApp({ token, logger }: Props) {
       case "background":
         return <BackgroundStep key={key} token={token} stepIndex={key} texts={currentTexts.background}
           information={information} mcq={mcq} guide={currentTexts.guide} ui={ui} onSubmit={submitAnswers} />;
+      case "reference_intro":
+        return <ReferenceIntro key={key} reference={currentState.reference!} stepIndex={key} logger={logger}
+          onStart={() => submitAnswers({ ready: true })} />;
+      case "explanations":
+        return <ExplanationsStep key={key} token={token} stepIndex={key} prompts={currentTexts.explanations}
+          domains={currentState.domain_titles!} onSubmit={submitAnswers} />;
       case "tutorial":
       case "pre_test":
       case "training":
@@ -245,7 +252,8 @@ export default function ParticipantApp({ token, logger }: Props) {
         {retrying && <div className="banner">{ui.connection_problem}</div>}
         {!state.problem && submissionStatus && <p className="notice" role="status">{submissionStatus}</p>}
         {!state.problem && lastSubmission && <p className="step-feedback" role="status">{lastSubmission}</p>}
-        {!state.problem && state.reference && <Reference reference={state.reference} />}
+        {!state.problem && state.reference && state.step.type !== "reference_intro" &&
+          <Reference key={`reference-${state.step.index}`} reference={state.reference} logger={logger} stepIndex={state.step.index} />}
         {renderStep()}
       </main>
       {toast}

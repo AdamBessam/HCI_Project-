@@ -51,6 +51,7 @@ PROTOCOL_VERSION = os.environ.get("STUDY_PROTOCOL", MCQ_PROTOCOL)
 if PROTOCOL_VERSION not in {PAPER_PROTOCOL, MCQ_PROTOCOL}:
     raise ValueError(f"Unknown study protocol: {PROTOCOL_VERSION}")
 STUDY_CONTENT_DIR = Path(os.environ.get("STUDY_CONTENT_DIR", CONTENT_DIR / "dual-domain"))
+ALLOCATION_SEED = int(os.environ["ALLOCATION_SEED"]) if "ALLOCATION_SEED" in os.environ else None
 SYNTHETIC_CONTENT = _flag("STUDY_SYNTHETIC", "false")
 
 # The subprocess mode is for tests and trusted local examples only.

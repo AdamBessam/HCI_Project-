@@ -95,6 +95,8 @@ def no_answers(data: dict) -> dict:
 CHECKS = {
     "consent": check_consent,
     "background": check_background,
+    "reference_intro": no_answers,
+    "explanations": no_answers,
     "version_intro": no_answers,
     "prediction": check_prediction,
     "questionnaire": check_questionnaire,
@@ -109,11 +111,19 @@ def check_answers(step_type: str, data: dict, *, mcq=False) -> dict:
     Raises InvalidAnswers if something is missing or out of range.
     """
     if mcq and step_type == "background":
-        return {f"know_{domain}": choice_answer(data, f"know_{domain}", FAMILIARITY_VALUES) for domain in DOMAINS}
+        categories = list(study_copy()["background"]["familiarity_options"])
+        return {"prior_exposure": choice_answer(data, "prior_exposure", ["yes", "no", "unsure"]),
+                **{f"know_{domain}": choice_answer(data, f"know_{domain}", categories) for domain in DOMAINS}}
+    if mcq and step_type == "reference_intro" and data.get("ready") is not True:
+        raise InvalidAnswers("Confirm you are ready to start the pre-test.")
+    if mcq and step_type == "reference_intro":
+        return {"ready": True}
     answers = CHECKS[step_type](data)
-    if mcq and step_type in ("questionnaire", "debrief"):
-        for item in study_copy()[step_type].get("explanatory", []):
-            key = item["id"]
+    if mcq and step_type == "explanations":
+        prompts = study_copy()["explanations"]
+        keys = [f"part{part}_{item['id']}" for part in (1, 2) for item in prompts["per_part"]]
+        keys.extend(item["id"] for item in prompts["overall"])
+        for key in keys:
             answer = data.get(key, "")
             if not isinstance(answer, str) or len(answer) > MAX_COMMENT_LENGTH:
                 raise InvalidAnswers(f"'{key}' must be text of at most {MAX_COMMENT_LENGTH} characters.")

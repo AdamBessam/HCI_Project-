@@ -1,7 +1,7 @@
 {
   "consent": {
     "paragraphs": [
-      "You are invited to take part in a study about how students learn with a tutor. The topics are Mendelian genetics and mechanical gear transmissions.",
+      "You are invited to take part in a study about how students learn with a tutor. The topics are Mendelian genetics and mechanical gear transmissions. Allow about 45 minutes for the session, including breaks and instructions.",
       "There are two parts. In each part, you will take a timed multiple-choice pre-test on your own, complete two practice exercises with optional tutor help, predict your post-test score, take a timed post-test on your own, and answer questions about the tutor.",
       "The app saves your answers and comments, scores, timing, tutor requests and logs of actions such as leaving the study window, attempting to paste or pressing PrintScreen. These records are linked to a study code and session identifier. The app does not ask for your name. Please leave names and contact details out of your answers and comments.",
       "Taking part is voluntary. You can stop at any time without giving a reason. Tell the experimenter if you want to stop or request withdrawal of your data. Keep the study code and session identifier if you want the team to locate your records later.",
@@ -17,9 +17,10 @@
       "transmissions": "Mechanical gear transmissions"
     },
     "familiarity_options": {
-      "never_heard": "I have never studied it",
-      "heard": "I have studied it a little",
-      "used": "I have studied it in some depth"
+      "never_heard": "Never studied",
+      "heard": "Seen but not practised",
+      "used": "Practised",
+      "comfortable": "Comfortable solving similar problems"
     }
   },
   "guide": {
@@ -28,8 +29,9 @@
       {
         "heading": "In each part",
         "steps": [
+          "Read the topic reference without a time limit. Select Start pre-test when you are ready.",
           "Take an eight-question pre-test on your own. There are two pages of four questions, with two minutes per page.",
-          "Read the tutor instructions and the topic reference.",
+          "Read the tutor instructions.",
           "Complete two practice exercises. You have three minutes for each. You can ask the tutor for help if you want.",
           "Predict your score on the post-test.",
           "Take an eight-question post-test on your own. It uses the same timing as the pre-test.",
@@ -52,11 +54,11 @@
         ]
       }
     ],
-    "next": "The first pre-test timer starts when you select “Start Part 1 pre-test”. Ask the experimenter about the instructions before starting.",
-    "button": "Start Part 1 pre-test"
+    "next": "Next, read the first topic reference at your own pace. You choose when to start the pre-test.",
+    "button": "Read the first topic reference"
   },
   "version_intro": {
-    "system": "Each request reveals the next hint, starting with a small hint and ending with the full solution. You can ask for the next hint immediately whenever you want."
+    "system": "Each request reveals the next level in order, from orientation to the complete solution. You can ask for the next level immediately."
   },
   "prediction": {
     "unit_instruction": "Next you will answer eight questions on your own. Each correct answer counts for 12.5%. Enter your expected score as a whole number from 0 to 100.",
@@ -66,7 +68,8 @@
     "paragraphs": [
       "You can take a two-minute break before you continue.",
       "Part 2 covers a new topic with a different tutor. It starts with a timed pre-test on your own."
-    ]
+    ],
+    "timer_note": "Part 2 opens with an untimed reference. You choose when to start the pre-test."
   },
   "debrief": {
     "paragraphs": [
@@ -74,16 +77,21 @@
       "We compare pre-test and post-test scores to see what students learn with each way of receiving help. We also compare predicted and actual scores and examine how students used the tutor.",
       "If you want to withdraw your records, contact any member of the study team below with your study code and session identifier before the course ends. Only the project team and the course instructor can access the records, and they are deleted when the course ends.",
       "Please wait until the study is finished before sharing the exercises or details of the tutor with other students."
-    ],
-    "explanatory": [
-      {
-        "id": "interface_preference",
-        "text": "If you were learning a third topic, would you prefer to open hints in order, choose any hint level, or have no preference? What makes you say that?"
-      }
     ]
   },
   "questionnaire": {
-    "explanatory": [
+    "intro": "For the part you just finished, how true is each statement for you?"
+  },
+  "tutor": {
+    "level_labels": {
+      "1": "Orientation",
+      "2": "Approach",
+      "3": "Worked example",
+      "4": "Complete solution"
+    }
+  },
+  "explanations": {
+    "per_part": [
       {
         "id": "help_seeking",
         "text": "Think about the first time you opened a hint in this part. What made you open it then? If you did not open a hint, what made you continue without one?"
@@ -91,6 +99,12 @@
       {
         "id": "perceived_usefulness",
         "text": "Which part of the help, if any, changed what you did next? If you did not use any hints, you can say so."
+      }
+    ],
+    "overall": [
+      {
+        "id": "interface_preference",
+        "text": "If you were learning a third topic, would you prefer to open hints in order, choose any hint level, or have no preference? What makes you say that?"
       }
     ]
   }

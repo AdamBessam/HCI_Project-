@@ -22,6 +22,7 @@ interface Props {
 export default function VersionIntroStep({ version, text, tutorTexts, workspaceInstructions, transition, onContinue }: Props) {
   const [busy, setBusy] = useState(false);
   const preview = descriptions[version];
+  const sequence = version === "answer_first" ? preview.sequence : Object.values(tutorTexts.level_labels);
 
   return (
     <section className="card narrow intro">
@@ -36,9 +37,9 @@ export default function VersionIntroStep({ version, text, tutorTexts, workspaceI
             <div><dt>Control in practice</dt><dd>{preview.action}</dd></div>
             <div>
               <dt>{version === "system" ? "Reveal order" : "Available help"}</dt>
-              <dd>{preview.sequence.join(version === "system" ? " → " : " · ")}</dd>
+              <dd>{sequence.join(version === "system" ? " → " : " · ")}</dd>
             </div>
-            <div><dt>Example response</dt><dd>{preview.result}</dd></div>
+            <div><dt>Example response</dt><dd>{preview.result.replace("Small hint", sequence[0])}</dd></div>
           </dl>
         </div>
       </figure>

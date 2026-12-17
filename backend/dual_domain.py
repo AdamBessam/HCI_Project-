@@ -141,15 +141,16 @@ def participant_texts(legacy_path, overlay_path):
 
     texts = load_texts(legacy_path)
     for section, overrides in load_texts(overlay_path).items():
-        texts[section].update(overrides)
-    for section, reserved in (("questionnaire", {"manip_check", *(item["id"] for item in texts["questionnaire"]["items"])}),
-                              ("debrief", {"comment"})):
-        for prompt in texts[section].get("explanatory", []):
+        texts.setdefault(section, {}).update(overrides)
+    texts["header"]["steps"].update(reference_intro="Topic reference", explanations="Optional questions")
+    for group in ("per_part", "overall"):
+        seen = set()
+        for prompt in texts["explanations"][group]:
             key, text = prompt.get("id"), prompt.get("text")
             if (not isinstance(key, str) or re.fullmatch(r"[a-z][a-z0-9_]*", key) is None
-                    or key in reserved or not isinstance(text, str) or not text.strip()):
-                raise ValueError(f"{section}: invalid or duplicate explanatory prompt {key!r}")
-            reserved.add(key)
+                    or key in seen or not isinstance(text, str) or not text.strip()):
+                raise ValueError(f"{group}: invalid or duplicate explanatory prompt {key!r}")
+            seen.add(key)
     return texts
 
 

@@ -245,15 +245,18 @@ export default function ProblemStep(props: Props) {
             )}
           </header>
 
-          {state.reference && <Reference reference={state.reference} />}
-          {problem.statement && <StatementText text={problem.statement} />}
+          {state.reference && <Reference reference={state.reference} logger={logger} stepIndex={step.index} />}
+          {!quiz && problem.statement && <StatementText text={problem.statement} />}
           {quiz ? (
             <>
               <div className="editor-label">
                 <h2>{texts.quiz_heading}</h2>
-                <span>{texts.quiz_hint}</span>
+                <span>{answers.length - emptyBlanks} of {answers.length} answered · Scroll for all questions</span>
               </div>
-              <QuizQuestions questions={problem.questions ?? []} answers={answers} disabled={submitting} onChange={changeAnswer} />
+              <div className="question-scroll" tabIndex={0} role="region" aria-label="Exercise questions">
+                {problem.statement && <StatementText text={problem.statement} />}
+                <QuizQuestions questions={problem.questions ?? []} answers={answers} disabled={submitting} onChange={changeAnswer} />
+              </div>
             </>
           ) : (
             <>
@@ -352,6 +355,10 @@ export default function ProblemStep(props: Props) {
             tutor={tutor}
             answers={answers}
             quiz={quiz}
+            onRevisit={(level) => {
+              logger.log("hint_revisited", step.index, { level });
+              void logger.flush();
+            }}
             texts={tutorTexts}
             errorText={texts.connection_problem}
             disabled={submitting}

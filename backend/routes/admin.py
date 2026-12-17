@@ -211,7 +211,8 @@ def create_session(body: NewSessionRequest, request: Request, db: Session = Depe
             participant = sessions.create_participant(db, number, body.order_letter, body.rotation, is_pilot=body.is_pilot)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        if (participant.order_letter, participant.rotation) != (default_order, default_rotation):
+        scheduled = participant.protocol_version == config.MCQ_PROTOCOL and not participant.is_pilot
+        if not scheduled and (participant.order_letter, participant.rotation) != (default_order, default_rotation):
             payload = {
                 "action": "set_assignment",
                 "default_order_letter": default_order,

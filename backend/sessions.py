@@ -16,10 +16,10 @@ from sqlmodel import Session, func, select
 
 from backend import config
 from backend.content import NUM_BLANKS, Problem
-from backend.counterbalance import assign, assign_mcq, blocks_for, mcq_blocks
+from backend.counterbalance import assign, assign_mcq, blocks_for, mcq_blocks, study_cell
 from backend.db import begin_write, now_ms
 from backend.dual_domain import study_banks, study_problems
-from backend.models import Attempt, Event, Participant, ParticipantNumber, StepResponse
+from backend.models import Attempt, Event, Participant, ParticipantNumber, StepResponse, StudyAllocation
 from backend.plan import build_mcq_plan, build_plan
 from backend.provenance import session_provenance
 from backend.questionnaires import check_answers
@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 # Event types the browser is allowed to send. All other events are logged by the server itself.
 # The last 6 are the screenshot and copy protection (SPEC §4.1); focus_lost / focus_back replace visibility_changed.
 CLIENT_EVENT_TYPES = {
-    "problem_shown", "blank_changed",
+    "problem_shown", "blank_changed", "reference_opened", "reference_closed", "hint_revisited",
     "copy_attempt", "paste_blocked", "focus_lost", "focus_back", "screenshot_key", "fullscreen_exit",
 }
 
@@ -178,10 +178,27 @@ def create_participant(
     elif number < next_available:
         raise ValueError(f"Participant numbers cannot be reused. Next available number is {next_available}.")
     mcq = config.PROTOCOL_VERSION == config.MCQ_PROTOCOL
-    default_order, default_rotation, _ = (assign_mcq if mcq else assign)(number)
+    time_scale = config.TIME_SCALE if time_scale is None else time_scale
+    is_pilot = is_pilot or time_scale != 1.0 or (mcq and config.SYNTHETIC_CONTENT)
+    allocation = {}
+    if mcq and not is_pilot:
+        if order_letter is not None or rotation is not None:
+            raise ValueError("Only pilots can override the shuffled study assignment.")
+        sequence = db.get(StudyAllocation, config.MCQ_PROTOCOL)
+        if sequence is None:
+            seed = config.ALLOCATION_SEED if config.ALLOCATION_SEED is not None else secrets.randbits(62)
+            sequence = StudyAllocation(protocol=config.MCQ_PROTOCOL, seed=seed)
+            db.add(sequence)
+        elif config.ALLOCATION_SEED is not None and sequence.seed != config.ALLOCATION_SEED:
+            raise ValueError("ALLOCATION_SEED differs from the seed recorded for this study.")
+        sequence.last_slot += 1
+        default_order, default_rotation = study_cell(sequence.seed, sequence.last_slot)
+        allocation = {"seed": sequence.seed, "slot": sequence.last_slot,
+                      "planned_order": default_order, "planned_rotation": default_rotation}
+    else:
+        default_order, default_rotation, _ = (assign_mcq if mcq else assign)(number)
     order_letter = default_order if order_letter is None else order_letter
     rotation = default_rotation if rotation is None else rotation
-    time_scale = config.TIME_SCALE if time_scale is None else time_scale
     if mcq:
         assignment = mcq_blocks(order_letter, rotation)
         blocks = [(tutor, domain) for tutor, domain, _, _ in assignment]
@@ -189,7 +206,6 @@ def create_participant(
     else:
         blocks = blocks_for(order_letter, rotation)
         plan = build_plan(blocks, time_scale)
-    is_pilot = is_pilot or time_scale != 1.0 or (mcq and config.SYNTHETIC_CONTENT)
     provenance = session_provenance(plan, time_scale, is_pilot)
     remember_number(db, number)
 
@@ -216,7 +232,7 @@ def create_participant(
         "session_created",
         {
             "order_letter": order_letter, "rotation": rotation, "blocks": blocks, "time_scale": time_scale,
-            "protocol_version": participant.protocol_version, "is_pilot": participant.is_pilot,
+            "protocol_version": participant.protocol_version, "is_pilot": participant.is_pilot, **allocation,
         },
     )
     return participant
@@ -587,6 +603,20 @@ def store_client_events(db: Session, participant: Participant, events: list[dict
         if not (isinstance(step_index, int) and 0 <= step_index < len(participant.plan)):
             step_index = None
         payload = event.get("payload") or {}
+        if event["type"] in {"reference_opened", "reference_closed", "hint_revisited"}:
+            if participant.protocol_version != config.MCQ_PROTOCOL or step_index is None:
+                continue
+            observed = participant.plan[step_index]
+            if not observed["block_index"] or step_index > participant.current_step:
+                continue
+            if event["type"] == "hint_revisited":
+                level = payload.get("level")
+                reveals = step_events(db, participant, step_index, "help_requested")
+                if type(level) is not int or not any(e.payload["level_shown"] == level for e in reveals):
+                    continue
+                payload = {"level": level}
+            else:
+                payload = {}
         if event["type"] == "blank_changed":
             # Use server receipt time. Client timestamps are only for analysis.
             if (step_index != participant.current_step or not draft_open
@@ -659,6 +689,8 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
     }
     if mcq:
         state["block_count"] = len(participant.blocks)
+        if step["type"] == "explanations":
+            state["domain_titles"] = [study_banks()[domain].title for _, domain in participant.blocks]
         state["step"].update({key: step[key] for key in ("page",) if key in step})
         if step["block_index"] is not None:
             bank = study_banks()[step["subtopic"]]

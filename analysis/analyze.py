@@ -285,10 +285,14 @@ def load_mcq_data(dump, selected, release_flow, completeness):
         key = release_row["session_key"]
         blocks = grouped[key]
         complete = len(blocks) == 2 and all(row["session_complete"] for row in blocks)
+        # A missing secondary response must not discard an otherwise usable pair of gains.
+        paired = (len(blocks) == 2 and {row["version"] for row in blocks} == set(CENTRAL_PAIR)
+                  and all(row["learning_gain"] is not None and row["session_status"] == "completed"
+                          and not row["session_admin_skip_count"] for row in blocks))
         reason = release_row["release_status"]
         if key in selected:
-            reason = "included" if complete == (completeness == "complete") else "other_completeness"
-        flow.append({**release_row, "session_complete": complete, "disposition": reason,
+            reason = "included" if paired == (completeness == "complete") else "other_completeness"
+        flow.append({**release_row, "session_complete": complete, "paired_gains": paired, "disposition": reason,
                      "order_letter": blocks[0]["order_letter"] if blocks else None,
                      "rotation": blocks[0]["rotation"] if blocks else None})
         if reason == "included":
@@ -297,12 +301,57 @@ def load_mcq_data(dump, selected, release_flow, completeness):
     return included, flow
 
 
+def mcq_tests(blocks):
+    measures = ("learning_gain", "time_gain_s", "gap", "perceived_control")
+    rows = []
+    for measure in measures:
+        table = by_participant(blocks, measure, CENTRAL_PAIR)
+        differences = table[:, 0] - table[:, 1]
+        # Compare integer IMI sums and millisecond times before deciding whether the SD is zero.
+        units = {"perceived_control": 7, "time_gain_s": 1000}.get(measure, 2)
+        ticks = np.rint(differences * units)
+        if np.allclose(ticks, differences * units, rtol=0, atol=1e-8):
+            differences = ticks / units
+        n = len(differences)
+        estimate = float(differences.mean()) if n else NAN
+        sd = float(differences.std(ddof=1)) if n > 1 else NAN
+        row = dict(measure=measure, test="paired t", n=n, system_mean=table[:, 0].mean() if n else NAN,
+                   learner_mean=table[:, 1].mean() if n else NAN, mean_difference=estimate, paired_sd=sd,
+                   ci_low=NAN, ci_high=NAN, statistic=NAN, df=NAN, p=NAN, p_holm=NAN,
+                   positive=None, negative=None, ties=None, note="")
+        if n < 2:
+            row["note"] = "Fewer than two pairs"
+        elif np.ptp(differences) == 0:
+            row.update(paired_sd=0, ci_low=estimate, ci_high=estimate, note="Constant paired difference, t test skipped")
+        else:
+            error = sd / math.sqrt(n)
+            margin = stats.t.ppf(.975, n - 1) * error
+            statistic = estimate / error
+            row.update(ci_low=estimate - margin, ci_high=estimate + margin, statistic=statistic,
+                       df=n - 1, p=2 * stats.t.sf(abs(statistic), n - 1))
+        rows.append(row)
+    secondary = rows[1:]
+    adjusted = holm([row["p"] if math.isfinite(row["p"]) else 1.0 for row in secondary])
+    for row, value in zip(secondary, adjusted):
+        if math.isfinite(row["p"]):
+            row["p_holm"] = value
+
+    gains = by_participant(blocks, "learning_gain", CENTRAL_PAIR)
+    positive = int(sum(gains[:, 0] > gains[:, 1]))
+    negative = int(sum(gains[:, 0] < gains[:, 1]))
+    nonzero = positive + negative
+    sign = dict.fromkeys(rows[0])
+    sign.update(measure="learning_gain", test="exact sign", n=nonzero, positive=positive, negative=negative,
+                ties=len(gains) - nonzero, p=stats.binomtest(positive, nonzero, .5).pvalue if nonzero else NAN,
+                note="Two-sided, excluding ties")
+    return [*rows, sign]
+
+
 def write_mcq_analysis(blocks, destination):
     write_csv(destination / "descriptives.csv", describe(blocks, MCQ_MEASURES, CENTRAL_PAIR))
     pairs = paired_rows(blocks, MCQ_PAIRED, CENTRAL_PAIR)
     write_csv(destination / "participant_pairs.csv", pairs)
-    results = [wilcoxon_test(by_participant(blocks, measure, CENTRAL_PAIR), *CENTRAL_PAIR, measure)
-               for measure in MCQ_PAIRED]
+    results = mcq_tests(blocks)
     write_csv(destination / "tests.csv", results)
     exposure = [spearman_test([row for row in blocks if row["version"] == version
                                and math.isfinite(row["full_solution_share"]) and math.isfinite(row["learning_gain"])],
@@ -320,7 +369,11 @@ def write_mcq_analysis(blocks, destination):
         "Time gain is pre minus post, in seconds, summed over the two submitted pages. "
         "It includes pages submitted at the time limit. See form_quality.csv for timeout counts. "
         "Signed calibration is predicted minus actual post-test percentage.\n\n"
-        "The paired comparisons use system minus learner. Treat them as exploratory pending pilot calibration. "
+        "Paired effects use system minus learner. The primary two-sided paired t-test uses α = .05. "
+        "The exact sign test excludes ties. The three secondary tests use Holm adjustment with a placeholder "
+        "of 1 for skipped tests. All confidence intervals are unadjusted 95% intervals. "
+        "See tests.csv for the paired estimates, sample sizes and test results. "
+        "Reference opening and closing events indicate visibility. They cannot establish reading time. "
         "Full-solution exposure is participant-selected, so its association with gain is descriptive.\n",
         encoding="utf-8",
     )

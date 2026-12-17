@@ -46,7 +46,7 @@ export default function BackgroundStep({ texts, information, token, stepIndex, g
   const techniques = Object.entries(texts.techniques); // [key, name]
   const yearsValue = parseYears(years);
   const unknownTechniques = techniques.map(([key]) => key).filter((key) => !known[key]);
-  const complete = unknownTechniques.length === 0 && (mcq || (yearsValue !== null && pythonLevel !== null && aiUse !== null));
+  const complete = unknownTechniques.length === 0 && (mcq ? !!known.prior_exposure : (yearsValue !== null && pythonLevel !== null && aiUse !== null));
 
   const levelOptions: [number, string][] = [1, 2, 3, 4, 5].map((level) => {
     if (level === 1) return [level, `1 (${texts.python_level_min})`];
@@ -66,7 +66,7 @@ export default function BackgroundStep({ texts, information, token, stepIndex, g
     return <ConsentStep {...information} onReturn={() => setView("background")} />;
   }
   if (view === "guide") {
-    const answers: Record<string, unknown> = mcq ? {} : { years_programming: yearsValue, python_level: pythonLevel, ai_use: aiUse };
+    const answers: Record<string, unknown> = mcq ? { prior_exposure: known.prior_exposure } : { years_programming: yearsValue, python_level: pythonLevel, ai_use: aiUse };
     for (const [key] of techniques) answers[`know_${key}`] = known[key];
     return <GuideStep texts={guide} onBack={() => setView("background")} onContinue={() => void onSubmit(answers)} />;
   }
@@ -127,6 +127,14 @@ export default function BackgroundStep({ texts, information, token, stepIndex, g
           </div>
         ))}
       </Question>
+
+      {mcq && <Question label="Have you taken part in a pilot or seen these study materials before?"
+        missing={showMissing && !known.prior_exposure} missingText={ui.missing_answer}>
+        <ChoiceButtons name="prior_exposure" label="Prior exposure"
+          options={[["no", "No"], ["yes", "Yes"], ["unsure", "Unsure"]]}
+          value={known.prior_exposure ?? null}
+          onChange={(value) => update((old) => ({ ...old, known: { ...old.known, prior_exposure: value } }))} />
+      </Question>}
 
       {!mcq && <Question label={texts.ai_use_label} missing={showMissing && aiUse === null} missingText={ui.missing_answer}>
         <ChoiceButtons

@@ -20,7 +20,7 @@ from backend.questionnaires import TECHNIQUES
 
 EXPORT_SCHEMA_VERSION = "research-export-v1"
 GRADING_COLUMNS = ["scorer_version", "grading_context", "review_reasons", "score_provisional"]
-BACKGROUND_FIELDS = ["years_programming", "python_level"] + [f"know_{t}" for t in TECHNIQUES] + ["ai_use", "know_genetics", "know_transmissions"]
+BACKGROUND_FIELDS = ["years_programming", "python_level"] + [f"know_{t}" for t in TECHNIQUES] + ["ai_use", "know_genetics", "know_transmissions", "prior_exposure"]
 
 PARTICIPANT_COLUMNS = (
     [*SESSION_COLUMNS, "number", "order_letter", "rotation"]

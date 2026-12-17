@@ -3,6 +3,8 @@
 export type StepType =
   | "consent"
   | "background"
+  | "reference_intro"
+  | "explanations"
   | "tutorial"
   | "pre_test"
   | "version_intro"
@@ -84,6 +86,7 @@ export interface TopicReference {
 export interface SessionState {
   block_count?: number;
   domain_title?: string;
+  domain_titles?: string[];
   reference?: TopicReference;
   status: "created" | "in_progress" | "completed";
   session_key: string;
@@ -289,6 +292,10 @@ export interface TutorTexts {
 }
 
 export interface Texts {
+  explanations: {
+    per_part: { id: string; text: string }[];
+    overall: { id: string; text: string }[];
+  };
   ui: UiTexts;
   header: HeaderTexts;
   protection: ProtectionTexts;

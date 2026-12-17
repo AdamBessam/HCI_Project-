@@ -22,6 +22,7 @@ export function phaseLabel(step: Step, texts: HeaderTexts, problemId?: string): 
 }
 
 export function PartPhases({ step }: { step: Step }) {
+  if (step.type === "reference_intro") return null;
   const current = PART_PHASES.findIndex(([type]) => type === step.type);
   return (
     <ol className="part-phases" aria-label="Phases in this part">
@@ -44,9 +45,11 @@ export function nextStep(step: Step, problemId?: string, mcq = false): Transitio
     return { label: "Submit & start page 2", detail: "The next page has its own timer. This page is saved when you continue." };
   }
   if (mcq && step.type === "questionnaire" && step.block_index === 2) {
-    return { label: "Save & open debrief", detail: "Next is an untimed debrief and optional comment." };
+    return { label: "Save & continue", detail: "Next are optional questions about both parts." };
   }
   switch (step.type) {
+    case "reference_intro": return { label: "Start pre-test", detail: "The two-minute timer for page 1 starts when you continue." };
+    case "explanations": return { label: "Continue to debrief", detail: "You can leave any of these questions blank." };
     case "consent": return { label: "I agree and continue", detail: "Next is an untimed questionnaire about your programming background." };
     case "background": return { label: "Review session guide", detail: "You’ll review the instructions before the tutorial timer starts." };
     case "tutorial": return { label: "Submit & start Part 1 pre-test", detail: "The pre-test timer starts when this submission is saved." };

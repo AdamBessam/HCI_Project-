@@ -70,6 +70,7 @@ export default function QuestionnaireStep({ texts, token, stepIndex, ui, transit
         <h1 tabIndex={-1} ref={pauseHeading}>{pause.title}</h1>
         {pause.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
         <p><strong>{pause.timer_note}</strong></p>
+        <button type="button" className="secondary" disabled={busy} onClick={() => setPaused(false)}>Back to review</button>
         <FormActions
           buttonLabel={pause.button}
           busy={busy}

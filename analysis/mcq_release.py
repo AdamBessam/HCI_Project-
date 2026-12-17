@@ -28,8 +28,12 @@ def invariants(provenance, measurement):
     runtime = provenance["runtime"]
     scale = duration(runtime["time_scale"], "time scale")
     duration(runtime["integrity_away_limit_s"], "integrity threshold")
+    additional = {}
+    if "reference_intro" in runtime["effective_time_limits_s"]:
+        additional = {"reference_intro": None, "explanations": None}
     if (runtime["base_time_limits_s"] != MCQ_TIME_LIMITS
             or runtime["effective_time_limits_s"] != {
+                **additional,
                 **{step: limit * scale for step, limit in MCQ_TIME_LIMITS.items()},
                 **dict.fromkeys(("consent", "background", "version_intro", "prediction", "questionnaire", "debrief", "done")),
             }
@@ -70,7 +74,8 @@ def validate_plan(session, experiment):
     assignment = mcq_blocks(session["order_letter"], session["rotation"])
     problems = {problem_id: SimpleNamespace(questions=[SimpleNamespace(id=item_id) for item_id, _ in items])
                 for problem_id, items in experiment["objective_keys"].items()}
-    if (session["plan"] != build_mcq_plan(assignment, problems, session["time_scale"])
+    original = "reference_intro" not in experiment["runtime"]["effective_time_limits_s"]
+    if (session["plan"] != build_mcq_plan(assignment, problems, session["time_scale"], original=original)
             or session["blocks"] != [[tutor, domain] for tutor, domain, _, _ in assignment]
             or session["provenance"]["data_origin"] != session["data_origin"]):
         raise ValueError("The session disagrees with its objective allocation, plan or data origin")
@@ -101,6 +106,17 @@ def reconcile(session, attempts, blocks, responses, events, items):
         if any(record.get(field) != session[field] for field in joins):
             raise ValueError("Record metadata disagrees with the session")
 
+    if not session["is_pilot"] and "reference_intro" in session["provenance"]["runtime"]["effective_time_limits_s"]:
+        from backend.counterbalance import study_cell
+
+        created = [event["payload"] for event in events if event["type"] == "session_created"]
+        if len(created) != 1:
+            raise ValueError("Missing or duplicate allocation event")
+        allocation = created[0]
+        cell = study_cell(allocation["seed"], allocation["slot"])
+        if (cell != (session["order_letter"], session["rotation"])
+                or cell != (allocation["planned_order"], allocation["planned_rotation"])):
+            raise ValueError("Study session disagrees with its shuffled allocation")
     grouped_events = {}
     tracked = {"problem_submission_pending", "attempt_graded", "problem_submitted"}
     for event in events:

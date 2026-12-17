@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from backend.counterbalance import FORM_ROTATIONS, MCQ_ORDERS, ORDERS, blocks_for, mcq_blocks  # noqa: E402
+from backend.counterbalance import ORDERS, blocks_for, mcq_blocks, shuffled_cells  # noqa: E402
 
 
 def schedule(seed, cycles=1):
@@ -35,16 +35,12 @@ def schedule(seed, cycles=1):
 
 
 def mcq_schedule(seed, cycles=1):
-    rng = random.Random(seed)
     rows = []
-    for cycle in range(1, cycles + 1):
-        cells = list(product(MCQ_ORDERS, FORM_ROTATIONS))
-        rng.shuffle(cells)
-        for order, rotation in cells:
-            blocks = mcq_blocks(order, rotation)
-            rows.append({"slot": len(rows) + 1, "cycle": cycle, "order_letter": order, "rotation": rotation,
-                         **{f"block_{i}": f"{tutor}/{domain}/{pre}→{post}"
-                            for i, (tutor, domain, pre, post) in enumerate(blocks, 1)}})
+    for slot, (order, rotation) in enumerate(shuffled_cells(seed, cycles), 1):
+        blocks = mcq_blocks(order, rotation)
+        rows.append({"slot": slot, "cycle": (slot - 1) // 16 + 1, "order_letter": order, "rotation": rotation,
+                     **{f"block_{i}": f"{tutor}/{domain}/{pre}→{post}"
+                        for i, (tutor, domain, pre, post) in enumerate(blocks, 1)}})
     return rows
 
 

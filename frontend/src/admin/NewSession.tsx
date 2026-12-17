@@ -39,7 +39,9 @@ export default function NewSession({ scaledTimers, refreshKey, onCreated }: Prop
     setBusy(true);
     setError("");
     try {
-      const session = await createSession(orderLetter, rotation, scaledTimers || isPilot);
+      const pilot = scaledTimers || isPilot || !!preview?.synthetic;
+      const scheduled = !!preview?.forms && !pilot;
+      const session = await createSession(scheduled ? null : orderLetter, scheduled ? null : rotation, pilot);
       setCreated(session);
       setCopied(false);
       setOrderLetter(null);
@@ -60,6 +62,9 @@ export default function NewSession({ scaledTimers, refreshKey, onCreated }: Prop
       {error && <p role="alert">{error}</p>}
       {preview && (
         <>
+          {preview.forms && !isPilot && !scaledTimers && !preview.synthetic ? (
+            <p>Study session {preview.code} will use the next concealed assignment.</p>
+          ) : <>
           <p>
             Next participant: <strong>{preview.code}</strong>. Default assignment for number {preview.number}: order{" "}
             {preview.default_order_letter}, rotation {preview.default_rotation}.
@@ -93,6 +98,7 @@ export default function NewSession({ scaledTimers, refreshKey, onCreated }: Prop
             </label>
           </div>
           <BlocksTable blocks={preview.blocks} forms={preview.forms} />
+          </>}
           <label>
             <input type="checkbox" checked={preview.synthetic || scaledTimers || isPilot} disabled={preview.synthetic || scaledTimers}
                    onChange={(event) => setIsPilot(event.target.checked)} />

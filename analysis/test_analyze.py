@@ -208,3 +208,30 @@ def test_primary_gain_option_swaps_primary_and_secondary(tmp_path):
     central = ("RQ1 learning gain", "system minus learner")
     assert tests["mean_post"][("RQ1 secondary matched post1", "system minus learner")]["p"] == tests["post1"][central]["p"]
     assert tests["post1"][("RQ1 secondary mean of both post-tests", "system minus learner")]["p"] == tests["mean_post"][central]["p"]
+
+
+def test_mcq_paired_effects_sign_and_holm():
+    blocks = []
+    gains = [0, 12.5, 25, -12.5, 50]
+    for index, total in enumerate([8, 13, 17, 25, 33]):
+        for version in ("system", "learner"):
+            system = version == "system"
+            blocks.append(dict(session_key=index, version=version,
+                               learning_gain=gains[index] if system else 0,
+                               perceived_control=(total + system) / 7,
+                               gap=(index + 2 if system else 0) if index else np.nan,
+                               time_gain_s=(index + .001 if system else index)))
+    primary, time, gap, choice, sign = analyze.mcq_tests(blocks)
+    expected = stats.ttest_1samp(gains, 0)
+    assert primary["mean_difference"] == np.mean(gains)
+    assert primary["paired_sd"] == pytest.approx(np.std(gains, ddof=1))
+    assert primary["p"] == pytest.approx(expected.pvalue)
+    assert (primary["ci_low"], primary["ci_high"]) == pytest.approx(expected.confidence_interval())
+    assert (sign["n"], sign["positive"], sign["negative"], sign["ties"]) == (4, 3, 1, 1)
+    assert sign["p"] == pytest.approx(.625)
+    assert gap["n"] == 4
+    assert gap["p_holm"] == pytest.approx(min(1, 3 * gap["p"]))
+    for constant in (choice, time):
+        assert constant["paired_sd"] == 0 and np.isnan(constant["statistic"])
+    assert choice["mean_difference"] == pytest.approx(1 / 7)
+    assert time["mean_difference"] == pytest.approx(.001)

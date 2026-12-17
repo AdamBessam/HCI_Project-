@@ -89,7 +89,7 @@ def build_plan(blocks, time_scale=1.0):
 MCQ_TIME_LIMITS = {"pre_test": 120, "post_test": 120, "training": 180}
 
 
-def build_mcq_plan(blocks, problems, time_scale=1.0):
+def build_mcq_plan(blocks, problems, time_scale=1.0, *, original=False):
     steps = [make_step("consent", time_scale), make_step("background", time_scale)]
     for index, (version, domain, pre_form, post_form) in enumerate(blocks, start=1):
         block = []
@@ -102,6 +102,8 @@ def build_mcq_plan(blocks, problems, time_scale=1.0):
                 step["question_ids"] = [question.id for question in problems[problem_id].questions]
             block.append({**step, **metadata})
 
+        if not original:
+            add("reference_intro")
         for page in (1, 2):
             add("pre_test", f"{domain}_pre_{pre_form}_page{page}", form=pre_form, page=page)
         add("version_intro")
@@ -112,6 +114,8 @@ def build_mcq_plan(blocks, problems, time_scale=1.0):
             add("post_test", f"{domain}_post_{post_form}_page{page}", form=post_form, page=page)
         add("questionnaire")
         steps += block
+    if not original:
+        steps.append(make_step("explanations", time_scale))
     steps += [make_step("debrief", time_scale), make_step("done", time_scale)]
     for index, step in enumerate(steps):
         step["index"] = index

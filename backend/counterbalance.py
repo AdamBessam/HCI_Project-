@@ -1,5 +1,8 @@
 """Counterbalancing: which tutor version and which subtopic each block gets (SPEC §5)."""
 
+import random
+from itertools import product
+
 VERSIONS = ["answer_first", "system", "learner"]
 SUBTOPICS = ["loops", "lists", "strings"]  # beginner topics since 16 Dec 2026
 LEGACY_SUBTOPICS = ["two_pointers", "sliding_window", "prefix_sums"]  # earlier builds
@@ -62,6 +65,22 @@ def mcq_blocks(order_letter: str, rotation: int):
     forms = {domain: ("Y", "X") if rotation & (1 << index) else ("X", "Y")
              for index, domain in enumerate(DOMAINS)}
     return [(tutor, domain, *forms[domain]) for tutor, domain in zip(tutors, domains)]
+
+
+def shuffled_cells(seed, cycles):
+    rng = random.Random(seed)
+    for _ in range(cycles):
+        cells = list(product(MCQ_ORDERS, FORM_ROTATIONS))
+        rng.shuffle(cells)
+        yield from cells
+
+
+def study_cell(seed, slot):
+    from itertools import islice
+
+    if slot < 1:
+        raise ValueError("Study slot must be positive.")
+    return next(islice(shuffled_cells(seed, (slot + 15) // 16), slot - 1, None))
 
 
 def assign_mcq(number):

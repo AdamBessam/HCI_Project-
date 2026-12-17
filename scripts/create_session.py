@@ -16,7 +16,7 @@ from sqlmodel import Session  # noqa: E402
 
 from backend import config  # noqa: E402
 from backend.counterbalance import FORM_ROTATIONS, MCQ_ORDERS, ORDERS  # noqa: E402
-from backend.db import create_tables, engine  # noqa: E402
+from backend.db import begin_write, create_tables, engine  # noqa: E402
 from backend.network import lan_ip  # noqa: E402
 from backend.sessions import create_participant  # noqa: E402
 
@@ -32,6 +32,7 @@ def main() -> int:
 
     create_tables()
     with Session(engine) as db:
+        begin_write(db)
         try:
             participant = create_participant(
                 db, number=args.number, order_letter=args.order, rotation=args.rotation, is_pilot=args.pilot

@@ -44,7 +44,7 @@ def test_mcq_allocation_preview_and_session_plan(client, mcq):
         preview = client.get("/api/admin/next-session").raise_for_status().json()
         result = client.post("/api/admin/sessions", json={}).raise_for_status().json()
         order, rotation, assignment = assign_mcq(number)
-        assert (result["order_letter"], result["rotation"], result["total_steps"]) == (order, rotation, 22)
+        assert (result["order_letter"], result["rotation"], result["total_steps"]) == (order, rotation, 25)
         assert result["forms"] == preview["forms"] == [{"pre": pre, "post": post} for _, _, pre, post in assignment]
         assert result["blocks"] == preview["blocks"] == [[tutor, domain] for tutor, domain, _, _ in assignment]
         assert len({tutor for tutor, *_ in assignment}) == len({row[1] for row in assignment}) == 2
@@ -104,15 +104,15 @@ def test_mcq_backup_recovery_timing_grading_and_exports(client, clock, mcq, monk
                 assert client.post(url(token, "help"), json={"step_index": index, "level": 1}).status_code == 409
                 assert client.post(url(token, "run"), json={"step_index": index, "answers": answers}).status_code == 409
                 clock.advance(15 if kind == "pre_test" else 10)
-            if index == 2:
+            if index == 3:
                 response = submit(client, token, index, answers=["A", "A", "D", "B"])
                 assert response.status_code == 503
                 # A refresh recovers the first accepted payload and the retry returns the saved reason.
                 current = state(client, token)
-                assert current["step"]["index"] == 3
+                assert current["step"]["index"] == 4
                 assert submit(client, token, index, answers=answers).json()["submit_reason"] == "submit"
                 continue
-            if index == 3:
+            if index == 4:
                 assert submit(client, token, index, answers=["D"]).status_code == 422
                 assert submit(client, token, index, answers=["oops"] * 4).status_code == 422
                 client.post(url(token, "events"), json={"events": [
@@ -127,12 +127,15 @@ def test_mcq_backup_recovery_timing_grading_and_exports(client, clock, mcq, monk
         else:
             data = dict(VALID_ANSWERS.get(kind, {}))
             if kind == "background":
-                data = {"know_genetics": "heard", "know_transmissions": "used"}
+                data = {"know_genetics": "heard", "know_transmissions": "used", "prior_exposure": "no"}
+            if kind == "reference_intro":
+                assert current["remaining_ms"] is None
+                assert submit(client, token, index, data={}).status_code == 422
+                data = {"ready": True}
             if kind == "prediction":
                 data = {"predicted": 75}
-            if kind == "questionnaire":
-                data["help_seeking"] = "At the start."
-            if kind == "debrief":
+            if kind == "explanations":
+                data["part1_help_seeking"] = "At the start."
                 data["interface_preference"] = "Choose a level."
             response = submit(client, token, index, data=data)
         current = response.raise_for_status().json()
@@ -211,3 +214,22 @@ def test_mcq_backup_recovery_timing_grading_and_exports(client, clock, mcq, monk
     assert analyze.main(["--data", str(tmp_path), "--out", str(tmp_path / "analysis"), "--cohort", "synthetic",
                          "--release", str(manifest_path)]) == 0
     assert "time_gain_s" in (tmp_path / "analysis" / "participant_pairs.csv").read_text()
+
+
+def test_shuffled_study_excludes_pilots_and_retired_slots(client, mcq, monkeypatch):
+    from analysis.allocation import mcq_schedule
+
+    login(client)
+    monkeypatch.setattr(config, "SYNTHETIC_CONTENT", False)
+    monkeypatch.setattr(config, "ALLOCATION_SEED", 7351)
+    assert client.post("/api/admin/sessions", json={"order_letter": "A"}).status_code == 422
+    for row in mcq_schedule(7351):
+        if row["slot"] == 3:
+            client.post("/api/admin/sessions", json={"is_pilot": True}).raise_for_status()
+        result = client.post("/api/admin/sessions", json={}).raise_for_status().json()
+        assert (result["order_letter"], result["rotation"]) == (row["order_letter"], row["rotation"])
+        if row["slot"] == 2:
+            client.post(f"/api/admin/sessions/{result['code']}/withdraw",
+                        json={"session_key": result["session_key"], "pin": config.ADMIN_PIN}).raise_for_status()
+    monkeypatch.setattr(config, "ALLOCATION_SEED", 123)
+    assert client.post("/api/admin/sessions", json={}).status_code == 422

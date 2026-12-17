@@ -379,9 +379,10 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
                 "train": [f"{domain}_train{exercise}" for exercise in (1, 2)],
                 "post": [f"{domain}_post_{post_form}_page{page}" for page in (1, 2)],
             }
+            introduction = ["reference_intro"] if any(s["type"] == "explanations" for s in participant.plan) else []
             sequence_valid = (len(indexes) == len(plan) and (version, subtopic) == (tutor, domain)
                               and [step["type"] for step in plan] == [
-                                  "pre_test", "pre_test", "version_intro", "training", "training",
+                                  *introduction, "pre_test", "pre_test", "version_intro", "training", "training",
                                   "prediction", "post_test", "post_test", "questionnaire",
                               ])
         elif corrected:

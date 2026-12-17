@@ -35,6 +35,13 @@ class Participant(SQLModel, table=True):
     completed_at_ms: int | None = None
 
 
+class StudyAllocation(SQLModel, table=True):
+    """The study sequence survives withdrawals and excludes pilots."""
+    protocol: str = Field(primary_key=True)
+    seed: int
+    last_slot: int = 0
+
+
 class ParticipantNumber(SQLModel, table=True):
     """High-water mark for display numbers. Contains no session keys or answers."""
 
