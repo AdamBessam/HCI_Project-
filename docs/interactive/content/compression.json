@@ -1,0 +1,473 @@
+{
+  "schemaVersion": 2,
+  "id": "compression",
+  "title": "Sending a pixel picture",
+  "reference": {
+    "title": "Quick reference",
+    "sections": [
+      {
+        "title": "Read",
+        "body": "Each square is a pixel. Count from 1. Read rows from left to right, starting at the top. For columns, read down each one, starting on the left."
+      },
+      {
+        "title": "Write",
+        "body": "A run is an unbroken stretch of one colour. Write its length and colour. Start a new run at a colour change and always at a new line. One pixel counts too."
+      },
+      {
+        "title": "Rebuild",
+        "body": "Draw as many squares as each number says, in order. Each run costs one entry here. Fewer entries means a shorter message."
+      }
+    ]
+  },
+  "lesson": [
+    {
+      "title": "Send a badge",
+      "text": "Imagine texting a tiny badge to a friend who can only read words. Instead of naming every square, say how long each colour lasts. This is run-length encoding.",
+      "visual": {
+        "kind": "pixels",
+        "rows": [
+          "111001"
+        ],
+        "scan": "rows"
+      },
+      "action": "Step across the row. Grow a bracket under matching squares. Close it before each colour change. Leave “3 black · 2 white · 1 black” below the row."
+    },
+    {
+      "title": "Draw it back",
+      "text": "Your friend draws three black squares, then two white ones, then one black. All six squares are back in place.",
+      "visual": {
+        "kind": "pixels",
+        "rows": [
+          "111001"
+        ],
+        "scan": "rows"
+      },
+      "action": "Keep the message. Clear the row, then fill one group per tap on Draw. Label positions 1 to 6."
+    },
+    {
+      "title": "Move a boundary",
+      "text": "Turn square 3 white. The first stretch shrinks and the next grows. We still need three entries.",
+      "visual": {
+        "kind": "pixels",
+        "rows": [
+          "111001"
+        ],
+        "scan": "rows"
+      },
+      "action": "On tap flip square 3. Slide the boundary left one place. Show “2 black · 3 white · 1 black”. Undo restores the original."
+    },
+    {
+      "title": "Try another path",
+      "text": "The stripes take six entries across but only three down. Each new line starts fresh, even if the last colour matches.",
+      "visual": {
+        "kind": "pixels",
+        "rows": [
+          "101",
+          "101"
+        ],
+        "scan": "compare"
+      },
+      "action": "Toggle Rows and Columns. Trace one line per tap, lift the pointer at every reset. Label each line with its entry count. Show 3 + 3 across and 1 + 1 + 1 down."
+    }
+  ],
+  "forms": {
+    "X": [
+      {
+        "id": "PX01",
+        "prompt": "Which message describes this row?",
+        "options": [
+          {
+            "id": "A",
+            "text": "2 black · 2 white · 2 black · 1 white"
+          },
+          {
+            "id": "B",
+            "text": "2 black · 1 white · 3 black · 1 white"
+          },
+          {
+            "id": "C",
+            "text": "3 black · 1 white · 2 black · 1 white"
+          },
+          {
+            "id": "D",
+            "text": "2 black · 1 white · 2 black · 2 white"
+          }
+        ],
+        "correctOptionId": "B",
+        "visual": {
+          "kind": "pixels",
+          "rows": [
+            "1101110"
+          ],
+          "scan": "rows"
+        }
+      },
+      {
+        "id": "PX02",
+        "prompt": "Read each message from the left. Which column is black in both?",
+        "options": [
+          {
+            "id": "A",
+            "text": "2"
+          },
+          {
+            "id": "B",
+            "text": "4"
+          },
+          {
+            "id": "C",
+            "text": "5"
+          },
+          {
+            "id": "D",
+            "text": "3"
+          }
+        ],
+        "correctOptionId": "D",
+        "visual": {
+          "kind": "runs",
+          "lines": [
+            [
+              [
+                1,
+                "white"
+              ],
+              [
+                2,
+                "black"
+              ],
+              [
+                4,
+                "white"
+              ]
+            ],
+            [
+              [
+                2,
+                "white"
+              ],
+              [
+                2,
+                "black"
+              ],
+              [
+                3,
+                "white"
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "id": "PX03",
+        "prompt": "Flip square 4 to the other colour. How many entries will this row need?",
+        "options": [
+          {
+            "id": "A",
+            "text": "4"
+          },
+          {
+            "id": "B",
+            "text": "5"
+          },
+          {
+            "id": "C",
+            "text": "3"
+          },
+          {
+            "id": "D",
+            "text": "7"
+          }
+        ],
+        "correctOptionId": "C",
+        "visual": {
+          "kind": "pixels",
+          "rows": [
+            "01101100"
+          ],
+          "scan": "rows"
+        }
+      },
+      {
+        "id": "PX04",
+        "prompt": "How many entries do you need across the rows and down the columns?",
+        "options": [
+          {
+            "id": "A",
+            "text": "7 across, 8 down"
+          },
+          {
+            "id": "B",
+            "text": "7 across, 7 down"
+          },
+          {
+            "id": "C",
+            "text": "8 across, 7 down"
+          },
+          {
+            "id": "D",
+            "text": "8 across, 8 down"
+          }
+        ],
+        "correctOptionId": "A",
+        "visual": {
+          "kind": "pixels",
+          "rows": [
+            "1100",
+            "0110",
+            "0011"
+          ],
+          "scan": "compare"
+        }
+      }
+    ],
+    "Y": [
+      {
+        "id": "PY01",
+        "prompt": "Which message describes this row?",
+        "options": [
+          {
+            "id": "A",
+            "text": "2 white · 1 black · 3 white · 1 black"
+          },
+          {
+            "id": "B",
+            "text": "1 white · 2 black · 2 white · 2 black"
+          },
+          {
+            "id": "C",
+            "text": "1 white · 3 black · 2 white · 1 black"
+          },
+          {
+            "id": "D",
+            "text": "1 white · 2 black · 3 white · 1 black"
+          }
+        ],
+        "correctOptionId": "D",
+        "visual": {
+          "kind": "pixels",
+          "rows": [
+            "0110001"
+          ],
+          "scan": "rows"
+        }
+      },
+      {
+        "id": "PY02",
+        "prompt": "Read each message from the left. Which column is black in both?",
+        "options": [
+          {
+            "id": "A",
+            "text": "4"
+          },
+          {
+            "id": "B",
+            "text": "3"
+          },
+          {
+            "id": "C",
+            "text": "2"
+          },
+          {
+            "id": "D",
+            "text": "5"
+          }
+        ],
+        "correctOptionId": "A",
+        "visual": {
+          "kind": "runs",
+          "lines": [
+            [
+              [
+                3,
+                "white"
+              ],
+              [
+                2,
+                "black"
+              ],
+              [
+                2,
+                "white"
+              ]
+            ],
+            [
+              [
+                2,
+                "white"
+              ],
+              [
+                2,
+                "black"
+              ],
+              [
+                3,
+                "white"
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "id": "PY03",
+        "prompt": "Flip square 4 to the other colour. How many entries will this row need?",
+        "options": [
+          {
+            "id": "A",
+            "text": "5"
+          },
+          {
+            "id": "B",
+            "text": "7"
+          },
+          {
+            "id": "C",
+            "text": "3"
+          },
+          {
+            "id": "D",
+            "text": "6"
+          }
+        ],
+        "correctOptionId": "B",
+        "visual": {
+          "kind": "pixels",
+          "rows": [
+            "01000110"
+          ],
+          "scan": "rows"
+        }
+      },
+      {
+        "id": "PY04",
+        "prompt": "How many entries do you need across the rows and down the columns?",
+        "options": [
+          {
+            "id": "A",
+            "text": "7 across, 8 down"
+          },
+          {
+            "id": "B",
+            "text": "7 across, 7 down"
+          },
+          {
+            "id": "C",
+            "text": "8 across, 7 down"
+          },
+          {
+            "id": "D",
+            "text": "8 across, 8 down"
+          }
+        ],
+        "correctOptionId": "C",
+        "visual": {
+          "kind": "pixels",
+          "rows": [
+            "1100",
+            "1010",
+            "1000"
+          ],
+          "scan": "compare"
+        }
+      }
+    ]
+  },
+  "training": [
+    {
+      "id": "PT",
+      "title": "Repair a broken stripe",
+      "prompt": "A badge has two rows. Square 3 in the top row should be white. Read each row from the left.",
+      "visual": {
+        "kind": "pixels",
+        "rows": [
+          "001001",
+          "110001"
+        ],
+        "scan": "rows"
+      },
+      "questions": [
+        {
+          "id": "PT1",
+          "prompt": "Which message gives the repaired top row?",
+          "options": [
+            {
+              "id": "A",
+              "text": "4 white · 2 black"
+            },
+            {
+              "id": "B",
+              "text": "5 white · 1 black"
+            },
+            {
+              "id": "C",
+              "text": "6 white"
+            },
+            {
+              "id": "D",
+              "text": "2 white · 1 black · 2 white · 1 black"
+            }
+          ],
+          "correctOptionId": "B"
+        },
+        {
+          "id": "PT2",
+          "prompt": "How many entries does the whole repaired badge need?",
+          "options": [
+            {
+              "id": "A",
+              "text": "4"
+            },
+            {
+              "id": "B",
+              "text": "6"
+            },
+            {
+              "id": "C",
+              "text": "7"
+            },
+            {
+              "id": "D",
+              "text": "5"
+            }
+          ],
+          "correctOptionId": "D"
+        }
+      ],
+      "hints": [
+        {
+          "level": 1,
+          "title": "Find the smudge",
+          "text": "Look just left and right of the smudge. What colour would all three squares be after the repair?",
+          "focus": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "level": 2,
+          "title": "Make two lists",
+          "text": "Write the repaired top row in groups. Start a fresh list for the bottom row. Check that the lengths in each list add up to six."
+        },
+        {
+          "level": 3,
+          "title": "Try a smaller badge",
+          "text": "Take ■□■■ above ■□□□. Paint the gap in the top row black. The top now needs one entry, 4 black. The bottom still needs two, 1 black and 3 white. Count the rows separately even where black meets black.",
+          "visual": {
+            "kind": "pixels",
+            "rows": [
+              "1011",
+              "1000"
+            ],
+            "scan": "rows"
+          }
+        },
+        {
+          "level": 4,
+          "title": "See the repair",
+          "text": "The two white pairs join the repaired square to make 5 white. One black follows. The bottom row is 2 black, 3 white, 1 black. That makes 2 + 3 = 5 entries. The black squares on different rows stay separate."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="218" viewBox="0 0 340 218">
+<rect width="340" height="218" fill="#f3f7fa" rx="8"/>
+<g text-anchor="middle" font-family="sans-serif" font-size="14" fill="#11334a">
+<text x="170.0" y="22">Wheel 1 turns clockwise (2 turns)</text>
+<circle cx="122" cy="110" r="64" fill="#154d63" stroke="#11334a" stroke-width="2"/>
+<text x="122" y="116" fill="white" font-size="18" font-weight="bold">1</text>
+<text x="122" y="204">32 teeth</text>
+<circle cx="218" cy="110" r="32" fill="#dae8ed" stroke="#11334a" stroke-width="2"/>
+<text x="218" y="116" fill="#11334a" font-size="18" font-weight="bold">2</text>
+<text x="218" y="204">16 teeth</text>
+</g></svg>
