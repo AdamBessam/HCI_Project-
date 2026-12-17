@@ -182,7 +182,7 @@ def score_block(row, attempts, judgments=None):
 
 
 def load_data(data_dir, origin="real", completeness="complete", *, manifest=None, exclude_other_releases=False,
-              score_mode="automatic", judgments_file=None, exercises=None):
+              score_mode="automatic", judgments_file=None, exercises=None, positions=None):
     if score_mode not in ("automatic", "adjudicated"):
         raise ValueError("Unknown unaided scoring mode")
     if score_mode == "adjudicated" and judgments_file is None:
@@ -203,6 +203,9 @@ def load_data(data_dir, origin="real", completeness="complete", *, manifest=None
         rows = mcq_diagnostics.add_diagnostics(dump, blocks)
         if exercises is not None:
             exercises.extend(rows)
+        if positions is not None and manifest["experiment"]["protocol_version"] == interactive.V3:
+            from analysis.navigation import item_rows
+            positions.extend(item_rows(dump, blocks))
         return blocks, flow
     review = (reviewed_attempts(judgments_file, source, manifest, origin, dump["attempts"], selected)
               if judgments_file else None)
@@ -355,6 +358,18 @@ def answered_timing(blocks):
     answered = [b for b in blocks if b["pre_omissions"] == b["post_omissions"] == 0]
     timing = by_participant(answered, "time_gain_s", CENTRAL_PAIR)
     return dict(n=len(timing), mean_difference=float(np.mean(timing[:, 0] - timing[:, 1])) if len(timing) else None)
+
+
+def display_sensitivity(blocks, positions):
+    """Descriptive only. Reaching every question may itself depend on assignment."""
+    reached = Counter(r["session_key"] for r in positions
+                      if r["group_trace"] == "linked" and r["display_evidence"] == "recorded")
+    full = [b for b in blocks if reached[b["session_key"]] == 32]
+    for name, sample in (("primary", blocks), ("all_displays_logged", full)):
+        for measure in ("learning_gain", "time_gain_s"):
+            table = by_participant(sample, measure, CENTRAL_PAIR)
+            yield {"subset": name, "measure": measure, "n": len(table),
+                   "mean_difference": float(np.mean(table[:, 0] - table[:, 1])) if len(table) else None}
 
 
 def write_mcq_analysis(blocks, destination, cohort):
@@ -739,10 +754,10 @@ def main(argv=None):
     try:
         manifest = release.load_manifest(args.release or release.CANDIDATE)
         args.out.mkdir(mode=0o700, parents=True)
-        exercises = []
+        exercises, positions = [], []
         blocks, flow = load_data(args.data, args.cohort, args.completeness, manifest=manifest,
                                  exclude_other_releases=args.exclude_other_releases, score_mode=args.score_mode,
-                                 judgments_file=args.judgments, exercises=exercises)
+                                 judgments_file=args.judgments, exercises=exercises, positions=positions)
     except release.ReleaseError as error:
         write_csv(args.out / "session_flow.csv", error.flow)
         print(f"Cannot analyse export. {error}", file=sys.stderr)
@@ -765,9 +780,13 @@ def main(argv=None):
            "primary_learning_gain": args.primary_gain,
            "scorer_version": manifest["experiment"]["build"]["scoring_implementation"], "rubric": manifest["rubric"],
            "analysis_files_sha256": {name: release.digest(HERE / name) for name in (
-               "analyze.py", "release.py", "adjudicate.py", "mcq_release.py", "mcq_diagnostics.py", "interactive.py", "visual.py")}}
+               "analyze.py", "release.py", "adjudicate.py", "mcq_release.py", "mcq_diagnostics.py", "interactive.py", "visual.py", "navigation.py")}}
     (args.out / "run.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
     if mcq:
+        if positions:
+            write_csv(args.out / "assessment_positions.csv", positions)
+            if args.completeness == "complete":
+                write_csv(args.out / "display_sensitivity.csv", list(display_sensitivity(blocks, positions)))
         write_csv(args.out / "exercise_help.csv", exercises)
         write_csv(args.out / "participant_blocks.csv", blocks)
         if args.completeness == "complete":

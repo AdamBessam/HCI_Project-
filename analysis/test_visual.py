@@ -55,6 +55,34 @@ def rehearsal(tmp_path, monkeypatch, visual_v3):  # noqa: F811
     return dump, visual_v3
 
 
+def timeout_events(index, questions):
+    def show(i, previous=None):
+        return {
+            "type": "question_viewed",
+            "step_index": index,
+            "payload": {
+                "index": i,
+                "question_id": questions[i]["id"],
+                "from_index": previous,
+                "visit": 2 if previous == 2 else 1,
+                "trigger": "initial" if previous is None else "jump",
+                "answered": previous == 2,
+            },
+        }
+
+    def choose(value):
+        return {
+            "type": "blank_changed",
+            "step_index": index,
+            "payload": {"index": 0, "value": value},
+        }
+
+    trace = [choose("B")]
+    if "question_viewed" in sessions.CLIENT_EVENT_TYPES:
+        trace = [show(0), choose("C"), show(2, 0), show(0, 2), choose("B")]
+    return trace
+
+
 def play(client, clock, token, j):
     s = state(client, token)
     while s["step"]["type"] != "done":
@@ -66,18 +94,8 @@ def play(client, clock, token, j):
             and step["block_index"] == 1
             and step["page"] == 1
         ):
-            client.post(
-                url(token, "events"),
-                json={
-                    "events": [
-                        {
-                            "type": "blank_changed",
-                            "step_index": index,
-                            "payload": {"index": 0, "value": "B"},
-                        }
-                    ]
-                },
-            ).raise_for_status()
+            trace = timeout_events(index, s["problem"]["questions"])
+            client.post(url(token, "events"), json={"events": trace}).raise_for_status()
             clock.advance(121)
             s = state(client, token)
             continue
@@ -160,6 +178,29 @@ def test_replay(rehearsal, tmp_path):
             ]
         )
         == 0
+    )
+    import csv
+
+    with (tmp_path / "output/assessment_positions.csv").open() as source:
+        positions = list(csv.DictReader(source))
+    assert len(positions) == 16 * 32
+    if "question_viewed" in sessions.CLIENT_EVENT_TYPES:
+        expired = [r for r in positions if r["submit_reason"] == "timeout"]
+        assert [r["display_evidence"] for r in expired] == [
+            "recorded",
+            "no_record",
+            "recorded",
+            "no_record",
+        ]
+        assert expired[0]["recorded_returns"] == expired[0]["recorded_revisions"] == "1"
+    else:
+        assert {r["display_evidence"] for r in positions} == {"unknown"}
+    assert (
+        sum(
+            r["omitted"] == "True" and r["submit_reason"] == "timeout"
+            for r in positions
+        )
+        == 3
     )
     assert "test only" not in (tmp_path / "output/participant_blocks.csv").read_text()
     # Independent arithmetic. Fixture image X is all B, Y all C. Response is B throughout.
@@ -323,7 +364,14 @@ def make_manifest(dump):
     assert all(p["data_origin"] == "synthetic" for p in dump["participants"])
     from analysis.interactive import V3, V3_MEASUREMENT
 
-    dump["measurement_version"] = dump["measurement_versions"][V3] = V3_MEASUREMENT
+    if "question_viewed" in sessions.CLIENT_EVENT_TYPES:
+        assert (
+            dump["measurement_version"]
+            == dump["measurement_versions"][V3]
+            == V3_MEASUREMENT
+        )
+    elif V3 not in dump["measurement_versions"]:
+        dump["measurement_version"] = dump["measurement_versions"][V3] = V3_MEASUREMENT
     return {
         "experiment": release.session_invariants(
             dump["participants"][0], V3_MEASUREMENT

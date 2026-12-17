@@ -71,6 +71,7 @@ def validate_records(session, attempts, responses, events):
             if kind in {
                 "help_requested",
                 "hint_revisited",
+                "question_viewed",
                 "reference_opened",
                 "reference_closed",
                 "step_started",
@@ -86,6 +87,10 @@ def validate_records(session, attempts, responses, events):
             if i in starts or payload["type"] != step["type"]:
                 raise ValueError("Duplicate or incompatible step start")
             starts[i] = event["ts_server"]
+        elif kind == "question_viewed":
+            from analysis.navigation import validate_view
+
+            validate_view(step, payload)
         elif kind == "attempt_graded":
             if (
                 payload["scorer_version"] != "objective-mcq-v1"
