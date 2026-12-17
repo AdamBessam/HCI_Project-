@@ -1,7 +1,7 @@
 // The list of sessions with their status, current step, chatbot use and protection counters (refreshed every 5 s
 // by AdminApp).
 
-import type { Block, Integrity, SessionSummary } from "./adminApi";
+import type { Block, Forms, Integrity, SessionSummary } from "./adminApi";
 import { formatCost } from "./LlmStatusBox";
 
 export function formatTime(ms: number | null): string {
@@ -40,14 +40,15 @@ export function AwayWarning({ integrity }: { integrity: Integrity | null }) {
   );
 }
 
-export function BlocksTable({ blocks }: { blocks: Block[] }) {
+export function BlocksTable({ blocks, forms }: { blocks: Block[]; forms?: Forms[] | null }) {
   return (
     <table className="admin-table compact">
       <thead>
         <tr>
           <th>Block</th>
           <th>Version</th>
-          <th>Subtopic</th>
+          <th>Topic</th>
+          {forms && <th>Pre → post forms</th>}
         </tr>
       </thead>
       <tbody>
@@ -56,6 +57,7 @@ export function BlocksTable({ blocks }: { blocks: Block[] }) {
             <td>{i + 1}</td>
             <td>{version}</td>
             <td>{subtopic}</td>
+            {forms && <td>{forms[i].pre} → {forms[i].post}</td>}
           </tr>
         ))}
       </tbody>

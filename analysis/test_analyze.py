@@ -72,7 +72,7 @@ def test_post_test_rank_and_gain_rank_disagree(tmp_path):
             pre, post = 0, 75
         else:
             pre, post = 25, 50
-        block.update(pre_score=pre, post1_score=post, post2_score=post, post_score=post, learning_gain=post-pre,
+        block.update(pre_score=pre, post1_score=post, post2_score=None, post_score=post, learning_gain=post-pre,
                      matched_learning_gain=post-pre, gap=block["predicted"]-post, absolute_gap=abs(block["predicted"]-post))
     simulate.write(tmp_path, participants, blocks)
     selected, _ = analyze.load_data(tmp_path, "synthetic")
@@ -129,7 +129,7 @@ def test_version_and_cohort_exclusions_and_flag_sensitivity(tmp_path):
 def test_incomplete_block_never_imports_a_partial_post_aggregate(tmp_path):
     participants, blocks = simulate.simulate(1)
     block = blocks[0]
-    block.update(post_complete=False, post_submitted=1, post2_score=None, post_score=None, time_post_s=None,
+    block.update(post_complete=False, post_submitted=0, post1_score=None, post2_score=None, post_score=None, time_post_s=None,
                  learning_gain=None, matched_learning_gain=None, gap=None, absolute_gap=None, block_complete=False)
     for row in blocks:
         row.update(session_complete=False)
@@ -187,3 +187,51 @@ def test_counterbalance_default_and_offline_schedule():
         assert len(default_period) == n // 2
     after_dropout = Counter(pair for slot in proposed[:5] for pair in blocks_for(slot["order_letter"], slot["rotation"]))
     assert set(after_dropout.values()) == {1, 2}
+
+
+def test_primary_gain_option_swaps_primary_and_secondary(tmp_path):
+    """Decision R18: --primary-gain post1 makes post-test 1 minus pre-test the central contrast."""
+    import subprocess, sys, json as _json
+    from pathlib import Path as _Path
+    root = _Path(__file__).resolve().parent.parent
+    data = tmp_path / "sim"
+    subprocess.run([sys.executable, str(root / "analysis/simulate.py"), "--n", "12", "--seed", "5", "--out", str(data)],
+                   check=True, capture_output=True)
+    tests = {}
+    for choice in ("mean_post", "post1"):
+        out = tmp_path / choice
+        subprocess.run([sys.executable, str(root / "analysis/analyze.py"), "--cohort", "synthetic", "--data", str(data),
+                        "--out", str(out), "--primary-gain", choice], check=True, capture_output=True)
+        assert _json.loads((out / "run.json").read_text())["primary_learning_gain"] == choice
+        rows = list(csv.DictReader(open(out / "tests.csv", encoding="utf-8")))
+        tests[choice] = {(r["analysis"], r["comparison"]): r for r in rows}
+    central = ("RQ1 learning gain", "system minus learner")
+    assert tests["mean_post"][("RQ1 secondary matched post1", "system minus learner")]["p"] == tests["post1"][central]["p"]
+    assert tests["post1"][("RQ1 secondary mean of both post-tests", "system minus learner")]["p"] == tests["mean_post"][central]["p"]
+
+
+def test_mcq_paired_effects_sign_and_holm():
+    blocks = []
+    gains = [0, 12.5, 25, -12.5, 50]
+    for index, total in enumerate([8, 13, 17, 25, 33]):
+        for version in ("system", "learner"):
+            system = version == "system"
+            blocks.append(dict(session_key=index, version=version,
+                               learning_gain=gains[index] if system else 0,
+                               perceived_control=(total + system) / 7,
+                               gap=(index + 2 if system else 0) if index else np.nan,
+                               time_gain_s=(index + .001 if system else index)))
+    primary, time, gap, choice, sign = analyze.mcq_tests(blocks)
+    expected = stats.ttest_1samp(gains, 0)
+    assert primary["mean_difference"] == np.mean(gains)
+    assert primary["paired_sd"] == pytest.approx(np.std(gains, ddof=1))
+    assert primary["p"] == pytest.approx(expected.pvalue)
+    assert (primary["ci_low"], primary["ci_high"]) == pytest.approx(expected.confidence_interval())
+    assert (sign["n"], sign["positive"], sign["negative"], sign["ties"]) == (4, 3, 1, 1)
+    assert sign["p"] == pytest.approx(.625)
+    assert gap["n"] == 4
+    assert gap["p_holm"] == pytest.approx(min(1, 3 * gap["p"]))
+    for constant in (choice, time):
+        assert constant["paired_sd"] == 0 and np.isnan(constant["statistic"])
+    assert choice["mean_difference"] == pytest.approx(1 / 7)
+    assert time["mean_difference"] == pytest.approx(.001)

@@ -14,14 +14,16 @@ interface Props {
   token: string;
   stepIndex: number;
   tutor: TutorState; // mode + hints already shown (restored after a refresh)
-  answers: string[]; // current blanks for the event log
+  answers: string[];
+  quiz: boolean;
+  onRevisit: (level: number) => void;
   texts: TutorTexts;
   errorText: string;
   disabled: boolean; // true once the problem is being submitted
 }
 
 export default function TutorPanel(props: Props) {
-  const { token, stepIndex, tutor, answers, texts, errorText, disabled } = props;
+  const { token, stepIndex, tutor, answers, quiz, texts, errorText, disabled } = props;
   const [{ revealed, cooldown }, setTutor] = useState(tutor);
   const [asking, setAsking] = useState<number | null>(null); // the level being loaded
   const [failed, setFailed] = useState(false);
@@ -124,11 +126,29 @@ export default function TutorPanel(props: Props) {
           <Icon name="alert" size={16} /> {errorText}
         </p>
       )}
+      {quiz && revealed.length > 0 && (
+        <div className="hint-revisits">
+          Revisit
+          {revealed.map(({ level }) => (
+            <button type="button" className="secondary small" key={level} disabled={disabled}
+              aria-label={`Revisit level ${level}`} onClick={() => {
+                const card = document.getElementById(`hint-${level}`);
+                if (!card?.parentElement) return;
+                const list = card.parentElement;
+                card.focus({ preventScroll: true });
+                list.scrollTop += card.getBoundingClientRect().top - list.getBoundingClientRect().top;
+                props.onRevisit(level);
+              }}>{level}</button>
+          ))}
+        </div>
+      )}
       <div className="tutor-hints" aria-live="polite">
         {revealed.length === 0 && <p className="empty-state">{texts.empty[tutor.mode]}</p>}
         {revealed.map((hint) => (
           <article
             key={hint.level}
+            id={`hint-${hint.level}`}
+            tabIndex={-1}
             ref={hint.level === newest ? newestCard : undefined}
             className={hint.level === newest ? "hint newest" : "hint"}
           >
@@ -136,7 +156,7 @@ export default function TutorPanel(props: Props) {
               <span className="hint-level">{texts.level.replace("{n}", String(hint.level))}</span>
               {texts.level_labels[hint.level]}
             </h3>
-            {hint.level === FULL_SOLUTION ? <pre className="hint-code">{highlight(hint.text)}</pre> : <HintText text={hint.text} />}
+            {hint.level === FULL_SOLUTION && !quiz ? <pre className="hint-code">{highlight(hint.text)}</pre> : <HintText text={hint.text} />}
           </article>
         ))}
       </div>

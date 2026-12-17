@@ -221,6 +221,8 @@
   }
 
   .participant .code .blank { scroll-margin-block: var(--space-2); }
+  /* Like the code editor, the quiz scrolls inside the card so Submit stays in view. */
+  .participant .quiz { flex: 1 1 auto; min-height: 8rem; overflow: auto; padding-right: var(--space-2); }
   .participant .work-controls { flex: none; }
 }
 
@@ -267,3 +269,54 @@
   border: 1px solid var(--color-border-strong);
 }
 .session-help .notice p:last-child { margin-bottom: 0; }
+
+/* Quiz problems (pilot amendment of 16 Dec 2026): four multiple-choice questions instead of code blanks. */
+.participant .quiz { list-style: decimal; margin: 0 0 var(--space-4); padding-left: 1.4em; display: grid; gap: var(--space-4); }
+.participant .quiz-prompt { margin: 0 0 8px; font-weight: 600; }
+.participant .quiz-options { display: grid; gap: 6px; }
+.participant .quiz-option { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--color-border-strong); border-radius: 8px; cursor: pointer; }
+.participant .quiz-option:hover { border-color: var(--color-accent); }
+.participant .quiz-option.chosen { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.participant .quiz-option input { margin: 0; }
+.participant .quiz-option input:focus-visible + span { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* Optional extra minute on practice problems (16 Dec 2026). */
+.participant .extension-offer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-warning); border-radius: 8px; background: var(--color-warning-soft); }
+.participant .extension-used { margin: 0; color: var(--color-text-muted); font-size: 0.9em; }
+
+.reference-content { overflow-y: auto; max-height: 48dvh; padding-right: var(--space-3); }
+.reference-content h3 { margin: var(--space-3) 0 var(--space-1); }
+.problem .topic-reference { margin: var(--space-2) 0; }
+.problem .reference-content { max-height: 22dvh; }
+.question-scroll { overflow: auto; min-height: 0; flex: 1; }
+.participant .question-scroll .quiz { overflow: visible; }
+.hint-revisits { display: flex; align-items: center; gap: var(--space-2); margin-inline: var(--space-4); }
+
+@media (min-width: 1101px) and (min-height: 620px) {
+  .fullscreen-banner + .problem-layout:has(.topic-reference) {
+    --workspace-offset: calc(var(--header-height) + var(--progress-height) + 2 * var(--space-7) + var(--space-5));
+  }
+  .problem-layout:has(.topic-reference) .tutor { height: calc(100dvh - var(--workspace-offset)); }
+  .participant .problem:has(.topic-reference) { height: calc(100dvh - var(--workspace-offset)); }
+  .problem-layout:has(.topic-reference[open]) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--space-3);
+    position: relative;
+  }
+  .problem-layout.with-tutor:has(.topic-reference[open]) {
+    grid-template-columns: minmax(0, 42fr) minmax(0, 29fr) minmax(0, 29fr);
+  }
+  .problem-layout:has(.topic-reference[open]) .tutor { grid-column: 3; }
+  .problem-layout:has(.topic-reference[open]) .problem { position: static; }
+  .problem .reference-content {
+    position: absolute;
+    grid-column: 2 / 3;
+    inset: 0;
+    max-height: 100%;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--space-3);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+}

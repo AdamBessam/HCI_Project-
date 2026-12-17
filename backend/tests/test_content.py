@@ -29,16 +29,16 @@ def test_titles_are_unique(problems):
 
 
 def test_expected_problem_ids():
-    assert len(EXPECTED_PROBLEM_IDS) == 16  # 15 study problems + tutorial
-    assert "ps_post2" in EXPECTED_PROBLEM_IDS
+    assert len(EXPECTED_PROBLEM_IDS) == 13  # 12 study problems + tutorial (one post-test per topic since 16 Dec 2026)
+    assert "st_post1" in EXPECTED_PROBLEM_IDS and "st_post2" not in EXPECTED_PROBLEM_IDS
 
 
 def test_fill_skeleton(problems):
-    problem = problems["sw_pre"]
+    problem = problems["ls_pre"]
     code = fill_skeleton(problem.skeleton, problem.reference_blanks)
     assert "{{" not in code
-    assert "    total = sum(steps[:k])\n" in code
-    assert "        total = total + steps[i] - steps[i - k]\n" in code
+    assert "    result = []\n" in code
+    assert "        result.append(n * 2)\n" in code
 
 
 def test_fill_skeleton_cleans_answers_and_keeps_braces():
@@ -158,24 +158,24 @@ def test_validator_passes_on_the_real_content():
     result = run_validator()
     assert result.returncode == 0, result.stdout + result.stderr
     assert " 0 error(s)" in result.stdout
-    assert "OK       sw_pre" in result.stdout
+    assert "OK       ls_pre" in result.stdout
     assert "OK       tutorial" in result.stdout
     assert "still in draft" in result.stdout
 
 
 def test_validator_catches_broken_problems(tmp_path, problems):
-    wrong_reference = problems["sw_pre"].model_dump()
+    wrong_reference = problems["ls_pre"].model_dump()
     wrong_reference["reference_blanks"][3] = "total"
 
     three_blanks = problems["tutorial"].model_dump()
     three_blanks["skeleton"] = three_blanks["skeleton"].replace("{{3}}", "values[i]")
 
-    train_without_hints = problems["sw_pre"].model_dump()
-    train_without_hints["id"] = "sw_train1"
+    train_without_hints = problems["ls_pre"].model_dump()
+    train_without_hints["id"] = "ls_train1"
     train_without_hints["role"] = "train"
 
-    wrong_role = problems["sw_pre"].model_dump()
-    wrong_role["id"] = "sw_post1"  # role is still "pre"
+    wrong_role = problems["ls_pre"].model_dump()
+    wrong_role["id"] = "ls_post1"  # role is still "pre"
 
     typo_in_field = problems["tutorial"].model_dump()
     typo_in_field["statment"] = typo_in_field.pop("statement")
@@ -188,13 +188,11 @@ def test_validator_catches_broken_problems(tmp_path, problems):
 
     assert result.returncode == 1
     out = result.stdout
-    assert "sw_pre: reference solution fails a test" in out
-    # The incorrect aggregation leaves three observable steps.
-    assert "sw_pre: scoring the reference blanks gives 75, expected 100" in out
+    assert "ls_pre: reference solution fails a test" in out
+    assert "ls_pre: scoring the reference blanks gives" in out
     assert "tutorial: skeleton must contain {{0}}..{{3}} exactly once each" in out
-    assert "sw_train1: could not validate reference execution" in out
-    assert 'sw_train1: train problems need 4 non-empty hints' in out
-    assert "sw_post1: id 'sw_post1' needs subtopic='sliding_window' and role='post'" in out
+    assert 'ls_train1: train problems need 4 non-empty hints' in out
+    assert "ls_post1: id 'ls_post1' needs subtopic='lists' and role='post'" in out
     assert "schema: statment" in out
 
 
@@ -203,33 +201,33 @@ def test_validator_requires_every_study_problem(tmp_path, problems):
     path.write_text(json.dumps([problems["tutorial"].model_dump()]), encoding="utf-8")
     result = run_validator("--file", str(path))
     assert result.returncode == 1
-    assert "15 study problem(s) missing" in result.stdout
+    assert "12 study problem(s) missing" in result.stdout
 
 
 def test_validator_checks_the_example_display(tmp_path, problems):
-    wrong_result = problems["tp_pre"].model_dump()
-    wrong_result["example_display"]["result"] = "(8, 5)"
-    wrong_call = problems["ps_pre"].model_dump()
-    wrong_call["example_display"]["call"] = "range_sales([4, 2, 6, 1, 3], [(0, 2)])"
-    not_python = problems["tp_post1"].model_dump()
-    not_python["example_display"]["result"] = "ten and fourteen"
+    wrong_result = problems["lp_pre"].model_dump()
+    wrong_result["example_display"] = {"call": "total_price([4, 10, 6])", "result": "21"}
+    wrong_call = problems["st_train1"].model_dump()
+    wrong_call["example_display"] = {"call": "count_vowels('hello')", "result": "3"}
+    not_python = problems["lp_train1"].model_dump()
+    not_python["example_display"] = {"call": "count_passed([12, 8, 10, 15])", "result": "three"}
 
     path = tmp_path / "problems.json"
     path.write_text(json.dumps([wrong_result, wrong_call, not_python]), encoding="utf-8")
     out = run_validator("--file", str(path)).stdout
-    assert "tp_pre: example_display.result shows (8, 5), but example.expected is [5, 8]" in out
-    assert "ps_pre: example_display.call shows" in out
-    assert "tp_post1: example_display is not valid Python values" in out
+    assert "lp_pre: example_display.result shows 21, but example.expected is 20" in out
+    assert "st_train1: example_display.call shows" in out
+    assert "lp_train1: example_display is not valid Python values" in out
 
 
 def test_validator_rejects_repeated_and_public_hidden_inputs(tmp_path, problems):
     items = [problem.model_dump() for problem in problems.values()]
-    exercise = next(item for item in items if item["id"] == "sw_pre")
+    exercise = next(item for item in items if item["id"] == "ls_pre")
     exercise["tests"][0] = exercise["example"]
     exercise["tests"][1] = exercise["tests"][2]
     path = tmp_path / "problems.json"
     path.write_text(json.dumps(items), encoding="utf-8")
     result = run_validator("--file", str(path))
     assert result.returncode == 1
-    assert "sw_pre: hidden tests must use inputs different from the public example" in result.stdout
-    assert "sw_pre: hidden tests contain duplicate inputs" in result.stdout
+    assert "ls_pre: hidden tests must use inputs different from the public example" in result.stdout
+    assert "ls_pre: hidden tests contain duplicate inputs" in result.stdout

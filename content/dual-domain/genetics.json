@@ -1,0 +1,552 @@
+{
+  "schemaVersion": 1,
+  "id": "genetics",
+  "title": "Mendelian genetics",
+  "reference": {
+    "title": "Mendelian genetics reference",
+    "sections": [
+      {
+        "title": "Genotype and visible trait",
+        "body": "For each trait, an offspring gets one allele (letter) from each parent. In these exercises, an uppercase allele is dominant. AA and Aa show the dominant trait. Only aa shows the recessive trait. Write the uppercase allele first when a pair has one of each."
+      },
+      {
+        "title": "One trait at a time",
+        "body": "Each parent passes on one of its two alleles with equal probability. To list the outcomes, cross each of the first parent's two alleles with each of the second parent's two alleles. Count repeated outcomes separately. For instance, an aa parent always passes on a."
+      },
+      {
+        "title": "Combining events",
+        "body": "The two traits in any given question are inherited independently. Multiply their probabilities when both events must occur. Add the probabilities of non-overlapping ways to reach the same result. The probability of at least one event is 1 minus the probability that neither occurs."
+      },
+      {
+        "title": "Reasoning from a given fact",
+        "body": "If you are told an offspring has a certain trait, restrict the possible outcomes to those that match that fact. Divide the probability of satisfying both the target and the given fact by the probability of the given fact. To infer a parent's genotype, check which candidate can produce all the stated outcomes or probabilities."
+      }
+    ]
+  },
+  "forms": {
+    "X": [
+      {
+        "id": "GX01",
+        "prompt": "For leaf shape, R is dominant. A plant with genotype Rr is crossed with an rr plant. What fraction of offspring are expected to have genotype rr?",
+        "options": [
+          {
+            "id": "A",
+            "text": "1/4"
+          },
+          {
+            "id": "B",
+            "text": "1/2"
+          },
+          {
+            "id": "C",
+            "text": "0"
+          },
+          {
+            "id": "D",
+            "text": "3/4"
+          }
+        ],
+        "correctOptionId": "B"
+      },
+      {
+        "id": "GX03",
+        "prompt": "For two independent traits, the parents have genotypes AaBb and aaBb. What is the probability that an offspring has genotype aaBB?",
+        "options": [
+          {
+            "id": "A",
+            "text": "1/8"
+          },
+          {
+            "id": "B",
+            "text": "1/4"
+          },
+          {
+            "id": "C",
+            "text": "1/2"
+          },
+          {
+            "id": "D",
+            "text": "1/16"
+          }
+        ],
+        "correctOptionId": "A"
+      },
+      {
+        "id": "GX06",
+        "prompt": "Tall stems are dominant (T). Both parents are Tt. A randomly chosen offspring from this cross has a tall stem. What is the probability that its genotype is Tt?",
+        "options": [
+          {
+            "id": "A",
+            "text": "2/3"
+          },
+          {
+            "id": "B",
+            "text": "1/2"
+          },
+          {
+            "id": "C",
+            "text": "1/3"
+          },
+          {
+            "id": "D",
+            "text": "3/4"
+          }
+        ],
+        "correctOptionId": "A"
+      },
+      {
+        "id": "GX08",
+        "prompt": "One parent is AaBb. An offspring has probability 1/2 of showing the A-trait recessive (aa) and probability 1/8 of showing both recessive traits (aabb). Which genotype fits the other parent?",
+        "options": [
+          {
+            "id": "A",
+            "text": "aaBB"
+          },
+          {
+            "id": "B",
+            "text": "Aabb"
+          },
+          {
+            "id": "C",
+            "text": "aaBb"
+          },
+          {
+            "id": "D",
+            "text": "aabb"
+          }
+        ],
+        "correctOptionId": "C"
+      },
+      {
+        "id": "GX02",
+        "prompt": "At one seed-shape trait, S gives smooth seeds and ss gives wrinkled seeds. Two smooth parents produce a wrinkled seed. Which pair could be the parents' genotypes?",
+        "options": [
+          {
+            "id": "A",
+            "text": "SS and Ss"
+          },
+          {
+            "id": "B",
+            "text": "Ss and ss"
+          },
+          {
+            "id": "C",
+            "text": "SS and SS"
+          },
+          {
+            "id": "D",
+            "text": "Ss and Ss"
+          }
+        ],
+        "correctOptionId": "D"
+      },
+      {
+        "id": "GX04",
+        "prompt": "In a model plant, P gives purple flowers and R gives round seeds. The parents are PpRr and Pprr. What is the probability of purple flowers and wrinkled seeds (rr) in one offspring?",
+        "options": [
+          {
+            "id": "A",
+            "text": "1/8"
+          },
+          {
+            "id": "B",
+            "text": "1/2"
+          },
+          {
+            "id": "C",
+            "text": "3/8"
+          },
+          {
+            "id": "D",
+            "text": "3/4"
+          }
+        ],
+        "correctOptionId": "C"
+      },
+      {
+        "id": "GX05",
+        "prompt": "Yellow pods (yy) and pale stems (gg) are recessive. The parents are YyGg and Yygg. What is the probability an offspring shows exactly one of these two recessive traits?",
+        "options": [
+          {
+            "id": "A",
+            "text": "1/8"
+          },
+          {
+            "id": "B",
+            "text": "1/2"
+          },
+          {
+            "id": "C",
+            "text": "5/8"
+          },
+          {
+            "id": "D",
+            "text": "3/4"
+          }
+        ],
+        "correctOptionId": "B"
+      },
+      {
+        "id": "GX07",
+        "prompt": "Two LlMm parents are crossed. A randomly chosen offspring shows the dominant trait at both loci (both letter pairs). What is the probability that its genotype is LlMm?",
+        "options": [
+          {
+            "id": "A",
+            "text": "1/4"
+          },
+          {
+            "id": "B",
+            "text": "2/3"
+          },
+          {
+            "id": "C",
+            "text": "1/9"
+          },
+          {
+            "id": "D",
+            "text": "4/9"
+          }
+        ],
+        "correctOptionId": "D"
+      }
+    ],
+    "Y": [
+      {
+        "id": "GY01",
+        "prompt": "For flower color, V is dominant. A plant with genotype Vv is crossed with a VV plant. What fraction of offspring are expected to have genotype VV?",
+        "options": [
+          {
+            "id": "A",
+            "text": "3/4"
+          },
+          {
+            "id": "B",
+            "text": "0"
+          },
+          {
+            "id": "C",
+            "text": "1/2"
+          },
+          {
+            "id": "D",
+            "text": "1/4"
+          }
+        ],
+        "correctOptionId": "C"
+      },
+      {
+        "id": "GY03",
+        "prompt": "For two independent traits, the parents have genotypes CcDd and Ccdd. What is the probability that an offspring has genotype CCdd?",
+        "options": [
+          {
+            "id": "A",
+            "text": "1/16"
+          },
+          {
+            "id": "B",
+            "text": "1/2"
+          },
+          {
+            "id": "C",
+            "text": "1/4"
+          },
+          {
+            "id": "D",
+            "text": "1/8"
+          }
+        ],
+        "correctOptionId": "D"
+      },
+      {
+        "id": "GY06",
+        "prompt": "Dark seeds are dominant (D). Both parents are Dd. A randomly chosen offspring from this cross has dark seeds. What is the probability that its genotype is DD?",
+        "options": [
+          {
+            "id": "A",
+            "text": "2/3"
+          },
+          {
+            "id": "B",
+            "text": "1/4"
+          },
+          {
+            "id": "C",
+            "text": "1/3"
+          },
+          {
+            "id": "D",
+            "text": "1/2"
+          }
+        ],
+        "correctOptionId": "C"
+      },
+      {
+        "id": "GY08",
+        "prompt": "One parent is CcDd. An offspring has probability 1/4 of showing the D-trait recessive (dd) and probability 1/8 of showing both recessive traits (ccdd). Which genotype fits the other parent?",
+        "options": [
+          {
+            "id": "A",
+            "text": "ccDd"
+          },
+          {
+            "id": "B",
+            "text": "Ccdd"
+          },
+          {
+            "id": "C",
+            "text": "CCDd"
+          },
+          {
+            "id": "D",
+            "text": "CcDd"
+          }
+        ],
+        "correctOptionId": "A"
+      },
+      {
+        "id": "GY02",
+        "prompt": "At one leaf-edge trait, H gives toothed edges and hh gives smooth edges. Two toothed parents produce a smooth-edged offspring. Which pair could be the parents' genotypes?",
+        "options": [
+          {
+            "id": "A",
+            "text": "Hh and Hh"
+          },
+          {
+            "id": "B",
+            "text": "HH and HH"
+          },
+          {
+            "id": "C",
+            "text": "Hh and HH"
+          },
+          {
+            "id": "D",
+            "text": "hh and Hh"
+          }
+        ],
+        "correctOptionId": "A"
+      },
+      {
+        "id": "GY04",
+        "prompt": "In a model plant, F gives speckled petals and G gives glossy leaves. The parents are FfGg and ffGg. What is the probability of plain petals (ff) and glossy leaves in one offspring?",
+        "options": [
+          {
+            "id": "A",
+            "text": "3/4"
+          },
+          {
+            "id": "B",
+            "text": "3/8"
+          },
+          {
+            "id": "C",
+            "text": "1/2"
+          },
+          {
+            "id": "D",
+            "text": "1/8"
+          }
+        ],
+        "correctOptionId": "B"
+      },
+      {
+        "id": "GY05",
+        "prompt": "White flowers (pp) and round pods (rr) are recessive. The parents are PpRr and ppRr. What is the probability an offspring shows exactly one of these two recessive traits?",
+        "options": [
+          {
+            "id": "A",
+            "text": "5/8"
+          },
+          {
+            "id": "B",
+            "text": "3/4"
+          },
+          {
+            "id": "C",
+            "text": "1/8"
+          },
+          {
+            "id": "D",
+            "text": "1/2"
+          }
+        ],
+        "correctOptionId": "D"
+      },
+      {
+        "id": "GY07",
+        "prompt": "Two CcDd parents are crossed. A randomly chosen offspring shows the dominant trait at both loci (both letter pairs). What is the probability that its genotype is CCDd?",
+        "options": [
+          {
+            "id": "A",
+            "text": "1/8"
+          },
+          {
+            "id": "B",
+            "text": "2/9"
+          },
+          {
+            "id": "C",
+            "text": "1/9"
+          },
+          {
+            "id": "D",
+            "text": "2/3"
+          }
+        ],
+        "correctOptionId": "B"
+      }
+    ]
+  },
+  "training": [
+    {
+      "id": "GT1",
+      "title": "Two traits in garden plants",
+      "prompt": "Two plants with genotype JjKk are crossed. The J and K traits are inherited independently.",
+      "questions": [
+        {
+          "id": "GT1-1",
+          "prompt": "What is the probability of an offspring with genotype JJkk?",
+          "options": [
+            {
+              "id": "A",
+              "text": "1/4"
+            },
+            {
+              "id": "B",
+              "text": "1/8"
+            },
+            {
+              "id": "C",
+              "text": "1/16"
+            },
+            {
+              "id": "D",
+              "text": "3/16"
+            }
+          ],
+          "correctOptionId": "C"
+        },
+        {
+          "id": "GT1-2",
+          "prompt": "What is the probability that an offspring shows the dominant trait for both J and K?",
+          "options": [
+            {
+              "id": "A",
+              "text": "9/16"
+            },
+            {
+              "id": "B",
+              "text": "3/4"
+            },
+            {
+              "id": "C",
+              "text": "1/2"
+            },
+            {
+              "id": "D",
+              "text": "7/16"
+            }
+          ],
+          "correctOptionId": "A"
+        }
+      ],
+      "hints": [
+        {
+          "level": 1,
+          "title": "Orientation",
+          "text": "Separate the two letter pairs. A specific genotype and a visible dominant trait are different targets."
+        },
+        {
+          "level": 2,
+          "title": "Approach",
+          "text": "For each parent pair, make a small crossing grid for one trait. Count the cells that match the requested genotype or visible trait. Combine the two counts as probabilities of independent events."
+        },
+        {
+          "level": 3,
+          "title": "Worked example",
+          "text": "For example, cross EeFf with EeFF. The chance of ee is 1/4 and the chance of FF is 1/2, so the exact genotype eeFF occurs with probability 1/8. The dominant E trait occurs with probability 3/4. Every offspring has the dominant F trait because the FF parent always passes on F. Both dominant traits occur with probability (3/4) × 1 = 3/4."
+        },
+        {
+          "level": 4,
+          "title": "Complete solution",
+          "text": "Jj × Jj gives JJ, Jj, Jj, jj. Kk × Kk gives KK, Kk, Kk, kk. JJ and kk are each one outcome out of four, so JJkk has probability (1/4) × (1/4) = 1/16. The dominant trait occurs in three outcomes out of four for each letter pair, so the probability of both dominant traits is (3/4) × (3/4) = 9/16."
+        }
+      ]
+    },
+    {
+      "id": "GT2",
+      "title": "A seedling with a recessive trait",
+      "prompt": "Two plants with genotype NnQq are crossed. The two traits are inherited independently. Here, at least one recessive trait means genotype nn, genotype qq, or both.",
+      "questions": [
+        {
+          "id": "GT2-1",
+          "prompt": "What is the probability that an offspring shows at least one recessive trait?",
+          "options": [
+            {
+              "id": "A",
+              "text": "1/16"
+            },
+            {
+              "id": "B",
+              "text": "7/16"
+            },
+            {
+              "id": "C",
+              "text": "1/2"
+            },
+            {
+              "id": "D",
+              "text": "9/16"
+            }
+          ],
+          "correctOptionId": "B"
+        },
+        {
+          "id": "GT2-2",
+          "prompt": "A randomly chosen offspring shows at least one recessive trait. What is the probability that it shows both?",
+          "options": [
+            {
+              "id": "A",
+              "text": "1/16"
+            },
+            {
+              "id": "B",
+              "text": "1/4"
+            },
+            {
+              "id": "C",
+              "text": "1/2"
+            },
+            {
+              "id": "D",
+              "text": "1/7"
+            }
+          ],
+          "correctOptionId": "D"
+        }
+      ],
+      "hints": [
+        {
+          "level": 1,
+          "title": "Orientation",
+          "text": "For the first question, think about which offspring count as having no recessive traits. For the second, pay attention to which offspring are still possible after the given fact."
+        },
+        {
+          "level": 2,
+          "title": "Approach",
+          "text": "Find the chance of neither recessive trait by multiplying the two dominant-trait probabilities, then subtract from 1. Find the chance of both recessive traits separately. In the conditional question, divide the chance of both by the chance of at least one."
+        },
+        {
+          "level": 3,
+          "title": "Worked example",
+          "text": "For example, cross EeFf with eeFf. The recessive probabilities are 1/2 for ee and 1/4 for ff. At least one is recessive with probability 1 − (1/2) × (3/4) = 5/8. Both are recessive with probability (1/2) × (1/4) = 1/8. Among offspring with at least one recessive trait, the probability of both is (1/8) ÷ (5/8) = 1/5."
+        },
+        {
+          "level": 4,
+          "title": "Complete solution",
+          "text": "Each recessive trait occurs with probability 1/4. Neither occurs with probability (3/4) × (3/4) = 9/16, so at least one occurs with probability 7/16. Both occur with probability (1/4) × (1/4) = 1/16. Every offspring with both is among those with at least one. The conditional probability is (1/16) ÷ (7/16) = 1/7."
+        }
+      ]
+    }
+  ]
+}

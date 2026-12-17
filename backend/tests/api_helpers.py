@@ -13,9 +13,9 @@ VALID_ANSWERS = {
     "background": {
         "years_programming": 3,
         "python_level": 3,
-        "know_two_pointers": "heard",
-        "know_sliding_window": "never_heard",
-        "know_prefix_sums": "used",
+        "know_loops": "heard",
+        "know_lists": "never_heard",
+        "know_strings": "used",
         "ai_use": "weekly",
     },
     "prediction": {"predicted": 1},

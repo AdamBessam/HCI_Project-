@@ -5,6 +5,7 @@ import ast
 import csv
 import json
 import subprocess
+import traceback
 from collections import Counter
 from hashlib import sha256
 from pathlib import Path
@@ -29,7 +30,7 @@ def read_rows(directory, name):
         return list(csv.DictReader(file))
 
 
-def check_provenance(session, frontend, expected_scale):
+def check_provenance(session, frontend, expected_scale, expected_cooldown=("system",), expected_seconds=30):
     snapshot = session["provenance"]
     runtime = snapshot["runtime"]
     build = snapshot["build"]
@@ -41,8 +42,9 @@ def check_provenance(session, frontend, expected_scale):
     assert snapshot["schema_version"] in {"session-provenance-v1", "session-provenance-v2"}
     if snapshot["schema_version"] == "session-provenance-v2":
         assert runtime["hint_cooldown"] == {
-            "policy": "elapsed-since-revelation-v1", "base_interval_ms": 30_000,
-            "effective_interval_ms": max(1, round(30_000 * expected_scale)), "conditions": ["system"],
+            "policy": "elapsed-since-revelation-v1", "base_interval_ms": expected_seconds * 1000,
+            "effective_interval_ms": max(1, round(expected_seconds * 1000 * expected_scale)),
+            "conditions": list(expected_cooldown),
         }
     else:
         assert "hint_cooldown" not in runtime
@@ -107,8 +109,8 @@ def seconds_away(events):
 def expected_block(session, block, attempts, responses, events, texts):
     version, subtopic = session["blocks"][block - 1]
     steps = [s for s in session["plan"] if s["block_index"] == block]
-    assert [s["type"] for s in steps] == [
-        "pre_test", "version_intro", "training", "training", "prediction", "post_test", "post_test", "questionnaire",
+    assert [s["type"] for s in steps] == [  # one post-test per block since 16 Dec 2026
+        "pre_test", "version_intro", "training", "training", "prediction", "post_test", "questionnaire",
     ]
     rows = [a for a in attempts if a["block_index"] == block]
     events = [e for e in events if e["block_index"] == block]
@@ -164,14 +166,14 @@ def expected_block(session, block, attempts, responses, events, texts):
         mean_time_between_hints_s=round(mean(next_delays), 2) if next_delays else None,
     )
 
-    post1, post2 = [a for a in rows if a["role"] == "post"]
+    post1, = [a for a in rows if a["role"] == "post"]
     predicted = responses[block, "prediction"]["predicted"]
     questionnaire = responses[block, "questionnaire"]
     choice = [8 - questionnaire[item["id"]] if item["reversed"] else questionnaire[item["id"]]
               for item in texts["questionnaire"]["items"]]
     expected.update(
-        post1_problem_id=post1["problem_id"], post1_score=post1["score"], post2_score=post2["score"],
-        post_solved=sum(a["score"] == 100 for a in (post1, post2)),
+        post1_problem_id=post1["problem_id"], post1_score=post1["score"], post2_score=None,
+        post_solved=int(post1["score"] == 100),
         learning_gain=expected["post_score"] - expected["pre_score"],
         matched_learning_gain=post1["score"] - expected["pre_score"],
         predicted=predicted, gap=predicted - expected["post_score"], absolute_gap=abs(predicted - expected["post_score"]),
@@ -207,13 +209,13 @@ def check_csv(actual, expected):
         assert actual[key] == cell, (key, actual[key], cell)
 
 
-def check_rehearsal(directory, frontend, expected_scale):
+def check_rehearsal(directory, frontend, expected_scale, expected_cooldown=("system",), expected_seconds=30):
     dump = json.loads((directory / "dump.json").read_bytes())
     [session] = dump["participants"]
     assert session["status"] == "completed" and session["started_at_ms"] < session["completed_at_ms"]
     assert "token" not in session
-    assert (session["order_letter"], session["rotation"], len(session["plan"])) == ("A", 0, 30)
-    texts = check_provenance(session, frontend, expected_scale)
+    assert (session["order_letter"], session["rotation"], len(session["plan"])) == ("A", 0, 27)
+    texts = check_provenance(session, frontend, expected_scale, expected_cooldown, expected_seconds)
     scorer_version = session["provenance"]["build"]["scoring_implementation"]
     [participant_csv] = read_rows(directory, "participants")
     responses = {(r["block_index"], r["step_type"]): r["data"] for r in dump["step_responses"]}
@@ -270,13 +272,13 @@ def check_rehearsal(directory, frontend, expected_scale):
             assert event["step_index"] == attempt["step_index"] and event["problem_id"] == attempt["problem_id"]
             assert all(payload[key] == attempt[key] for key in
                        ("scorer_version", "grading_context", "review_reasons", "score_provisional"))
-        inclusive = next(a for a in results.values() if a["problem_id"] == "ps_pre")
+        inclusive = next(a for a in results.values() if a["problem_id"] == "st_pre")
         assert inclusive["score"] == 100 and inclusive["grading_context"] == "inclusive prefix indexed from zero"
-        conflict = next(a for a in results.values() if a["problem_id"] == "tp_train2")
+        conflict = next(a for a in results.values() if a["problem_id"] == "lp_train2")
         assert conflict["score_provisional"] and conflict["full_program_passed"] and conflict["score"] == 75
         assert "unsupported syntax" in conflict["review_reasons"]
     submissions = {e["step_index"]: e["payload"] for e in events if e["type"] == "problem_submitted"}
-    assert len(submissions) == len(dump["attempts"]) == 16
+    assert len(submissions) == len(dump["attempts"]) == 13
     for attempt in dump["attempts"]:
         assert submissions[attempt["step_index"]] == {"answers": attempt["answers"], "reason": attempt["submit_reason"]}
     if scorer_version in {"semantic-context-v2", "semantic-context-v3"}:
@@ -321,5 +323,17 @@ if __name__ == "__main__":
     parser.add_argument("export_dir", type=Path)
     parser.add_argument("--frontend-dist", type=Path, default=ROOT / "frontend" / "dist")
     parser.add_argument("--time-scale", type=float, default=1.0)
+    parser.add_argument("--hint-cooldown", choices=("system", "system,learner", "none"), default="system",
+                        help="the HINT_COOLDOWN_CONDITIONS used for the rehearsal (decision R01)")
+    parser.add_argument("--hint-seconds", type=int, default=30,
+                        help="the HINT_COOLDOWN_SECONDS used for the rehearsal (decision R01)")
     args = parser.parse_args()
-    check_rehearsal(args.export_dir, args.frontend_dist, args.time_scale)
+    cooldown = () if args.hint_cooldown == "none" else tuple(args.hint_cooldown.split(","))
+    if not __debug__:  # python -O removes every assert, so nothing would be checked (R13)
+        raise SystemExit("Run this checker without -O: its checks are assert statements.")
+    try:
+        check_rehearsal(args.export_dir, args.frontend_dist, args.time_scale, cooldown, args.hint_seconds)
+    except AssertionError as error:  # name the failed check instead of a bare AssertionError (R13)
+        frame = traceback.extract_tb(error.__traceback__)[-1]
+        raise SystemExit(f"Rehearsal check FAILED at {Path(frame.filename).name}:{frame.lineno} "
+                         f"in {frame.name}():\n    {frame.line}") from None

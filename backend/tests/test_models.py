@@ -59,9 +59,9 @@ def test_tables_store_and_load_json_columns(tmp_path):
         participant = db.exec(select(Participant)).one()
         assert participant.status == "created"
         assert participant.current_step == 0
-        assert len(participant.plan) == 30
+        assert len(participant.plan) == 27
         assert participant.plan[2]["problem_id"] == "tutorial"
-        assert participant.blocks[0] == ["answer_first", "two_pointers"]  # JSON turns tuples into lists
+        assert participant.blocks[0] == ["answer_first", "loops"]  # JSON turns tuples into lists
 
         attempt = db.exec(select(Attempt)).one()
         assert attempt.step_results == [True, False, False, False]

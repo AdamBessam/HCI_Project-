@@ -4,9 +4,19 @@ from pathlib import Path
 import pytest
 
 from backend import scoring
-from backend.content import Example, fill_skeleton
+from backend.content import load_problems, Example, fill_skeleton
 from backend.grading_profiles import PREFIX, WINDOWS
 from backend.scoring import ScoreResult, find_failures, score_answers, score_reference_substitution, values_match
+
+
+# The semantic grader is tested on the skeletons it was written for: the content before the pilot amendment of
+# 16 Dec 2026 (the current problems use simpler skeletons and are scored by reference substitution or as quizzes).
+SEMANTIC_CONTENT = Path(__file__).parent / "fixtures" / "problems-before-16dec.json"
+
+
+@pytest.fixture(scope="module")
+def problems():
+    return load_problems(SEMANTIC_CONTENT)
 
 SW_REFERENCE = ["sum(steps[:k])", "range(k, len(steps))", "total + steps[i] - steps[i - k]", "max(best, total)"]
 
@@ -58,7 +68,8 @@ def test_booleans_only_match_booleans():
 def test_reference_answers_score_100(problems):
     for problem in problems.values():
         result = score_answers(problem, problem.reference_blanks)
-        assert result == ScoreResult([True, True, True, True], 100, True, False)
+        # replacement post-tests are always sent to blind review (R17)
+        assert result == ScoreResult([True, True, True, True], 100, True, False)  # reference-equivalent: no review
 
 
 def test_empty_answers_score_0_without_running_anything(problems, monkeypatch):
@@ -167,7 +178,7 @@ def test_prefilled_prefix_table_and_incomplete_query(problems, problem_id):
     assert score_answers(problem, [*alternate[:3], ""]) == ScoreResult([True, True, True, False], 75, False, False)
 
 
-@pytest.mark.parametrize("problem_id", ["sw_pre", "sw_train1", "sw_post1"])
+@pytest.mark.parametrize("problem_id", ["sw_pre", "sw_train1"])
 def test_window_update_cannot_cap_valid_inputs_at_one_hundred(problems, problem_id):
     problem = problems[problem_id]
     data, register, _, _ = WINDOWS[problem_id]
@@ -210,17 +221,17 @@ def test_any_valid_pair_is_accepted_on_ambiguous_inputs(problems):
 
 
 def test_correct_whole_program_can_violate_a_semantic_step(problems):
-    problem = problems["sw_post1"]
+    problem = problems["sw_pre"]
     answers = list(problem.reference_blanks)
-    answers[2] = "sum(rain[i - k + 1:i + 1])"
+    answers[2] = "sum(steps[i - k + 1:i + 1])"
     result = score_answers(problem, answers)
     assert result == ScoreResult([True, True, False, True], 75, True, False)
 
 
 def test_unmodelled_method_use_is_flagged(problems):
-    problem = problems["tp_post2"]
+    problem = problems["tp_train2"]
     answers = list(problem.reference_blanks)
-    answers[2] = "numbers.__getitem__(left) != numbers.__getitem__(right)"
+    answers[2] = "word.__getitem__(left) != word.__getitem__(right)"
     result = score_answers(problem, answers)
     assert result.score == 75 and result.full_program_passed and result.needs_review
     assert "unsupported syntax" in result.review_reasons

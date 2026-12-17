@@ -1,3 +1,7 @@
+> **Historical (written for the 120 s timers).** The current timers and protocol are in [SPEC.md](../SPEC.md); open content decisions are in [approvals.md](approvals.md).
+
+> **Historical (before the pilot amendment of 16 Dec 2026).** This review describes the earlier problems; see `docs/pilot-amendment-2026-12-16.md` for the current content.
+
 # Content and pilot review
 
 We read the statements, code skeletons, reference blanks, examples and hidden tests of all 16

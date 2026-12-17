@@ -80,8 +80,8 @@ def test_code_runs_in_a_temporary_directory_that_is_deleted():
 
 
 def test_run_example_shows_the_returned_value(problems):
-    problem = problems["sw_pre"]
-    assert run_example(problem, problem.reference_blanks) == {"output": "Returned: 13", "error": None}
+    problem = problems["ls_pre"]
+    assert run_example(problem, problem.reference_blanks) == {"output": "Returned: [6, 2, 10]", "error": None}
 
 
 def test_run_example_shows_prints_then_the_value(problems):
@@ -92,18 +92,18 @@ def test_run_example_shows_prints_then_the_value(problems):
 
 
 def test_run_example_shows_errors_with_the_line_number(problems):
-    problem = problems["sw_pre"]
-    answers = problem.reference_blanks[:3] + ["best / 0"]
-    assert run_example(problem, answers) == {"output": "", "error": "Line 6: ZeroDivisionError: division by zero"}
+    problem = problems["ls_pre"]
+    answers = problem.reference_blanks[:2] + ["n / 0", problem.reference_blanks[3]]
+    assert run_example(problem, answers) == {"output": "", "error": "Line 4: ZeroDivisionError: division by zero"}
 
 
 def test_run_example_needs_all_blanks(problems):
-    result = run_example(problems["sw_pre"], ["sum(steps[:k])", "  ", "x", "y"])
+    result = run_example(problems["ls_pre"], ["sum(steps[:k])", "  ", "x", "y"])
     assert result == {"output": "", "error": "Fill in all 4 blanks before running."}
 
 
 def test_run_example_output_is_truncated_to_500_chars(problems):
-    problem = problems["sw_pre"]
+    problem = problems["ls_pre"]
     answers = problem.reference_blanks[:3] + ["print('x' * 900) or max(best, total)"]
     output = run_example(problem, answers)["output"]
     assert len(output) == 500

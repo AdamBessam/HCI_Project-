@@ -16,6 +16,8 @@ import { copyBlockers, requestFullscreen, useFullscreen, usePrintScreen, Waterma
 import type { ProtectionTexts, RunResult, SessionState, TutorTexts, UiTexts } from "../types";
 import type { Transition } from "./Journey";
 import CodeWithBlanks from "./CodeWithBlanks";
+import QuizQuestions from "./QuizQuestions";
+import Reference from "./Reference";
 import { StatementText } from "./RichText";
 import { Timer } from "./Timer";
 import TutorPanel from "./TutorPanel";
@@ -25,7 +27,7 @@ const BLANK_LOG_DELAY_MS = 200;
 function recoverDraft(key: string, stepIndex: number, serverAnswers: string[]): string[] {
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
-    if (saved?.stepIndex === stepIndex && Array.isArray(saved.answers) && saved.answers.length === 4
+    if (saved?.stepIndex === stepIndex && Array.isArray(saved.answers) && saved.answers.length === serverAnswers.length
         && saved.answers.every((answer: unknown) => typeof answer === "string" && answer.length <= 500)) {
       return saved.answers;
     }
@@ -49,10 +51,11 @@ interface Props {
   logger: EventLogger;
   onToast: (text: string) => void;
   onSubmit: (body: { answers: string[]; reason: "submit" | "timeout" }) => Promise<void>;
+  onExtend: (stepIndex: number) => Promise<void>; // the optional extra minute (practice problems)
 }
 
 export default function ProblemStep(props: Props) {
-  const { token, state, remainingMs, texts, transition, submissionStatus, lastSubmission, tutorTexts, protectionTexts, windowActive, logger, onToast, onSubmit } =
+  const { token, state, remainingMs, texts, transition, submissionStatus, lastSubmission, tutorTexts, protectionTexts, windowActive, logger, onToast, onSubmit, onExtend } =
     props;
   const problem = state.problem!;
   const step = state.step;
@@ -63,6 +66,10 @@ export default function ProblemStep(props: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [draftStatus, setDraftStatus] = useState(() => answers.some(Boolean) ? "Draft restored" : "");
   const [confirming, setConfirming] = useState(false); // "2 blanks are empty. Submit anyway?"
+  const [extending, setExtending] = useState(false);
+  const extension = state.extension;
+  // The extra-minute offer appears in the last minute of a practice problem (scaled like every timer).
+  const offerExtension = !!extension?.available && remainingMs > 0 && remainingMs <= extension.seconds * 1000;
   const submitButton = useRef<HTMLButtonElement>(null);
   const restoreSubmitFocus = useRef(false);
 
@@ -128,7 +135,10 @@ export default function ProblemStep(props: Props) {
       setDraftStatus("Saving draft through the server");
     }
     pendingValues.current.set(index, value);
-    if (!pendingTimers.current.has(index)) {
+    if (problem.kind === "quiz") {
+      logBlankNow(index);
+      void logger.flush();
+    } else if (!pendingTimers.current.has(index)) {
       pendingTimers.current.set(index, window.setTimeout(() => {
         logAllPendingBlanks();
         void logger.flush();
@@ -160,6 +170,7 @@ export default function ProblemStep(props: Props) {
   }, [remainingMs, submit]);
 
   const emptyBlanks = answers.filter((answer) => answer.trim() === "").length;
+  const quiz = problem.kind === "quiz";
 
   /** The Submit button: with empty blanks, ask first (error prevention). */
   function askToSubmit() {
@@ -234,30 +245,60 @@ export default function ProblemStep(props: Props) {
             )}
           </header>
 
-          <StatementText text={problem.statement} />
-          <p className="example">
-            <span className="example-label">{texts.example_label}</span>
-            <code>{highlight(problem.example_call)}</code> <span aria-hidden="true">→</span> <code>{highlight(problem.example_result)}</code>
-          </p>
-          {problem.example_note && <p className="example-note">Why: {problem.example_note}</p>}
+          {state.reference && <Reference reference={state.reference} logger={logger} stepIndex={step.index} />}
+          {!quiz && problem.statement && <StatementText text={problem.statement} />}
+          {quiz ? (
+            <>
+              <div className="editor-label">
+                <h2>{texts.quiz_heading}</h2>
+                <span>{answers.length - emptyBlanks} of {answers.length} answered · Scroll for all questions</span>
+              </div>
+              <div className="question-scroll" tabIndex={0} role="region" aria-label="Exercise questions">
+                {problem.statement && <StatementText text={problem.statement} />}
+                <QuizQuestions questions={problem.questions ?? []} answers={answers} disabled={submitting} onChange={changeAnswer} />
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="example">
+                <span className="example-label">{texts.example_label}</span>
+                <code>{highlight(problem.example_call)}</code> <span aria-hidden="true">→</span> <code>{highlight(problem.example_result)}</code>
+              </p>
+              {problem.example_note && <p className="example-note">Why: {problem.example_note}</p>}
 
-          <div className="editor-label">
-            <h2>Python workspace</h2>
-            <span>Four editable blanks · Tab to move</span>
-          </div>
-          <CodeWithBlanks
-            skeleton={problem.skeleton}
-            answers={answers}
-            disabled={submitting}
-            placeholder={texts.blank_placeholder}
-            onChange={changeAnswer}
-            onRun={() => void run()}
-            onPasteBlocked={pasteBlocked}
-          />
+              <div className="editor-label">
+                <h2>Python workspace</h2>
+                <span>Four editable blanks · Tab to move</span>
+              </div>
+              <CodeWithBlanks
+                skeleton={problem.skeleton}
+                answers={answers}
+                disabled={submitting}
+                placeholder={texts.blank_placeholder}
+                onChange={changeAnswer}
+                onRun={() => void run()}
+                onPasteBlocked={pasteBlocked}
+              />
+            </>
+          )}
 
           <div className="work-controls">
-            <RunOutput result={lastRun?.result} outdated={!!lastRun && lastRun.answers !== answers}
-              running={running} texts={texts} />
+            {!quiz && <RunOutput result={lastRun?.result} outdated={!!lastRun && lastRun.answers !== answers}
+              running={running} texts={texts} />}
+            {offerExtension && (
+              <div className="extension-offer">
+                <span>{texts.extension_note}</span>
+                <button type="button" className="secondary" disabled={extending || submitting} aria-busy={extending}
+                  onClick={() => {
+                    setExtending(true);
+                    void onExtend(step.index).finally(() => setExtending(false));
+                  }}>
+                  {extending && <Spinner />}
+                  {texts.extension_button}
+                </button>
+              </div>
+            )}
+            {extension?.used && <p className="extension-used">{texts.extension_used}</p>}
             <div className="work-status" role="status">
               {submissionStatus || (submitting ? "Submitting answers…" : draftStatus || lastSubmission)}
             </div>
@@ -265,7 +306,9 @@ export default function ProblemStep(props: Props) {
               <div className="confirm" role="alertdialog" aria-labelledby="confirm-text">
                 <p id="confirm-text" className="confirm-text">
                   <Icon name="alert" />
-                  {emptyBlanks === 1 ? texts.confirm_one : texts.confirm_many.replace("{n}", String(emptyBlanks))}
+                  {quiz
+                    ? (emptyBlanks === 1 ? texts.quiz_confirm_one : texts.quiz_confirm_many.replace("{n}", String(emptyBlanks)))
+                    : (emptyBlanks === 1 ? texts.confirm_one : texts.confirm_many.replace("{n}", String(emptyBlanks)))}
                 </p>
                 <div className="confirm-buttons">
                   <button type="button" className="secondary" autoFocus onClick={() => {
@@ -281,8 +324,8 @@ export default function ProblemStep(props: Props) {
               </div>
             ) : (
               <div className="actions">
-                <span className="shortcut-hint">{texts.run_shortcut}</span>
-                <button
+                {!quiz && <span className="shortcut-hint">{texts.run_shortcut}</span>}
+                {!quiz && <button
                   type="button"
                   className="secondary"
                   onClick={() => void run()}
@@ -292,7 +335,7 @@ export default function ProblemStep(props: Props) {
                 >
                   {running && <Spinner />}
                   {running ? texts.running : texts.run_button}
-                </button>
+                </button>}
                 <button ref={submitButton} type="button" className="primary" onClick={askToSubmit} disabled={submitting}
                   aria-busy={submitting} aria-describedby="problem-next">
                   {submitting && <Spinner />}
@@ -311,6 +354,11 @@ export default function ProblemStep(props: Props) {
             stepIndex={step.index}
             tutor={tutor}
             answers={answers}
+            quiz={quiz}
+            onRevisit={(level) => {
+              logger.log("hint_revisited", step.index, { level });
+              void logger.flush();
+            }}
             texts={tutorTexts}
             errorText={texts.connection_problem}
             disabled={submitting}

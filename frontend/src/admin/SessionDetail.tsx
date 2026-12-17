@@ -12,6 +12,22 @@ const METRIC_COLUMNS = [
   "help_requests", "highest_level_max", "predicted", "gap", "perceived_control", "manip_check", "llm_messages",
   "llm_cost_usd", "needs_review",
 ];
+const MCQ_METRIC_COLUMNS = [
+  "block_index", "version", "subtopic", "pre_form", "post_form", "pre_score", "train_score", "post_score",
+  "learning_gain", "time_pre_s", "time_post_s", "time_gain_s", "full_solution_share", "help_requests",
+  "highest_level_max", "predicted", "gap", "perceived_control", "manip_check",
+];
+
+// {"a": 1, "b": {"c": [2, 3]}} -> [["a", "1"], ["b.c.1", "2"], ["b.c.2", "3"]], so answers show as table rows (as in answers.csv)
+function flatten(value: unknown, prefix = ""): [string, string][] {
+  const entries: [string, unknown][] | null = Array.isArray(value)
+    ? value.map((item, i) => [String(i + 1), item])
+    : value !== null && typeof value === "object"
+      ? Object.entries(value)
+      : null;
+  if (entries === null) return [[prefix, value === null || value === undefined ? "" : String(value)]];
+  return entries.flatMap(([key, item]) => flatten(item, prefix ? `${prefix}.${key}` : key));
+}
 
 interface Props {
   code: string;
@@ -126,7 +142,7 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
         Protection (training and post-test problems): {integrityText(session.integrity) || "nothing logged"}.{" "}
         <AwayWarning integrity={session.integrity} />
       </p>
-      <BlocksTable blocks={session.blocks} />
+      <BlocksTable blocks={session.blocks} forms={session.forms} />
       <div className="admin-row">
         <span>
           Current step: <strong>{currentStepText(session)}</strong>
@@ -146,9 +162,9 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
               <th>Step</th>
               <th>Block</th>
               <th>Problem</th>
-              <th>Answers (blank by blank)</th>
+              <th>Answers</th>
               <th>Score</th>
-              <th>Full program</th>
+              <th>{session.forms ? "All correct" : "Full program"}</th>
               <th>Reason</th>
               <th>Time</th>
             </tr>
@@ -193,7 +209,7 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
         <table className="admin-table compact">
           <thead>
             <tr>
-              {METRIC_COLUMNS.map((column) => (
+              {(session.forms ? MCQ_METRIC_COLUMNS : METRIC_COLUMNS).map((column) => (
                 <th key={column}>{column}</th>
               ))}
             </tr>
@@ -201,7 +217,7 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
           <tbody>
             {session.block_metrics.map((row) => (
               <tr key={String(row.block_index)}>
-                {METRIC_COLUMNS.map((column) => (
+                {(session.forms ? MCQ_METRIC_COLUMNS : METRIC_COLUMNS).map((column) => (
                   <td key={column}>{row[column] === null ? "" : String(row[column])}</td>
                 ))}
               </tr>
@@ -210,26 +226,54 @@ export default function SessionDetailView({ code, onChanged, onDeleted }: Props)
         </table>
       </div>
 
-      <details>
-        <summary>Session provenance</summary>
-        <pre>{session.provenance ? JSON.stringify(session.provenance, null, 2) : "Unversioned"}</pre>
-      </details>
+      <h3>Questionnaire answers</h3>
+      {session.responses.length === 0 ? (
+        <p className="muted">No answers yet.</p>
+      ) : (
+        <div className="table-scroll">
+          <table className="admin-table compact">
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>Screen</th>
+                <th>Part</th>
+                <th>Question</th>
+                <th>Answer</th>
+              </tr>
+            </thead>
+            <tbody>
+              {session.responses.flatMap((response) =>
+                flatten(response.data).map(([question, answer]) => (
+                  <tr key={`${response.step_index}-${question}`}>
+                    <td>{response.step_index}</td>
+                    <td>{response.step_type}</td>
+                    <td>{response.block_index ?? ""}</td>
+                    <td>{question}</td>
+                    <td>{answer}</td>
+                  </tr>
+                )),
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <details>
-        <summary>Questionnaire answers</summary>
-        <table className="admin-table compact">
-          <tbody>
-            {session.responses.map((response) => (
-              <tr key={response.step_index}>
-                <td>{response.step_type}</td>
-                <td>{response.block_index ?? ""}</td>
-                <td>
-                  <code>{JSON.stringify(response.data)}</code>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <summary>Session provenance</summary>
+        {session.provenance ? (
+          <table className="admin-table compact">
+            <tbody>
+              {flatten(session.provenance).map(([key, value]) => (
+                <tr key={key}>
+                  <th>{key}</th>
+                  <td>{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted">Unversioned</p>
+        )}
       </details>
     </section>
   );

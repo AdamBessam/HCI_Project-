@@ -76,7 +76,7 @@ def test_learning_gain_calibration_and_durations(records):
     assert all(list(row) == BLOCK_COLUMNS and row["block_complete"] and row["session_complete"] for row in rows)
     row = rows[0]
     assert (row["pre_score"], row["train_score"], row["post_score"], row["learning_gain"]) == (25, 0, 50, 25)
-    assert (row["time_pre_s"], row["time_train_s"], row["time_post_s"]) == (11.25, 22.5, 22.5)
+    assert (row["time_pre_s"], row["time_train_s"], row["time_post_s"]) == (11.25, 22.5, 11.25)  # one post-test
     assert (row["predicted"], row["gap"], row["absolute_gap"]) == (30, -20, 20)
     assert row["perceived_control"] == pytest.approx(19 / 7)
     assert row["manip_check"] == 5
@@ -105,7 +105,7 @@ def test_wrong_rubric_and_missing_plan_problem_are_rejected(records):
     assert not block_rows(*records)[0]["post_complete"]
     participant.plan = [step for step in participant.plan if step["index"] != first.step_index]
     row = block_rows(*records)[0]
-    assert row["post_expected"] == 2 and row["post_submitted"] == 1 and not row["sequence_valid"]
+    assert row["post_submitted"] == 0 and not row["post_complete"] and not row["sequence_valid"]
 
 
 def test_timeout_with_empty_answers_is_an_observed_zero(records):

@@ -62,6 +62,10 @@ export const getState = (token: string) => request<SessionState>(sessionUrl(toke
 /** Submit the current step; the server answers with the next step's state. */
 export const submitStep = (token: string, body: SubmitBody) => request<SessionState>(sessionUrl(token, "submit"), body);
 
+/** The optional extra minute on the current practice problem (once per problem); returns the updated state. */
+export const extendTime = (token: string, stepIndex: number) =>
+  request<SessionState>(sessionUrl(token, "extend"), { step_index: stepIndex });
+
 export const runCode = (token: string, stepIndex: number, answers: string[]) =>
   request<RunResult>(sessionUrl(token, "run"), { step_index: stepIndex, answers });
 

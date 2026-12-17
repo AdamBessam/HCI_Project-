@@ -2,7 +2,7 @@
 
 A step is a plain dict:
     {"index": 4, "type": "training", "block_index": 1, "version": "system",
-     "subtopic": "sliding_window", "problem_id": "sw_train1", "time_limit_s": 240.0}
+     "subtopic": "lists", "problem_id": "ls_train1", "time_limit_s": 240.0}
 
 `time_limit_s` is already multiplied by TIME_SCALE, and is None for untimed steps.
 Only steps with a `problem_id` have an enforced timer; the break countdown is soft.
@@ -17,12 +17,21 @@ TIME_LIMITS = {
     "break": 120,  # soft: "Continue" is always available
 }
 
-# Each subtopic has one pre-test, two training and two post-test problems.
+# Each subtopic has one pre-test, two training problems and one post-test problem (pilot amendment of 16 Dec 2026:
+# post-test 2 was dropped to shorten the session; older sessions keep the two post-tests stored in their plan).
+# Beginner topics since 16 Dec 2026 (team decision after the test session): one topic per part.
 PROBLEM_PREFIX = {
+    "loops": "lp",  # for-loops with a running total or count
+    "lists": "ls",  # building a new list with append
+    "strings": "st",  # looping over the characters of a word
+}
+# Topics of the earlier builds. Sessions recorded with them keep their stored plan and still analyse correctly.
+LEGACY_PROBLEM_PREFIX = {
     "two_pointers": "tp",
     "sliding_window": "sw",
     "prefix_sums": "ps",
 }
+ALL_PROBLEM_PREFIXES = {**PROBLEM_PREFIX, **LEGACY_PROBLEM_PREFIX}
 
 
 def make_step(step_type, time_scale, block_index=None, version=None, subtopic=None, problem_id=None):
@@ -38,8 +47,8 @@ def make_step(step_type, time_scale, block_index=None, version=None, subtopic=No
 
 
 def block_steps(block_index, version, subtopic, time_scale):
-    """The 8 steps of one block."""
-    prefix = PROBLEM_PREFIX[subtopic]
+    """The 7 steps of one block."""
+    prefix = ALL_PROBLEM_PREFIXES[subtopic]
 
     def step(step_type, problem_id=None):
         return make_step(step_type, time_scale, block_index, version, subtopic, problem_id)
@@ -51,7 +60,6 @@ def block_steps(block_index, version, subtopic, time_scale):
         step("training", f"{prefix}_train2"),
         step("prediction"),
         step("post_test", f"{prefix}_post1"),
-        step("post_test", f"{prefix}_post2"),
         step("questionnaire"),
     ]
 
@@ -73,6 +81,42 @@ def build_plan(blocks, time_scale=1.0):
     steps.append(make_step("debrief", time_scale))
     steps.append(make_step("done", time_scale))
 
+    for index, step in enumerate(steps):
+        step["index"] = index
+    return steps
+
+
+MCQ_TIME_LIMITS = {"pre_test": 120, "post_test": 120, "training": 180}
+
+
+def build_mcq_plan(blocks, problems, time_scale=1.0, *, original=False):
+    steps = [make_step("consent", time_scale), make_step("background", time_scale)]
+    for index, (version, domain, pre_form, post_form) in enumerate(blocks, start=1):
+        block = []
+
+        def add(kind, problem_id=None, **metadata):
+            step = make_step(kind, time_scale, index, version, domain, problem_id)
+            limit = MCQ_TIME_LIMITS.get(kind)
+            step["time_limit_s"] = limit * time_scale if limit is not None else None
+            if problem_id is not None:
+                step["question_ids"] = [question.id for question in problems[problem_id].questions]
+            block.append({**step, **metadata})
+
+        if not original:
+            add("reference_intro")
+        for page in (1, 2):
+            add("pre_test", f"{domain}_pre_{pre_form}_page{page}", form=pre_form, page=page)
+        add("version_intro")
+        for exercise in (1, 2):
+            add("training", f"{domain}_train{exercise}")
+        add("prediction")
+        for page in (1, 2):
+            add("post_test", f"{domain}_post_{post_form}_page{page}", form=post_form, page=page)
+        add("questionnaire")
+        steps += block
+    if not original:
+        steps.append(make_step("explanations", time_scale))
+    steps += [make_step("debrief", time_scale), make_step("done", time_scale)]
     for index, step in enumerate(steps):
         step["index"] = index
     return steps

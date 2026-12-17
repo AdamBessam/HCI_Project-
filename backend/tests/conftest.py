@@ -6,6 +6,7 @@ import pytest
 # Use a throw-away database, real timers, a known PIN and a local runner for trusted inputs.
 # This must run before backend.config is imported; it also overrides any value of a local .env file.
 os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="hci_test_"), "test.db")
+os.environ["STUDY_PROTOCOL"] = "paper-aligned-v1"
 os.environ["TIME_SCALE"] = "1.0"
 os.environ["ADMIN_PIN"] = "test-pin"
 os.environ["CODE_RUNNER"] = "local"
@@ -62,3 +63,15 @@ def client(engine, clock):
     with TestClient(main.app, client=LOCAL_CLIENT) as test_client:
         yield test_client
     main.app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def default_hint_pacing(request, monkeypatch):
+    """Unit tests use the default pacing whatever .env says (R01); test_hint_pacing_options varies it.
+    Browser tests keep the configured value: they check the build that will run in the study."""
+    if request.node.get_closest_marker("e2e"):
+        return
+    monkeypatch.setattr("backend.provenance.HINT_COOLDOWN_CONDITIONS", ("system",))
+    monkeypatch.setenv("HINT_COOLDOWN_CONDITIONS", "system")  # restarted servers in subprocesses must agree
+    monkeypatch.setattr("backend.provenance.HINT_COOLDOWN_MS", 30_000)
+    monkeypatch.setenv("HINT_COOLDOWN_SECONDS", "30")

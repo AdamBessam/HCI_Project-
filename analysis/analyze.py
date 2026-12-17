@@ -20,15 +20,21 @@ HERE = Path(__file__).resolve().parent
 if __package__ in (None, ""):
     sys.path.insert(0, str(HERE.parent))
 
-from analysis import release  # noqa: E402
+from analysis import mcq_release, release  # noqa: E402
 from analysis.adjudicate import reviewed_attempts  # noqa: E402
 
 PAPER_PROTOCOL = release.PAPER_PROTOCOL
 MEASUREMENT_VERSION = release.MEASUREMENT_VERSION
 VERSIONS = ("answer_first", "system", "learner")
 VERSION_LABELS = ("Answer-first", "System", "Learner")
-TOPICS = ("two_pointers", "sliding_window", "prefix_sums")
-TOPIC_PREFIXES = dict(zip(TOPICS, ("tp", "sw", "ps")))
+TOPICS = ("loops", "lists", "strings")  # beginner topics since 16 Dec 2026
+LEGACY_TOPICS = ("two_pointers", "sliding_window", "prefix_sums")  # earlier builds
+TOPIC_PREFIXES = {**dict(zip(TOPICS, ("lp", "ls", "st"))), **dict(zip(LEGACY_TOPICS, ("tp", "sw", "ps")))}
+
+
+def topic_set(rows):
+    """The topics of the build these blocks were recorded with."""
+    return LEGACY_TOPICS if any(row["subtopic"] in LEGACY_TOPICS for row in rows) else TOPICS
 CENTRAL_PAIR = ("system", "learner")
 PAIRS = (CENTRAL_PAIR, ("answer_first", "system"), ("answer_first", "learner"))
 NAN = math.nan
@@ -39,7 +45,19 @@ MEASURES = (
     "predicted", "gap", "absolute_gap", "perceived_control", "manip_check", "full_solution_share",
     "time_pre_s", "time_train_s", "time_post_s", "help_requests", "time_to_first_help_s", "highest_level_max",
 )
-PHASES = {"pre": 1, "train": 2, "post": 2}
+PHASES = {"pre": 1, "train": 2, "post": 2}  # post: 2 before the 16 Dec 2026 amendment, 1 after (see post_forms)
+
+
+def post_forms(row):
+    """Number of post-test problems in this block: 1 (since the 16 Dec 2026 amendment) or 2 (earlier builds)."""
+    count = int(row["post_expected"])
+    if count not in (1, 2):
+        raise ValueError("Invalid post phase aggregate or completeness")
+    return count
+
+
+def phase_size(row, role):
+    return post_forms(row) if role == "post" else PHASES[role]
 FLAGS = ("integrity_flag", "needs_review")
 
 
@@ -74,7 +92,8 @@ def validated_block(row):
         block[flag] = boolean(row[flag])
     if any(block[flag] is None for flag in (*FLAGS, "block_complete", "session_complete", "sequence_valid", "help_log_valid")):
         raise ValueError("Missing completeness or integrity indicator")
-    for role, expected in PHASES.items():
+    for role in PHASES:
+        expected = phase_size(row, role)
         score = block[f"{role}_score"]
         complete = boolean(row[f"{role}_complete"])
         submitted = int(row[f"{role}_submitted"])
@@ -96,9 +115,11 @@ def validated_block(row):
     if math.isfinite(predicted) and predicted not in range(101):
         raise ValueError("Prediction must be an integer percentage")
     post1, post2 = block["post1_score"], block["post2_score"]
+    forms = post_forms(row)
     if (row["post1_problem_id"] != f"{TOPIC_PREFIXES[row['subtopic']]}_post1"
             or any(math.isfinite(x) and x not in range(0, 101, 25) for x in (post1, post2))
-            or (math.isfinite(post) and not same_measure((post1 + post2) / 2, post))):
+            or (forms == 1 and math.isfinite(post2))
+            or (math.isfinite(post) and not same_measure((post1 + post2) / 2 if forms == 2 else post1, post))):
         raise ValueError("Post-test mean does not match the two rubric scores")
     raw_items = [number(row[f"imi_pc_{i}"]) for i in range(1, 8)]
     valid_imi = all(value in range(1, 8) for value in raw_items)
@@ -127,31 +148,36 @@ def score_block(row, attempts, judgments=None):
     for attempt in attempts:
         phase_attempts[attempt["role"]].append(attempt)
     scores = {}
-    for role, expected in PHASES.items():
+    for role in PHASES:
+        expected = phase_size(row, role)
         members = phase_attempts[role]
         if len(members) != int(row[f"{role}_submitted"]):
             raise ValueError(f"Raw {role} attempts disagree with block count")
         if not boolean(row[f"{role}_complete"]):
             continue
-        suffixes = ("pre",) if role == "pre" else (f"{role}1", f"{role}2")
+        suffixes = ("pre",) if role == "pre" else tuple(f"{role}{i}" for i in range(1, expected + 1))
         ids = {f"{TOPIC_PREFIXES[row['subtopic']]}_{suffix}" for suffix in suffixes}
         if len(members) != expected or {a["problem_id"] for a in members} != ids:
             raise ValueError(f"Raw {role} attempts disagree with complete block")
         automatic = {a["problem_id"]: a["score"] for a in members}
         if sum(automatic.values()) / expected != row[f"{role}_score"]:
             raise ValueError(f"Raw {role} scores disagree with block aggregate")
-        if role == "post" and any(automatic[f"{TOPIC_PREFIXES[row['subtopic']]}_post{i}"] != row[f"post{i}_score"] for i in (1, 2)):
+        if role == "post" and any(automatic[f"{TOPIC_PREFIXES[row['subtopic']]}_post{i}"] != number(row[f"post{i}_score"])
+                                  for i in range(1, expected + 1)):
             raise ValueError("Raw post scores disagree with matched forms")
         scores[role] = {a["problem_id"]: judgments[a["id"]] if judgments is not None and role != "train" else a["score"]
                         for a in members}
     if judgments is not None:
         pre, = scores["pre"].values()
         post1 = scores["post"][row["post1_problem_id"]]
-        post2 = scores["post"][f"{TOPIC_PREFIXES[row['subtopic']]}_post2"]
-        post = (post1 + post2) / 2
+        if post_forms(row) == 2:
+            post2 = scores["post"][f"{TOPIC_PREFIXES[row['subtopic']]}_post2"]
+            post, solved = (post1 + post2) / 2, int(post1 == 100) + int(post2 == 100)
+        else:
+            post2, post, solved = NAN, post1, int(post1 == 100)
         gap = row["predicted"] - post
         row.update(pre_score=pre, post1_score=post1, post2_score=post2, post_score=post,
-                   post_solved=int(post1 == 100) + int(post2 == 100), learning_gain=post-pre,
+                   post_solved=solved, learning_gain=post-pre,
                    matched_learning_gain=post1-pre, gap=gap, absolute_gap=abs(gap))
 
 
@@ -170,6 +196,10 @@ def load_data(data_dir, origin="real", completeness="complete", *, manifest=None
     source = data_dir / "dump.json"
     dump = release.read_json(source)
     selected, release_flow = release.validate_cohort(dump, manifest, origin, exclude_other_releases=exclude_other_releases)
+    if manifest["experiment"]["protocol_version"] == mcq_release.PROTOCOL:
+        if judgments_file or score_mode != "automatic":
+            raise ValueError("The multiple-choice study uses objective scoring without adjudication.")
+        return load_mcq_data(dump, selected, release_flow, completeness)
     review = (reviewed_attempts(judgments_file, source, manifest, origin, dump["attempts"], selected)
               if judgments_file else None)
     release_rows = {row["session_key"]: row for row in release_flow}
@@ -195,7 +225,8 @@ def load_data(data_dir, origin="real", completeness="complete", *, manifest=None
                 if order_letter not in tuple("ABCDEF") or type(rotation) is not int or rotation not in range(3):
                     raise ValueError("Unknown assigned order or rotation")
                 order = tuple(itertools.permutations(VERSIONS))["ABCDEF".index(order_letter)]
-                topics = TOPICS[rotation:] + TOPICS[:rotation]
+                era = topic_set(rows)
+                topics = era[rotation:] + era[:rotation]
                 for raw in rows:
                     index = raw["block_index"]
                     if (index not in (1, 2, 3) or raw["version"] != order[index - 1] or raw["subtopic"] != topics[index - 1]
@@ -219,7 +250,8 @@ def load_data(data_dir, origin="real", completeness="complete", *, manifest=None
                 reason = "no_started_blocks"
             if reason == "included" and review is not None:
                 unaided = [a["id"] for a in attempts[key] if a["role"] in ("pre", "post")]
-                if len(unaided) != 9 or any(attempt_id not in review for attempt_id in unaided):
+                forms = sum(1 + post_forms(b) for b in checked)  # 9 before the 16 Dec 2026 amendment, 6 after
+                if len(unaided) != forms or any(attempt_id not in review for attempt_id in unaided):
                     reason = "missing_adjudication"
                 elif any(review[attempt_id] is None for attempt_id in unaided):
                     reason = "unresolved_adjudication"
@@ -239,6 +271,114 @@ def load_data(data_dir, origin="real", completeness="complete", *, manifest=None
     return included, flow
 
 
+MCQ_MEASURES = tuple(measure for measure in MEASURES
+                     if measure not in {"post1_score", "post2_score", "matched_learning_gain"}) + ("time_gain_s",)
+MCQ_PAIRED = ("learning_gain", "time_gain_s", "gap", "absolute_gap", "perceived_control", "manip_check", "help_requests")
+
+
+def load_mcq_data(dump, selected, release_flow, completeness):
+    grouped = defaultdict(list)
+    for row in dump["blocks"]:
+        grouped[row["session_key"]].append(row)
+    included, flow = [], []
+    for release_row in release_flow:
+        key = release_row["session_key"]
+        blocks = grouped[key]
+        complete = len(blocks) == 2 and all(row["session_complete"] for row in blocks)
+        # A missing secondary response must not discard an otherwise usable pair of gains.
+        paired = (len(blocks) == 2 and {row["version"] for row in blocks} == set(CENTRAL_PAIR)
+                  and all(row["learning_gain"] is not None and row["session_status"] == "completed"
+                          and not row["session_admin_skip_count"] for row in blocks))
+        reason = release_row["release_status"]
+        if key in selected:
+            reason = "included" if paired == (completeness == "complete") else "other_completeness"
+        flow.append({**release_row, "session_complete": complete, "paired_gains": paired, "disposition": reason,
+                     "order_letter": blocks[0]["order_letter"] if blocks else None,
+                     "rotation": blocks[0]["rotation"] if blocks else None})
+        if reason == "included":
+            included.extend({**row, **{m: NAN if row[m] is None else row[m] for m in MCQ_MEASURES}}
+                            for row in blocks)
+    return included, flow
+
+
+def mcq_tests(blocks):
+    measures = ("learning_gain", "time_gain_s", "gap", "perceived_control")
+    rows = []
+    for measure in measures:
+        table = by_participant(blocks, measure, CENTRAL_PAIR)
+        differences = table[:, 0] - table[:, 1]
+        # Compare integer IMI sums and millisecond times before deciding whether the SD is zero.
+        units = {"perceived_control": 7, "time_gain_s": 1000}.get(measure, 2)
+        ticks = np.rint(differences * units)
+        if np.allclose(ticks, differences * units, rtol=0, atol=1e-8):
+            differences = ticks / units
+        n = len(differences)
+        estimate = float(differences.mean()) if n else NAN
+        sd = float(differences.std(ddof=1)) if n > 1 else NAN
+        row = dict(measure=measure, test="paired t", n=n, system_mean=table[:, 0].mean() if n else NAN,
+                   learner_mean=table[:, 1].mean() if n else NAN, mean_difference=estimate, paired_sd=sd,
+                   ci_low=NAN, ci_high=NAN, statistic=NAN, df=NAN, p=NAN, p_holm=NAN,
+                   positive=None, negative=None, ties=None, note="")
+        if n < 2:
+            row["note"] = "Fewer than two pairs"
+        elif np.ptp(differences) == 0:
+            row.update(paired_sd=0, ci_low=estimate, ci_high=estimate, note="Constant paired difference, t test skipped")
+        else:
+            error = sd / math.sqrt(n)
+            margin = stats.t.ppf(.975, n - 1) * error
+            statistic = estimate / error
+            row.update(ci_low=estimate - margin, ci_high=estimate + margin, statistic=statistic,
+                       df=n - 1, p=2 * stats.t.sf(abs(statistic), n - 1))
+        rows.append(row)
+    secondary = rows[1:]
+    adjusted = holm([row["p"] if math.isfinite(row["p"]) else 1.0 for row in secondary])
+    for row, value in zip(secondary, adjusted):
+        if math.isfinite(row["p"]):
+            row["p_holm"] = value
+
+    gains = by_participant(blocks, "learning_gain", CENTRAL_PAIR)
+    positive = int(sum(gains[:, 0] > gains[:, 1]))
+    negative = int(sum(gains[:, 0] < gains[:, 1]))
+    nonzero = positive + negative
+    sign = dict.fromkeys(rows[0])
+    sign.update(measure="learning_gain", test="exact sign", n=nonzero, positive=positive, negative=negative,
+                ties=len(gains) - nonzero, p=stats.binomtest(positive, nonzero, .5).pvalue if nonzero else NAN,
+                note="Two-sided, excluding ties")
+    return [*rows, sign]
+
+
+def write_mcq_analysis(blocks, destination):
+    write_csv(destination / "descriptives.csv", describe(blocks, MCQ_MEASURES, CENTRAL_PAIR))
+    pairs = paired_rows(blocks, MCQ_PAIRED, CENTRAL_PAIR)
+    write_csv(destination / "participant_pairs.csv", pairs)
+    results = mcq_tests(blocks)
+    write_csv(destination / "tests.csv", results)
+    exposure = [spearman_test([row for row in blocks if row["version"] == version
+                               and math.isfinite(row["full_solution_share"]) and math.isfinite(row["learning_gain"])],
+                              "learning_gain", version) for version in CENTRAL_PAIR]
+    write_csv(destination / "exposure.csv", exposure)
+    quality = Counter((row["subtopic"], phase, row[f"{phase}_form"],
+                       row[f"{phase}_complete"], row[f"{phase}_timeout_count"])
+                      for row in blocks for phase in ("pre", "post"))
+    write_csv(destination / "form_quality.csv",
+              [{"domain": d, "phase": p, "form": f, "complete": c, "timeout_pages": t, "blocks": n}
+               for (d, p, f, c, t), n in quality.items()])
+    (destination / "report.md").write_text(
+        "# Two-domain tutor study\n\n"
+        "Scores are percentages of items correct. Learning gain is post minus pre, in percentage points. "
+        "Time gain is pre minus post, in seconds, summed over the two submitted pages. "
+        "It includes pages submitted at the time limit. See form_quality.csv for timeout counts. "
+        "Signed calibration is predicted minus actual post-test percentage.\n\n"
+        "Paired effects use system minus learner. The primary two-sided paired t-test uses α = .05. "
+        "The exact sign test excludes ties. The three secondary tests use Holm adjustment with a placeholder "
+        "of 1 for skipped tests. All confidence intervals are unadjusted 95% intervals. "
+        "See tests.csv for the paired estimates, sample sizes and test results. "
+        "Reference opening and closing events indicate visibility. They cannot establish reading time. "
+        "Full-solution exposure is participant-selected, so its association with gain is descriptive.\n",
+        encoding="utf-8",
+    )
+
+
 def participant_values(blocks, measure):
     values = defaultdict(dict)
     for block in blocks:
@@ -253,9 +393,9 @@ def by_participant(blocks, measure, versions=VERSIONS):
     return np.array(complete, dtype=float).reshape(-1, len(versions))
 
 
-def describe(blocks):
+def describe(blocks, measures=MEASURES, versions=VERSIONS):
     rows = []
-    for measure, version in itertools.product(MEASURES, VERSIONS):
+    for measure, version in itertools.product(measures, versions):
         subgroup = [b for b in blocks if b["version"] == version]
         values = np.array([b[measure] for b in subgroup if math.isfinite(b[measure])])
         n = len(values)
@@ -421,13 +561,20 @@ def exposure_analysis(blocks):
     return results
 
 
-def run_tests(blocks):
+# Decision R18: which learning gain is primary. "mean_post" (paper §2.6): mean of both post-tests minus the
+# pre-test. "post1": post-test 1 minus the pre-test, with the mean of both post-tests as the secondary measure.
+PRIMARY_GAINS = {"mean_post": ("learning_gain", "matched_learning_gain", "RQ1 secondary matched post1"),
+                 "post1": ("matched_learning_gain", "learning_gain", "RQ1 secondary mean of both post-tests")}
+
+
+def run_tests(blocks, primary_gain="mean_post"):
     flagged = {b["session_key"] for b in blocks if any(b[flag] for flag in FLAGS)}
     pair = CENTRAL_PAIR
+    primary, secondary, secondary_label = PRIMARY_GAINS[primary_gain]
     return [
-        *omnibus_and_pairs(blocks, "learning_gain", "RQ1 learning gain", central=True),
-        wilcoxon_test(by_participant(blocks, "matched_learning_gain", pair), *pair, "RQ1 secondary matched post1"),
-        wilcoxon_test(by_participant([b for b in blocks if b["session_key"] not in flagged], "learning_gain", pair),
+        *omnibus_and_pairs(blocks, primary, "RQ1 learning gain", central=True),
+        wilcoxon_test(by_participant(blocks, secondary, pair), *pair, secondary_label),
+        wilcoxon_test(by_participant([b for b in blocks if b["session_key"] not in flagged], primary, pair),
                       *pair, "RQ1 sensitivity without flagged sessions"),
         *exposure_analysis(blocks),
         *omnibus_and_pairs(blocks, "gap", "RQ2 signed calibration gap"),
@@ -436,16 +583,17 @@ def run_tests(blocks):
     ]
 
 
-def paired_rows(blocks):
+def paired_rows(blocks, measures=("learning_gain", "matched_learning_gain", "gap", "perceived_control", "manip_check"),
+                versions=VERSIONS):
     keys = sorted({b["session_key"] for b in blocks})
     codes = {b["session_key"]: b["participant_code"] for b in blocks}
     rows = []
-    for measure in ("learning_gain", "matched_learning_gain", "gap", "perceived_control", "manip_check"):
+    for measure in measures:
         data = participant_values(blocks, measure)
         for key in keys:
             values = data.get(key, {})
             rows.append({"session_key": key, "participant_code": codes[key], "measure": measure,
-                         **{v: values.get(v) for v in VERSIONS},
+                         **{v: values.get(v) for v in versions},
                          "system_minus_learner": values["system"] - values["learner"] if all(v in values for v in CENTRAL_PAIR) else None})
     return rows
 
@@ -458,13 +606,15 @@ def counts_by_assignment(flow, blocks):
     for row in blocks:
         counts["included", "condition_topic", row["version"], row["subtopic"]] += 1
         counts["included", "condition_period", row["version"], row["block_index"]] += 1
+        if row.get("pre_form"):
+            counts["included", "domain_pre_form", row["subtopic"], row["pre_form"]] += 1
     return [{"disposition": group, "dimension": dim, "level": a, "other_level": b, "n": n}
             for (group, dim, a, b), n in counts.items()]
 
 
 def phase_quality(blocks):
     output = []
-    for version, topic, role in itertools.product(VERSIONS, TOPICS, PHASES):
+    for version, topic, role in itertools.product(VERSIONS, topic_set(blocks), PHASES):
         rows = [row for row in blocks if row["version"] == version and row["subtopic"] == topic]
         scores = [row[f"{role}_score"] for row in rows if math.isfinite(row[f"{role}_score"])]
         output.append({"version": version, "subtopic": topic, "phase": role, "assigned_blocks": len(rows),
@@ -479,7 +629,7 @@ def phase_quality(blocks):
 
 def form_quality(blocks):
     rows = []
-    for version, topic, form in itertools.product(VERSIONS, TOPICS, ("pre", "post1", "post2")):
+    for version, topic, form in itertools.product(VERSIONS, topic_set(blocks), ("pre", "post1", "post2")):
         measure = f"{form}_score"
         assigned = [row for row in blocks if row["version"] == version and row["subtopic"] == topic]
         scores = [row[measure] for row in assigned if math.isfinite(row[measure])]
@@ -561,6 +711,8 @@ def main(argv=None):
     parser.add_argument("--release", type=Path, help="frozen release manifest, required for recorded and pilot runs")
     parser.add_argument("--exclude-other-releases", action="store_true", help="select this release from a mixed dump and report exclusions")
     parser.add_argument("--score-mode", choices=("automatic", "adjudicated"), default="automatic")
+    parser.add_argument("--primary-gain", choices=tuple(PRIMARY_GAINS), default="mean_post",
+                        help="primary learning gain (decision R18): mean of both post-tests (paper) or post-test 1 only")
     parser.add_argument("--judgments", type=Path, help="private resolved result bundle, or restrict automatic comparison to its paired sample")
     args = parser.parse_args(argv)
     if args.release is None and (args.cohort != "synthetic" or args.exclude_other_releases):
@@ -583,15 +735,24 @@ def main(argv=None):
     if not blocks:
         print("No eligible blocks. See session_flow.csv for exclusions.", file=sys.stderr)
         return 1
+    mcq = manifest["experiment"]["protocol_version"] == mcq_release.PROTOCOL
+    if mcq and args.primary_gain != "mean_post":
+        parser.error("The multiple-choice study uses the full eight-item post-test.")
     run = {"release_id": release.canonical_hash(manifest), "source_sha256": release.digest(args.data / "dump.json"),
            "judgments_sha256": release.digest(args.judgments) if args.judgments else None,
            "cohort": args.cohort, "completeness": args.completeness, "excluded_other_releases": args.exclude_other_releases,
            "unaided_score_source": args.score_mode, "training_score_source": "automatic",
+           "primary_learning_gain": args.primary_gain,
            "scorer_version": manifest["experiment"]["build"]["scoring_implementation"], "rubric": manifest["rubric"],
            "analysis_files_sha256": {name: release.digest(HERE / name) for name in ("analyze.py", "release.py", "adjudicate.py")}}
     (args.out / "run.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
+    if mcq:
+        write_csv(args.out / "participant_blocks.csv", blocks)
+        write_mcq_analysis(blocks, args.out)
+        print(f"Analysed {len({b['session_key'] for b in blocks})} multiple-choice sessions. Output in {args.out}")
+        return 0
     descriptives = describe(blocks)
-    results = run_tests(blocks)
+    results = run_tests(blocks, args.primary_gain)
     write_csv(args.out / "descriptives.csv", descriptives)
     write_csv(args.out / "tests.csv", results)
     write_csv(args.out / "participant_blocks.csv", blocks)

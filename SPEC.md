@@ -20,7 +20,7 @@ window and prefix sums). Version order and topic assignment are counterbalanced 
 | Answer-first baseline | First help request shows the full solution (stored level 4). Further help levels are unavailable. |
 | System-controlled hints | Each request reveals the next eligible stored level, 1 → 2 → 3 → 4. The first is immediate. Later requests are spaced by 30 seconds (§6). |
 | Learner-controlled hints | Choose any level at any time, in any order, with no waiting interval (§6). Both progressive conditions read the same content. |
-| Learning gain | Average post-test percentage minus the pre-test percentage for the block. The two post-test problems are new and unaided. |
+| Learning gain | Post-test percentage minus the pre-test percentage for the block. Since the pilot amendment of 16 Dec 2026 each block has one new, unaided post-test (earlier builds: the mean of two). |
 | Full-solution exposure | Share of training problems where level 4 was revealed. |
 | Perceived learning | Integer percentage predicted immediately before the post-test. The gap is predicted minus actual post-test percentage. |
 | Perceived choice and manipulation check | Seven adapted IMI statements and a separate manipulation check, all rated 1–7 (§9). |
@@ -78,7 +78,7 @@ The current form draft survives refresh in the same browser tab. These views sta
 current server step. A bookmarked URL or browser Back always loads the current step, with its
 original deadline if timed. Completed steps and earlier tutor conditions cannot be reopened.
 
-The backend stores the 30-step plan on creation. Each attempt stores the problem role `tutorial`,
+The backend stores the 27-step plan on creation (30 steps before the 16 Dec 2026 amendment). Each attempt stores the problem role `tutorial`,
 `pre`, `train` or `post`. The tutorial, pre-test and each post-test problem last 180 seconds. Each training
 problem lasts 240 seconds. The 120-second break is advisory. These replace the 120 and 180 seconds of
 the first pilots; the pre-test and post-test keep the same limit so that the learning gain stays comparable. `TIME_SCALE` scales these durations.
@@ -138,7 +138,7 @@ In `system`, the first request immediately reveals level 1 and later requests st
 In `learner`, the first request and later eligible requests can select any unrevealed level.
 
 The amendment gives participants 30 seconds to work with a hint before another level can
-be revealed in `system`. `learner` has no interval: any level can be revealed at any time (paper §2.6).
+be revealed in `system`. `HINT_COOLDOWN_CONDITIONS` in `.env` sets which conditions wait (`system`, `system,learner` or `none`); the choice is recorded per session. `learner` has no interval: any level can be revealed at any time (paper §2.6).
 The first pilots also applied the interval to `learner`; their provenance records that policy. The interval scales with `TIME_SCALE` and starts from the last
 successful revelation's server timestamp on the current exercise. The server checks availability
 and records the next revelation in one write transaction. Refresh restores the previously revealed
@@ -183,6 +183,12 @@ Each problem is a Python function with **exactly 4 blanks**. Each blank is one s
 - Each blank must be a meaningful step of the technique (never a trivial blank like `return result`). 8–16 hidden tests per problem, including edge cases (k equal to the list length, no pair found → `None`, single query, etc.).
 
 ### 7.2 The 15 study problems + tutorial (examples are verified)
+
+> **Pilot amendment of 16 Dec 2026.** The table below describes the earlier content (two pointers, sliding window,
+> prefix sums). The current content (`content/problems.json`, 12 study problems + tutorial) teaches three beginner
+> topics: loops (`lp_*`), lists (`ls_*`) and strings (`st_*`), each with a pre-test, two practice problems and one
+> post-test, all as code with four short blanks. Practice problems offer one optional extra minute.
+> See `docs/pilot-amendment-2026-12-16.md`.
 
 The plan uses the existing three pre-tests. See the [content review](docs/content-review.md) for comparability and approval decisions.
 

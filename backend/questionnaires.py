@@ -8,7 +8,7 @@ they are defined in texts.json (each with an `id` and a `reversed` flag) so the 
 What each screen sends as `data` (all fields required unless noted):
     consent        {"agreed": true}
     background     {"years_programming": 0-60 (decimals allowed), "python_level": 1-5,
-                    "know_two_pointers" / "know_sliding_window" / "know_prefix_sums": FAMILIARITY_VALUES,
+                    "know_loops" / "know_lists" / "know_strings": FAMILIARITY_VALUES,
                     "ai_use": AI_USE_VALUES}
     prediction     {"predicted": integer}   (0–100 percent, inclusive)
     questionnaire  {"<item id>": 1-7 for each perceived-control item (e.g. "imi_pc_1"),
@@ -18,8 +18,10 @@ What each screen sends as `data` (all fields required unless noted):
 """
 
 from backend.content import study_texts
+from backend.counterbalance import DOMAINS
+from backend.dual_domain import study_copy
 
-TECHNIQUES = ["two_pointers", "sliding_window", "prefix_sums"]
+TECHNIQUES = ["loops", "lists", "strings"]  # the topics of the three parts (16 Dec 2026)
 FAMILIARITY_VALUES = ["never_heard", "heard", "used"]
 AI_USE_VALUES = ["never", "monthly", "weekly", "daily"]
 
@@ -93,6 +95,8 @@ def no_answers(data: dict) -> dict:
 CHECKS = {
     "consent": check_consent,
     "background": check_background,
+    "reference_intro": no_answers,
+    "explanations": no_answers,
     "version_intro": no_answers,
     "prediction": check_prediction,
     "questionnaire": check_questionnaire,
@@ -101,9 +105,27 @@ CHECKS = {
 }
 
 
-def check_answers(step_type: str, data: dict) -> dict:
+def check_answers(step_type: str, data: dict, *, mcq=False) -> dict:
     """The cleaned answers to store for a screen (unknown fields are dropped).
 
     Raises InvalidAnswers if something is missing or out of range.
     """
-    return CHECKS[step_type](data)
+    if mcq and step_type == "background":
+        categories = list(study_copy()["background"]["familiarity_options"])
+        return {"prior_exposure": choice_answer(data, "prior_exposure", ["yes", "no", "unsure"]),
+                **{f"know_{domain}": choice_answer(data, f"know_{domain}", categories) for domain in DOMAINS}}
+    if mcq and step_type == "reference_intro" and data.get("ready") is not True:
+        raise InvalidAnswers("Confirm you are ready to start the pre-test.")
+    if mcq and step_type == "reference_intro":
+        return {"ready": True}
+    answers = CHECKS[step_type](data)
+    if mcq and step_type == "explanations":
+        prompts = study_copy()["explanations"]
+        keys = [f"part{part}_{item['id']}" for part in (1, 2) for item in prompts["per_part"]]
+        keys.extend(item["id"] for item in prompts["overall"])
+        for key in keys:
+            answer = data.get(key, "")
+            if not isinstance(answer, str) or len(answer) > MAX_COMMENT_LENGTH:
+                raise InvalidAnswers(f"'{key}' must be text of at most {MAX_COMMENT_LENGTH} characters.")
+            answers[key] = answer.strip()
+    return answers

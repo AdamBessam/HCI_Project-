@@ -1,11 +1,8 @@
 # "Who Controls the Help?" experiment app
 
-Local web app for our HCI lab study. [SPEC.md](SPEC.md) describes the corrected protocol, `paper-aligned-v1`.
-Each block starts with an unaided pre-test, then gives optional help during practice, asks for a prediction
-from 0 to 100%, and ends with an unaided post-test and questionnaire.
+The current protocol, `dual-domain-mcq-v1`, compares sequential hints with freely selectable hints. Each participant completes both tutor conditions across Mendelian genetics and mechanical gear transmissions.
 
-The app and analysis implement the corrected protocol on the integration branch. [Content and pilot review](docs/content-review.md)
-lists the approvals still needed before recruitment.
+See [the two-domain protocol](docs/dual-domain-study.md) for bank setup, timing, exports and release validation. [SPEC.md](SPEC.md) and [the historical study-day guide](docs/study-day.md) describe the earlier Python study.
 
 ## Setup (once)
 
@@ -44,7 +41,9 @@ cd frontend && npm install && cd ..
 cp .env.example .env
 ```
 
-## Running a local pilot
+## Running the historical Python pilot
+
+The commands and settings below describe `paper-aligned-v1` unless noted. For the new protocol, use the [two-domain guide](docs/dual-domain-study.md).
 
 See the [pilot runbook](docs/pilot-runbook.md) for macOS and study-laptop setup, exports and blind review.
 
@@ -53,10 +52,10 @@ local Docker daemon and a local image. Install the digest pinned in `.env.exampl
 the pilot. The corrected default is `data/paper-aligned-v1.db`.
 
 ```bash
-DB_PATH="$(mktemp -d)/pilot.db" .venv/bin/python run.py --host 127.0.0.1
+STUDY_PROTOCOL=paper-aligned-v1 DB_PATH="$(mktemp -d)/pilot.db" .venv/bin/python run.py --host 127.0.0.1
 ```
 
-On Windows PowerShell, set `$env:DB_PATH` to an unused path and run
+On Windows PowerShell, set `$env:STUDY_PROTOCOL = "paper-aligned-v1"` and `$env:DB_PATH` to an unused path, then run
 `.venv\Scripts\python.exe run.py --host 127.0.0.1`.
 
 1. Open `http://localhost:8000/admin` and enter `ADMIN_PIN`.
@@ -144,7 +143,7 @@ final attempt.
 
 The session UUID is the join key in every export. `participants.csv` and `dump.json` include the captured
 session provenance. `dump.json` also contains the saved plan. `responses.csv`, `attempts.csv` and `events.csv`
-carry the raw records. `blocks.csv` contains the derived measures. Exports require an experimenter login on
+carry the raw records. `answers.csv` gives the questionnaire answers as a table, one row per question. `blocks.csv` contains the derived measures. Exports require an experimenter login on
 the server laptop. Historical provenance is marked `legacy-unversioned`. Archival join keys only link files
 within the same archive.
 
@@ -168,7 +167,7 @@ The validator fails if one of the 16 problems is missing, and the app refuses to
 ### End-to-end browser test
 
 The Playwright test starts the built app in Chrome (Edge on Windows) with a disposable database. It
-creates a session through the admin page, completes all 30 steps, and checks raw attempts and logged help.
+creates a session through the admin page, completes all 27 steps, and checks raw attempts and logged help.
 It covers pre-test refresh, optional assistance, the percentage input, all seven IMI items, the separate
 manipulation check and the original browser protections.
 
@@ -200,6 +199,7 @@ in `docs/screenshots/` and `DESIGN.md` describe the earlier interface.
 | `CODE_RUNNER` | `docker` | Restricted container. Use `local` for trusted inputs in development. |
 | `CODE_RUNNER_IMAGE` | Pinned Python image digest in `.env.example` | Install the exact image locally. The runner requires a digest. |
 | `ALLOW_REMOTE_ADMIN` | `false` | Allow the experimenter page from other machines. |
+| `HINT_COOLDOWN_CONDITIONS` | `system` | Which tutors wait 30 s between two hint reveals: `system`, `system,learner` or `none` (decision R01). |
 | `INTEGRITY_AWAY_LIMIT_S` | `20` | Time away from one post-test above which the experimenter page flags the session, scaled with `TIME_SCALE`. |
 
 ## Editing content

@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from pydantic import ValidationError  # noqa: E402
 
+from backend.dual_domain import load_banks, make_problems, study_copy  # noqa: E402
 from backend.content import (  # noqa: E402
     BLANK_PATTERN,
     EXPECTED_PROBLEM_IDS,
@@ -90,8 +91,26 @@ def check_example_display(problem: Problem) -> list[str]:
     return errors
 
 
+def check_quiz(problem: Problem) -> list[str]:
+    """A quiz (the schema already checked 4 questions with 4 options): ids, scoring and no repeated question."""
+    errors = []
+    if problem.id in EXPECTED_PROBLEM_IDS:
+        subtopic, role = expected_subtopic_and_role(problem.id)
+        if (problem.subtopic, problem.role) != (subtopic, role):
+            errors.append(f"id '{problem.id}' needs subtopic={subtopic!r} and role={role!r}")
+    if len({question.prompt for question in problem.questions}) != NUM_BLANKS:
+        errors.append("quiz questions must all be different")
+    if score_answers(problem, problem.reference_blanks).score != 100:
+        errors.append("scoring the answer key does not give 100")
+    if score_answers(problem, [""] * NUM_BLANKS).score != 0:
+        errors.append("scoring 4 empty answers does not give 0")
+    return errors
+
+
 def check_problem(problem: Problem) -> list[str]:
     """All errors for one problem that already matches the schema."""
+    if problem.is_quiz:
+        return check_quiz(problem)
     errors = []
 
     # 1. Exactly 4 blanks.
@@ -299,7 +318,21 @@ def main() -> int:
     parser.add_argument("--file", default=str(PROBLEMS_PATH), help="problems file to check")
     parser.add_argument("--texts", default=str(TEXTS_PATH), help="texts file to check")
     parser.add_argument("--prompts", default=str(PROMPTS_PATH), help="LLM prompts file to check")
+    parser.add_argument("--dual-domain", type=Path, help="directory with genetics.json and transmissions.json")
     args = parser.parse_args()
+
+    if args.dual_domain is not None:
+        try:
+            banks = load_banks(args.dual_domain)
+            make_problems(banks)
+            study_copy()
+        except (OSError, ValueError) as exc:
+            print(f"ERROR    {exc}")
+            return 1
+        for domain, bank in banks.items():
+            sizes = ", ".join(str(len(exercise.questions)) for exercise in bank.training)
+            print(f"OK       {domain}: 8 questions per assessment form, training counts {sizes}")
+        return 0
 
     try:
         raw_items = load_raw_problems(args.file)

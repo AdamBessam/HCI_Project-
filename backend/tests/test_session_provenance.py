@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlmodel import Session, select
 
 from backend import config
+from backend.provenance import problem_record
 from backend.content import get_problems, load_texts
 from backend.models import Attempt, Event, Participant
 from backend.scoring import SCORER_VERSION
@@ -34,7 +35,7 @@ def test_session_uses_creation_snapshot_for_export_and_recovery(client, engine, 
     texts = load_texts()
     assert provenance["content"] == {
         "problems_sha256": digest({
-            key: p.model_dump(mode="json", exclude={"hints", "tests"}) for key, p in problems.items()
+            key: problem_record(p) for key, p in problems.items()
         }),
         "hints_sha256": digest({key: p.hints for key, p in problems.items()}),
         "hidden_tests_sha256": digest({key: [test.model_dump() for test in p.tests] for key, p in problems.items()}),

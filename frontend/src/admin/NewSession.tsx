@@ -5,8 +5,7 @@
 import { useEffect, useState } from "react";
 import { createSession, previewNextSession, type NextSession, type SessionSummary } from "./adminApi";
 import { BlocksTable } from "./SessionList";
-
-const ORDER_LETTERS = ["A", "B", "C", "D", "E", "F"];
+import { HttpError } from "../api";
 
 interface Props {
   scaledTimers: boolean;
@@ -22,26 +21,34 @@ export default function NewSession({ scaledTimers, refreshKey, onCreated }: Prop
   const [isPilot, setIsPilot] = useState(true);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     setCreated(null);
   }, [refreshKey]);
 
   useEffect(() => {
+    let current = true;
     previewNextSession(orderLetter, rotation)
-      .then(setPreview)
-      .catch(() => setPreview(null));
+      .then((response) => { if (current) setPreview(response); })
+      .catch(() => { if (current) setPreview(null); });
+    return () => { current = false; };
   }, [orderLetter, rotation, created, refreshKey]);
 
   async function create() {
     setBusy(true);
+    setError("");
     try {
-      const session = await createSession(orderLetter, rotation, scaledTimers || isPilot);
+      const pilot = scaledTimers || isPilot || !!preview?.synthetic;
+      const scheduled = !!preview?.forms && !pilot;
+      const session = await createSession(scheduled ? null : orderLetter, scheduled ? null : rotation, pilot);
       setCreated(session);
       setCopied(false);
       setOrderLetter(null);
       setRotation(null);
       onCreated(session.code);
+    } catch (error) {
+      setError(error instanceof HttpError ? error.message : "Could not create session.");
     } finally {
       setBusy(false);
     }
@@ -52,8 +59,12 @@ export default function NewSession({ scaledTimers, refreshKey, onCreated }: Prop
   return (
     <section className="card">
       <h2>New session</h2>
+      {error && <p role="alert">{error}</p>}
       {preview && (
         <>
+          {preview.forms && !isPilot && !scaledTimers && !preview.synthetic ? (
+            <p>Study session {preview.code} will use the next concealed assignment.</p>
+          ) : <>
           <p>
             Next participant: <strong>{preview.code}</strong>. Default assignment for number {preview.number}: order{" "}
             {preview.default_order_letter}, rotation {preview.default_rotation}.
@@ -61,9 +72,9 @@ export default function NewSession({ scaledTimers, refreshKey, onCreated }: Prop
           <div className="admin-row">
             <label>
               Order{" "}
-              <select value={orderLetter ?? ""} onChange={(e) => setOrderLetter(e.target.value || null)}>
+              <select aria-label="Order" value={orderLetter ?? ""} onChange={(e) => setOrderLetter(e.target.value || null)}>
                 <option value="">default ({preview.default_order_letter})</option>
-                {ORDER_LETTERS.map((letter) => (
+                {preview.order_choices.map((letter) => (
                   <option key={letter} value={letter}>
                     {letter}
                   </option>
@@ -73,11 +84,12 @@ export default function NewSession({ scaledTimers, refreshKey, onCreated }: Prop
             <label>
               Rotation{" "}
               <select
+                aria-label="Rotation"
                 value={rotation ?? ""}
                 onChange={(e) => setRotation(e.target.value === "" ? null : Number(e.target.value))}
               >
                 <option value="">default ({preview.default_rotation})</option>
-                {[0, 1, 2].map((r) => (
+                {preview.rotation_choices.map((r) => (
                   <option key={r} value={r}>
                     {r}
                   </option>
@@ -85,9 +97,10 @@ export default function NewSession({ scaledTimers, refreshKey, onCreated }: Prop
               </select>
             </label>
           </div>
-          <BlocksTable blocks={preview.blocks} />
+          <BlocksTable blocks={preview.blocks} forms={preview.forms} />
+          </>}
           <label>
-            <input type="checkbox" checked={scaledTimers || isPilot} disabled={scaledTimers}
+            <input type="checkbox" checked={preview.synthetic || scaledTimers || isPilot} disabled={preview.synthetic || scaledTimers}
                    onChange={(event) => setIsPilot(event.target.checked)} />
             Pilot session
           </label>

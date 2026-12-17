@@ -17,7 +17,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT))
 
 from analysis import release  # noqa: E402
-from analysis.release import CONTENT, RUBRIC, RUBRIC_VERSION, TEXTS, digest, read_json  # noqa: E402
+from analysis.release import CONTENT, KNOWN_RUBRIC_VERSIONS, RUBRIC, TEXTS, digest, read_json, rubric_version  # noqa: E402
 
 STEPS = tuple(f"step_{i}" for i in range(1, 5))
 RATING_FIELDS = ("review_id", "reviewer", *STEPS, "note")
@@ -112,6 +112,15 @@ def prepare(source, out, cohort, content=CONTENT, rubric=RUBRIC, *, texts=TEXTS,
         answers, automatic = attempt["answers"], attempt["step_results"]
         task = tasks[problem_id]
         review_id = secrets.token_hex(16)
+        if task.get("kind") == "quiz":  # multiple choice (since 16 Dec 2026): objective, kept out of the blind packet
+            entries[review_id] = {"attempt_id": attempt["id"], "session_key": key, "step_index": index,
+                                  "block_index": step["block_index"], "version": step["version"], "role": role,
+                                  "problem_id": problem_id, **roster[key], "objective": True,
+                                  "automatic_steps": automatic, "automatic_score": attempt["score"],
+                                  "full_program_passed": attempt["full_program_passed"],
+                                  "needs_review": attempt["needs_review"], "scorer_version": attempt["scorer_version"],
+                                  "answers_sha256": release.canonical_hash(answers)}
+            continue
         identifiers = {key, str(person.get("code") or person.get("participant_code") or ""), person.get("token") or ""}
         blind = [blind_blank(answer, identifiers) for answer in answers]
         if any(check for _, check in blind):
@@ -134,11 +143,11 @@ def prepare(source, out, cohort, content=CONTENT, rubric=RUBRIC, *, texts=TEXTS,
     custody.mkdir(mode=0o700)
     packet = reviewers / "packet.json"
     release_id = release.canonical_hash(manifest)
-    write_json(packet, {"release_id": release_id, "rubric_version": RUBRIC_VERSION,
+    write_json(packet, {"release_id": release_id, "rubric_version": rubric_version(rubric),
                         "rubric_sha256": digest(rubric), "records": packets})
     readable_packet(reviewers / "packet.md", packets)
     write_table(reviewers / "rating_template.csv", RATING_FIELDS, [{"review_id": row["review_id"]} for row in packets])
-    key = {"release_id": release_id, "rubric_version": RUBRIC_VERSION, "rubric_sha256": digest(rubric),
+    key = {"release_id": release_id, "rubric_version": rubric_version(rubric), "rubric_sha256": digest(rubric),
            "source_sha256": digest(source), "packet_sha256": digest(packet), "cohort": cohort,
            "release_flow": release_flow, "manual_privacy_check_ids": privacy_checks,
            "roster": roster, "entries": entries}
@@ -180,10 +189,11 @@ def resolve(key_path, packet, first, second, out, resolution_path=None, *, rubri
     if key["packet_sha256"] != digest(packet) or key["rubric_sha256"] != digest(rubric):
         raise ValueError("Review packet or scoring manual differs from the frozen bundle")
     packet_fields = read_json(packet)
-    if (key["rubric_version"] != RUBRIC_VERSION
+    if (key["rubric_version"] not in KNOWN_RUBRIC_VERSIONS or key["rubric_version"] != rubric_version(rubric)
             or any(packet_fields[field] != key[field] for field in ("release_id", "rubric_version", "rubric_sha256"))):
         raise ValueError("Review packet release differs from the frozen bundle")
-    review_ids = set(key["entries"])
+    review_ids = {case for case, entry in key["entries"].items() if not entry.get("objective")}
+    objective = sorted(set(key["entries"]) - review_ids)  # quizzes: the answer key decides, no reviewer
     reviewer_a, a = read_ratings(first, review_ids)
     reviewer_b, b = read_ratings(second, review_ids)
     if reviewer_a == reviewer_b:
@@ -199,8 +209,13 @@ def resolve(key_path, packet, first, second, out, resolution_path=None, *, rubri
                               "resolutions": {step: resolutions[review_id, step] for step in STEPS
                                               if (review_id, step) in resolutions},
                               "adjudicated_steps": judgment, "adjudicated_score": total_score(judgment)}
+    for review_id in objective:
+        entry = key["entries"][review_id]
+        judgment = ["1" if passed else "0" for passed in entry["automatic_steps"]]
+        results[review_id] = {**entry, "reviewer_a": None, "reviewer_b": None, "resolutions": {},
+                              "adjudicated_steps": judgment, "adjudicated_score": total_score(judgment)}
     joint_steps = [(a[r][step], b[r][step]) for r in review_ids for step in STEPS]
-    summary = {"cases": len(review_ids), "joint_binary_steps": sum("?" not in pair for pair in joint_steps),
+    summary = {"cases": len(review_ids), "objective_cases": len(objective), "joint_binary_steps": sum("?" not in pair for pair in joint_steps),
                "binary_agreements": sum(x == y and x != "?" for x, y in joint_steps), "disputed_steps": len(disputes),
                "unresolved_cases": sum(row["adjudicated_score"] is None for row in results.values()),
                "unresolved_steps": sum(row["adjudicated_steps"].count("?") for row in results.values())}

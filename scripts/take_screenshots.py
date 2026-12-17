@@ -197,7 +197,7 @@ def take(page, out: Path) -> int:
                 page.get_by_label("Blank 1").dispatch_event("paste")  # paste is turned off in the blanks
                 wait_for(page.get_by_text(protection["paste_blocked"]))
                 shoot("post_test_paste_blocked", show_toasts=True)
-            if block == 1 and problem.id.endswith("post2"):
+            if block == 1 and problem.id.endswith("post1"):
                 fill_blanks(problem.reference_blanks[:3])  # the last blank stays empty
                 button("Submit & start post-test 2" if problem.id.endswith("1") else "Submit & open questionnaire").click()
                 wait_for(page.get_by_role("alertdialog"))

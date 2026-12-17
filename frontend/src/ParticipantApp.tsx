@@ -3,7 +3,7 @@
 // The server decides everything (order, timers); this component never goes back a step.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { HttpError, getState, getTexts, submitStep, withRetry, type SubmitBody } from "./api";
+import { HttpError, extendTime, getState, getTexts, submitStep, withRetry, type SubmitBody } from "./api";
 import type { EventLogger } from "./events";
 import { useWindowActive } from "./protection";
 import BackgroundStep from "./steps/BackgroundStep";
@@ -15,6 +15,8 @@ import DebriefStep from "./steps/DebriefStep";
 import Header from "./steps/Header";
 import PredictionStep from "./steps/PredictionStep";
 import ProblemStep from "./steps/ProblemStep";
+import Reference, { ReferenceIntro } from "./steps/Reference";
+import ExplanationsStep from "./steps/ExplanationsStep";
 import QuestionnaireStep from "./steps/QuestionnaireStep";
 import { Message } from "./steps/SimpleSteps";
 import { useStepCountdown } from "./steps/Timer";
@@ -140,9 +142,21 @@ export default function ParticipantApp({ token, logger }: Props) {
   const currentState = state;
   const currentTexts = texts;
   const ui = texts.ui;
-  const transition = nextStep(state.step, state.problem?.id);
+  const mcq = state.block_count === 2;
+  const transition = nextStep(state.step, state.problem?.id, mcq);
   const submitAnswers = (data: Record<string, unknown>) => submit({ data });
+
+  /** The optional extra minute on a practice problem: the server moves the deadline and returns the new state. */
+  const extend = async (stepIndex: number) => {
+    try {
+      setState(await extendTime(token, stepIndex));
+    } catch {
+      showToast(texts?.ui.connection_problem ?? "Connection problem.");
+      reloadState();
+    }
+  };
   const information = {
+    mcq,
     texts: currentTexts.consent,
     participantCode: currentState.participant_code,
     sessionKey: currentState.session_key,
@@ -158,7 +172,13 @@ export default function ParticipantApp({ token, logger }: Props) {
         return <ConsentStep key={key} {...information} onSubmit={submitAnswers} />;
       case "background":
         return <BackgroundStep key={key} token={token} stepIndex={key} texts={currentTexts.background}
-          information={information} guide={currentTexts.guide} ui={ui} onSubmit={submitAnswers} />;
+          information={information} mcq={mcq} guide={currentTexts.guide} ui={ui} onSubmit={submitAnswers} />;
+      case "reference_intro":
+        return <ReferenceIntro key={key} reference={currentState.reference!} stepIndex={key} logger={logger}
+          onStart={() => submitAnswers({ ready: true })} />;
+      case "explanations":
+        return <ExplanationsStep key={key} token={token} stepIndex={key} prompts={currentTexts.explanations}
+          domains={currentState.domain_titles!} onSubmit={submitAnswers} />;
       case "tutorial":
       case "pre_test":
       case "training":
@@ -179,6 +199,7 @@ export default function ParticipantApp({ token, logger }: Props) {
             logger={logger}
             onToast={showToast}
             onSubmit={submit}
+            onExtend={extend}
           />
         );
       case "version_intro":
@@ -188,7 +209,7 @@ export default function ParticipantApp({ token, logger }: Props) {
             version={step.version!}
             text={currentTexts.version_intro[step.version!]}
             tutorTexts={currentTexts.tutor}
-            workspaceInstructions={currentTexts.guide.sections.slice(2)}
+            workspaceInstructions={currentTexts.guide.sections.slice(mcq ? 1 : 2)}
             transition={transition}
             onContinue={() => submit({})}
           />
@@ -203,6 +224,7 @@ export default function ParticipantApp({ token, logger }: Props) {
             token={token}
             stepIndex={key}
             texts={currentTexts.questionnaire}
+            domain={currentState.domain_title}
             ui={ui}
             transition={transition}
             onSubmit={submitAnswers}
@@ -214,7 +236,7 @@ export default function ParticipantApp({ token, logger }: Props) {
           <BreakStep key={key} remainingMs={remainingMs ?? 0} texts={currentTexts.break} transition={transition} onSubmit={submitAnswers} />
         );
       case "debrief":
-        return <DebriefStep key={key} token={token} stepIndex={key} texts={currentTexts.debrief}
+        return <DebriefStep mcq={mcq} key={key} token={token} stepIndex={key} texts={currentTexts.debrief}
           consentTexts={currentTexts.consent} transition={transition} onSubmit={submitAnswers} participantCode={currentState.participant_code}
           sessionKey={currentState.session_key} />;
       case "done":
@@ -230,6 +252,8 @@ export default function ParticipantApp({ token, logger }: Props) {
         {retrying && <div className="banner">{ui.connection_problem}</div>}
         {!state.problem && submissionStatus && <p className="notice" role="status">{submissionStatus}</p>}
         {!state.problem && lastSubmission && <p className="step-feedback" role="status">{lastSubmission}</p>}
+        {!state.problem && state.reference && state.step.type !== "reference_intro" &&
+          <Reference key={`reference-${state.step.index}`} reference={state.reference} logger={logger} stepIndex={state.step.index} />}
         {renderStep()}
       </main>
       {toast}

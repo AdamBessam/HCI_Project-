@@ -5,12 +5,13 @@ from dataclasses import dataclass, field
 
 from backend.content import NUM_BLANKS, Example, Problem, clean_answer, fill_skeleton
 from backend.grading_oracles import expected_output, oracle_cases
-from backend.grading_profiles import PAIR_SUM
+from backend.grading_profiles import PAIR_SUM, has_semantic_profile
 from backend.runner import RunnerUnavailable, run_function
 from backend.semantic_grading import assess_steps
 
 FLOAT_TOLERANCE = 1e-6
 SCORER_VERSION = "semantic-context-v3"
+MCQ_SCORER_VERSION = "objective-mcq-v1"
 
 
 @dataclass
@@ -123,9 +124,26 @@ def score_reference_substitution(problem: Problem, answers: list[str]) -> ScoreR
     )
 
 
+GENERIC_REVIEW_REASON = "no semantic profile for this task: blind review required"
+
+
+def score_quiz(problem: Problem, answers: list[str]) -> ScoreResult:
+    steps = [clean_answer(answer) == reference for answer, reference in zip(answers, problem.reference_blanks)]
+    return ScoreResult(steps, round(100 * sum(steps) / len(steps)), all(steps), False, "quiz")
+
+
 def score_answers(problem: Problem, answers: list[str]) -> ScoreResult:
-    if len(answers) != NUM_BLANKS:
-        raise ValueError(f"expected {NUM_BLANKS} answers, got {len(answers)}")
+    count = len(problem.questions) if problem.is_quiz else NUM_BLANKS
+    if len(answers) != count:
+        raise ValueError(f"expected {count} answers, got {len(answers)}")
+    if problem.is_quiz:
+        return score_quiz(problem, answers)
+    if not has_semantic_profile(problem):  # provisional automatic score; attempted pre/post-tests are reviewed
+        result = score_reference_substitution(problem, answers)
+        complete = result.score == 100 and result.full_program_passed  # reference-equivalent: nothing to review
+        review = problem.role in ("pre", "post") and any(clean_answer(answer) for answer in answers) and not complete
+        return ScoreResult(result.step_results, result.score, result.full_program_passed, review,
+                           "reference substitution", (GENERIC_REVIEW_REASON,) if review else ())
     all_filled = all(clean_answer(answer) for answer in answers)
     tests = problem.tests + oracle_cases(problem.id)
     full_program_passed = bool(all_filled and not find_failures(fill_skeleton(problem.skeleton, answers), problem, tests))

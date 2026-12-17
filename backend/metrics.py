@@ -5,13 +5,15 @@ from math import isfinite
 from sqlmodel import Session, col, select
 
 from backend import config, llm
+from backend.counterbalance import DOMAINS, mcq_blocks
 from backend.models import Attempt, Event, Participant, StepResponse
 
-from backend.plan import PROBLEM_PREFIX
+from backend.plan import ALL_PROBLEM_PREFIXES, LEGACY_PROBLEM_PREFIX, PROBLEM_PREFIX
 
 PAPER_PROTOCOL = "paper-aligned-v1"
 LEGACY_PROTOCOL = "legacy-unversioned"
 MEASUREMENT_VERSION = "block-metrics-v1"
+MCQ_MEASUREMENT_VERSION = "dual-domain-block-metrics-v1"
 FULL_SOLUTION = 4
 SOLVED_SCORE = 100
 IMI_ITEMS = tuple(f"imi_pc_{i}" for i in range(1, 8))
@@ -35,6 +37,8 @@ BLOCK_COLUMNS = [
     "focus_lost_count_pre", "time_away_s_pre", "focus_lost_count_train", "time_away_s_train",
     "focus_lost_count_post", "time_away_s_post", "screenshot_key_count", "paste_blocked_count", "fullscreen_exit_count",
     "away_warning", "integrity_flag", "integrity_reasons", "needs_review",
+    "train_extension_count",  # optional extra minute on practice problems (16 Dec 2026)
+    "pre_form", "post_form", "time_gain_s",
 ]
 
 
@@ -47,7 +51,7 @@ def session_fields(participant: Participant) -> dict:
         "participant_code": participant.code,
         "protocol_version": getattr(participant, "protocol_version", None) or LEGACY_PROTOCOL,
         "is_pilot": pilot if type(pilot) is bool else None,
-        "data_origin": "recorded",
+        "data_origin": (participant.provenance or {}).get("data_origin", "recorded"),
     }
 
 
@@ -314,19 +318,24 @@ def phase_metrics(plan, attempts, role, problem_ids, skipped):
         if len(matching) != 1 or index in skipped or step["problem_id"] not in problem_ids:
             continue
         attempt = matching[0]
-        if (attempt.problem_id == step["problem_id"] and attempt.role == role
+        mcq = "question_ids" in step
+        count = len(step["question_ids"]) if mcq else 4
+        if (count > 0 and attempt.problem_id == step["problem_id"] and attempt.role == role
                 and attempt.submit_reason in {"submit", "timeout"}
-                and type(attempt.score) is int and attempt.score in range(0, 101, 25)
-                and len(attempt.step_results) == 4 and all(type(value) is bool for value in attempt.step_results)
-                and attempt.score == 25 * sum(attempt.step_results)
-                and len(attempt.answers) == 4 and all(isinstance(value, str) for value in attempt.answers)
+                and type(attempt.score) is int
+                and len(attempt.step_results) == count and all(type(value) is bool for value in attempt.step_results)
+                and attempt.score == round(100 * sum(attempt.step_results) / count)
+                and len(attempt.answers) == count and all(isinstance(value, str) for value in attempt.answers)
+                and (not mcq or all(value in ("", "A", "B", "C", "D") for value in attempt.answers))
                 and attempt.started_at_ms is not None and attempt.submitted_at_ms is not None
                 and attempt.submitted_at_ms >= attempt.started_at_ms):
             observed[step["problem_id"]] = attempt
     planned_indexes = {step["index"] for step in planned}
     unexpected = any(a.role == role and a.step_index not in planned_indexes for a in attempts)
     complete = bool(problem_ids) and shape_ok and not unexpected and len(observed) == len(problem_ids)
-    score = mean([a.score for a in observed.values()]) if complete else None
+    score = None
+    if complete:
+        score = 100 * sum(sum(a.step_results) for a in observed.values()) / sum(len(a.step_results) for a in observed.values())
     duration = sum(a.submitted_at_ms - a.started_at_ms for a in observed.values()) / 1000 if complete else None
     return {
         f"{role}_expected": len(problem_ids), f"{role}_submitted": len(observed), f"{role}_complete": complete,
@@ -346,7 +355,8 @@ def step_answers(step_type, plan, responses, skipped):
 
 def block_rows(participant: Participant, attempts: list, responses: list, events: list) -> list[dict]:
     session = session_fields(participant)
-    corrected = session["protocol_version"] == PAPER_PROTOCOL
+    mcq = session["protocol_version"] == config.MCQ_PROTOCOL
+    corrected = mcq or session["protocol_version"] == PAPER_PROTOCOL
     legacy = session["protocol_version"] == LEGACY_PROTOCOL or session["protocol_version"].startswith("legacy-")
     skipped = {e.step_index for e in events if e.type == "admin_override" and e.payload.get("action") == "skip_step"}
     rows = []
@@ -358,14 +368,37 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         block_events = [e for e in events if e.block_index == block_index or e.step_index in indexes]
         block_skips = skipped.intersection(indexes)
         types = [s["type"] for s in sorted(plan, key=lambda step: step["index"]) if s["type"] != "version_intro"]
-        sequence_valid = (len(indexes) == len(plan) and types == [
-            "pre_test", "training", "training", "prediction", "post_test", "post_test", "questionnaire",
-        ]) if corrected else None
+        post_count = types.count("post_test")
+        pre_form, post_form = None, None
+        sequence_valid = None
+        if mcq:
+            assignment = mcq_blocks(participant.order_letter, participant.rotation)
+            tutor, domain, pre_form, post_form = assignment[block_index - 1]
+            objective_ids = {
+                "pre": [f"{domain}_pre_{pre_form}_page{page}" for page in (1, 2)],
+                "train": [f"{domain}_train{exercise}" for exercise in (1, 2)],
+                "post": [f"{domain}_post_{post_form}_page{page}" for page in (1, 2)],
+            }
+            introduction = ["reference_intro"] if any(s["type"] == "explanations" for s in participant.plan) else []
+            sequence_valid = (len(indexes) == len(plan) and (version, subtopic) == (tutor, domain)
+                              and [step["type"] for step in plan] == [
+                                  *introduction, "pre_test", "pre_test", "version_intro", "training", "training",
+                                  "prediction", "post_test", "post_test", "questionnaire",
+                              ])
+        elif corrected:
+            sequence_valid = (len(indexes) == len(plan) and post_count in (1, 2) and types == [
+                "pre_test", "training", "training", "prediction", *["post_test"] * post_count, "questionnaire",
+            ])
         phases, observations = {}, {}
         for role, (_, suffixes) in PHASES.items():
-            expected = [f"{PROBLEM_PREFIX[subtopic]}_{suffix}" for suffix in suffixes]
-            if not corrected and role == "pre":
-                expected = []
+            if mcq:
+                expected = objective_ids[role]
+            else:
+                if role == "post" and post_count == 1:
+                    suffixes = suffixes[:1]
+                expected = [f"{ALL_PROBLEM_PREFIXES[subtopic]}_{suffix}" for suffix in suffixes]
+                if not corrected and role == "pre":
+                    expected = []
             metrics, observations[role] = phase_metrics(plan, block_attempts, role, expected, skipped)
             phases.update(metrics)
 
@@ -399,10 +432,12 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
             ("screenshot_key", protections["screenshot_key_count"]), ("paste_blocked", protections["paste_blocked_count"]),
             ("fullscreen_exit", protections["fullscreen_exit_count"]),
         ) if present]
-        post1_id = f"{PROBLEM_PREFIX[subtopic]}_post1"
-        post2_id = f"{PROBLEM_PREFIX[subtopic]}_post2"
+        post1_id = None if mcq else f"{ALL_PROBLEM_PREFIXES[subtopic]}_post1"
+        post2_id = None if mcq else f"{ALL_PROBLEM_PREFIXES[subtopic]}_post2"
         post1, post2 = [observations["post"].get(problem_id) for problem_id in (post1_id, post2_id)]
-        post_solved = solved_count([a.score for a in observations["post"].values()], 2) if phases["post_complete"] else None
+        post_solved = None
+        if not mcq and phases["post_complete"]:
+            post_solved = solved_count([a.score for a in observations["post"].values()], phases["post_expected"])
         phases_complete = all(phases[f"{role}_complete"] for role in PHASES)
         valid_block_path = sequence_valid is True and not block_skips
         block_complete = (valid_block_path and help_log_valid and phases_complete and predicted is not None and control is not None
@@ -410,12 +445,14 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
         gain = difference(phases["post_score"], phases["pre_score"]) if valid_block_path and phases_complete else None
         gap = difference(predicted, phases["post_score"]) if valid_block_path else None
         row = {
-            **session, "measurement_version": MEASUREMENT_VERSION, "number": participant.number,
+            **session, "measurement_version": MCQ_MEASUREMENT_VERSION if mcq else MEASUREMENT_VERSION, "number": participant.number,
             "order_letter": participant.order_letter, "rotation": participant.rotation, "session_status": participant.status,
             "block_index": block_index, "version": version, "subtopic": subtopic,
             "block_complete": block_complete, "sequence_valid": sequence_valid, "help_log_valid": help_log_valid,
             "admin_skip_count": len(block_skips),
             "session_admin_skip_count": len(skipped), **phases, **help_measures,
+            "pre_form": pre_form, "post_form": post_form,
+            "time_gain_s": difference(phases["time_pre_s"], phases["time_post_s"]) if mcq and valid_block_path else None,
             "post_solved": post_solved, "post1_problem_id": post1_id, "post1_score": post1.score if post1 else None,
             "post2_score": post2.score if post2 else None, "learning_gain": gain,
             "matched_learning_gain": difference(post1.score, phases["pre_score"]) if post1 and gain is not None else None,
@@ -425,13 +462,17 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
             "legacy_perceived_control": legacy_control(questionnaire) if legacy else None,
             **protections, "away_warning": away_warning, "integrity_flag": bool(reasons), "integrity_reasons": "|".join(reasons),
             "needs_review": any(a.needs_review for a in block_attempts),
+            "train_extension_count": sum(e.type == "time_extended" and e.step_index in training_steps
+                                         for e in block_events),
         }
         rows.append(row)
+    condition_set = {"system", "learner"} if mcq else {"answer_first", "system", "learner"}
+    domain_sets = (set(DOMAINS),) if mcq else (set(PROBLEM_PREFIX), set(LEGACY_PROBLEM_PREFIX))
     session_complete = (
-        participant.status == "completed" and not skipped and len(rows) == 3
+        participant.status == "completed" and not skipped and len(rows) == len(condition_set)
         and all(row["block_complete"] for row in rows)
-        and {row["version"] for row in rows} == {"answer_first", "system", "learner"}
-        and {row["subtopic"] for row in rows} == set(PROBLEM_PREFIX)
+        and {row["version"] for row in rows} == condition_set
+        and {row["subtopic"] for row in rows} in domain_sets
     )
     for row in rows:
         row["session_complete"] = session_complete
@@ -441,7 +482,8 @@ def block_rows(participant: Participant, attempts: list, responses: list, events
 # --- loading from the database ----------------------------------------------------------------------
 
 METRIC_EVENT_TYPES = [
-    "help_requested", "hint_locked", "hint_unlocked", "llm_message", "problem_shown", "step_started", "admin_override", *INTEGRITY_EVENT_TYPES,
+    "help_requested", "hint_locked", "hint_unlocked", "llm_message", "problem_shown", "step_started", "admin_override",
+    "time_extended", *INTEGRITY_EVENT_TYPES,
 ]
 
 

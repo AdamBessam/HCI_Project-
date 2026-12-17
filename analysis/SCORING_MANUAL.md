@@ -1,6 +1,6 @@
 # Semantic grading manual
 
-**Version `semantic-rubric-draft-v1`. Pending team approval.** Each task has four equally weighted steps. Award 25 points for each satisfied step. Record `1` for correct, `0` for incorrect or absent, and `?` when the evidence is genuinely ambiguous. A submitted empty attempt has four zeros. A missing attempt has no judgments or score. A resolved 100 requires evidence for all four steps.
+**Version `semantic-rubric-draft-v3` (pilot amendment of 16 Dec 2026: beginner topics loops, lists and strings; one post-test per part). Pending team approval.** Each task has four equally weighted steps. Award 25 points for each satisfied step. Record `1` for correct, `0` for incorrect or absent, and `?` when the evidence is genuinely ambiguous. A submitted empty attempt has four zeros. A missing attempt has no judgments or score. A resolved 100 requires evidence for all four steps.
 
 Read the task and the completed scaffold first. Interpret the four blanks together, including Python indexing, loop ranges, and the behavior of the surrounding fixed code. Record which representation the submission uses if that affects your judgment. Credit an independently understandable step even when another step prevents execution. For example, a correct running-window update can earn credit with a missing loop bound. Use the meaning apparent in the submitted code and scaffold when assessing that isolated step. Use `?` if choosing one interpretation over another would change the score and the attempt gives insufficient evidence.
 
@@ -8,26 +8,23 @@ Each step has one judgment. A mathematically correct idea that is unambiguously 
 
 ## Four steps per task
 
-Task IDs are for the custodian. Reviewers receive the statement and scaffold with the submission. Use the semantic row matching that task.
+Task IDs are for the custodian. Reviewers receive the statement and scaffold with the submission. Since 16 Dec 2026 each blank holds one short step, so step *n* is judged on blank *n*, read in the context of the fixed code. Equivalent Python is correct (`total + price` or `price + total`; `count + 1` or `1 + count`; `'a'` or `"a"`). If a quiz problem is ever used, the answer key scores it and it is not sent to reviewers.
 
-| Task | 1. Initialize | 2. Visit or stop | 3. Compare or update | 4. Finish the task-specific operation |
+| Task | 1. First blank | 2. Second blank | 3. Third blank | 4. Fourth blank |
 |---|---|---|---|---|
 | `tutorial` Largest value | Seed the running maximum from an input value with suitable subsequent coverage, or from a valid lower sentinel. | Scan every remaining candidate once in a linear indexed pass. Revisiting the seed once is fine. | Test whether the current entry improves the maximum. Equal values may be accepted or skipped. | Assign the current maximum on the accepted branch. `values[i]` and `max(best, values[i])` both work here. |
-| `tp_pre` Prices within budget | Initialize valid opposite endpoints. | Search while the endpoints represent distinct positions in order. An empty list or singleton yields no match. | Send a sum below budget to the branch that increases the left endpoint. | Advance left by one in this branch, preserving other candidates. The scaffold retreats right in the other branch. |
-| `tp_train1` Pair with a given sum | Initialize opposite endpoints in the sorted list, including duplicate or negative values. | Stop on crossing or meeting, so a value can be used twice only from two positions. | Choose the increasing-sum branch when `current` is below target. | Advance left by one for the low-sum branch. Any legal matching pair is acceptable as an output. |
-| `tp_train2` Palindrome word | Start on the outer letters, potentially with a negative right index. | Visit every mirrored pair, stopping at or after the center as appropriate. | Test the current mirrored letters for inequality. | Move both endpoints inward by one. |
-| `tp_post1` Truck load | Initialize opposite endpoints in the sorted weights. | Check only pairs of distinct positions, including when those positions hold equal values. | Choose the left-advance branch when the current total is below the limit. | Advance left by one. Returning either valid sorted pair is acceptable in a multiple-solution case. |
-| `tp_post2` Symmetric list | Initialize endpoints of the list. | Cover every outer-to-inner pair. Empty and one-element lists are symmetric. | Compare the entries at the two current endpoints for inequality. | Advance both endpoints inward. |
-| `sw_pre` Highest total steps | Seed the total for the first complete window or an empty rolling window. | Cover successive windows exactly once, including `k = 1`, `k = n`, and the final window. | Maintain the total by adding the entering and subtracting the leaving element where applicable. | Track the maximum over complete windows only. |
-| `sw_train1` Busiest hours on average | Seed a first window total or a consistent warm-up. | Visit all eligible windows while accounting for the one already initialized. | Maintain the window total incrementally. | Track the largest complete-window total, leaving division by `k` and rounding to the scaffold. |
-| `sw_train2` Busy windows | Initialize the running sum for the first window or an empty warm-up. | Visit each remaining window once, or scan the input after an empty seed. | Compute the new running total with one addition and one subtraction when a value leaves. | Count each complete window with total at least `minimum`. With an empty seed, discard sentinel and partial totals. |
-| `sw_post1` Rainiest days | Seed the first complete total, or initialize an empty rolling window. | Cover all windows including the first, the last and the `k = n` case. | Update with entering and leaving amounts without re-summing the window. | Track the maximum of complete windows. |
-| `sw_post2` Lowest electricity use | Seed the total and the minimum consistently with the chosen representation. | Cover all windows with correct boundaries. | Update the sum incrementally. | Track the minimum over complete windows. With an empty seed, replace the sentinel when the first window fills. |
-| `ps_pre` Sales between two days | Allocate a prefix table with a valid seed and enough writable entries. | Populate every needed position in dependency order, including the terminal prefix. | Add the current sale to the preceding cumulative total under the chosen convention. | For each query compute the inclusive range by subtracting the prefix immediately before the start from the prefix through the end. |
-| `ps_train1` Expenses between two months | Allocate and seed the running-total table. | Visit every expense once in the order required by the table. | Extend the cumulative expense total by the next value. | Return the inclusive total for each query in its given order, by using two prefix values. |
-| `ps_train2` Average score in a range | Allocate and seed the prefix table. | Fill every position needed by later queries. | Compute the cumulative scores. | Use the inclusive prefix difference divided by `j - i + 1` or an equivalent count. The scaffold performs the rounding. |
-| `ps_post1` Rain between two days | Set up and seed the prefix table. | Fill all required positions, including the last. | Extend the cumulative rainfall amount with the next entry. | Subtract prefix totals with the inclusive boundaries, preserving query order. |
-| `ps_post2` Busier period | Allocate the prefix table with room for both requested ranges. | Visit all visitor counts in prefix dependency order. | Add each day's value to the preceding cumulative total. | Return the exact inclusive total for each `period_total` call. The scaffold compares the two totals. |
+| `lp_pre` Total of a shopping list | Start the total at `0`. | Loop over the list `prices`. | New total: `total + price`. | Return the total. |
+| `lp_train1` Count the passing grades | Start the counter at `0`. | Passing test: `grade >= 10` (`> 9` also correct; `> 10` misses 10: 0). | Add one: `count + 1`. | Return the counter. |
+| `lp_train2` Add the numbers from 1 to n | Start the total at `0`. | Range covering 1 to n: `1, n + 1` (`n + 1` alone also correct, it adds 0). `1, n` misses n: 0. | New total: `total + i`. | Return the total. |
+| `lp_post1` Minutes of long calls | Start the total at `0`. | Long-call test: `minutes > 5` (`>= 5` counts 5-minute calls: 0). | New total: `total + minutes`. | Return the total. |
+| `ls_pre` Double every number | Start with an empty list `[]`. | Loop over `numbers`. | Append the doubled value: `n * 2` (or `2 * n`, `n + n`). | Return the new list. |
+| `ls_train1` Keep the even numbers | Empty list `[]`. | Even test: `n % 2 == 0`. | Add the number: `result.append(n)`. | Return the list. |
+| `ls_train2` Squares from 1 to n | Empty list `[]`. | Range 1 to n: `1, n + 1`. Starting at 0 adds a 0 square: 0. | Square: `i * i` (or `i ** 2`). | Return the list. |
+| `ls_post1` Adults next year | Empty list `[]`. | Adult test: `age >= 18` (`> 18` misses 18: 0). | Add next year's age: `result.append(age + 1)`. Appending `age` alone: 0. | Return the list. |
+| `st_pre` How many a's | Start the counter at `0`. | Loop over the letters of `word`. | Letter test: `letter == "a"`. | Add one: `count + 1`. |
+| `st_train1` Count the vowels | Loop over `text`. | Vowel test: `letter in "aeiou"` (or five `==` tests joined by `or`). | Add one: `count + 1`. | Return the counter. |
+| `st_train2` Remove the spaces | Start with an empty string `""`. | Loop over `text`. | Keep test: `letter != " "`. | Add the character at the end: `result + letter`. `letter + result` reverses the text: 0. |
+| `st_post1` Hide the vowels | Start with an empty string `""`. | Vowel test: `letter in "aeiou"`. | Add a star: `result + "*"`. | Otherwise add the letter: `result + letter`. |
 
 ## Calibration examples
 
@@ -35,13 +32,11 @@ Task IDs are for the custodian. Reviewers receive the statement and scaffold wit
 |---|---|
 | Tutorial uses `float('-inf')` and scans all positions, or seeds from first and uses `>=` in its guard. | Both are valid when the other steps are correct. A loop containing harmless equal-value updates still implements the intended comparison. |
 | Tutorial starts with `max(values)` and gives the conventional remaining steps. | `[0, 1, 1, 1]`. It has already found the full answer outside the required incremental step. |
-| Pair sum uses `left, right = 0, -1` with `left < len(values) + right`, adapting the actual input name. | The coordinate system and stopping rule are valid together. `left <= right` on ordinary forward indices loses step 2 because it permits the same position twice. |
-| Palindrome uses left from zero, right from `-1`, and stops when the left index reaches `len(word) // 2`. | `[1, 1, 1, 1]` with mirrored comparisons and both inward updates. A reverse-the-entire-list shortcut in blank 3 loses step 3 even if every output agrees. |
-| An empty `sw_pre` window uses `range(len(steps))`, adds each count, subtracts the old count when `i >= k`, and uses `max` only once `i >= k-1`. | `[1, 1, 1, 1]`. A zero initializer paired with `range(k, len(steps))` earns 0 for initialization on arbitrary legal lists. |
-| Window starts from `sum(steps[:k]) if k <= 3 else 0`, with the other reference blanks. | `[0, 1, 1, 1]`. The wider legal domain exposes a wrong seed, not wrong loop mechanics. A rolling step using `sum(data[i-k+1:i+1])` instead earns 0 on step 3 for repeated summation. |
-| The window update is correct, the loop-range blank is empty, the first sum and maximum are correct. | `[1, 0, 1, 1]`. A returned timeout with blank range is an observed partial attempt. |
-| Inclusive prefix uses `range(-1, n-1)` with `prefix[pos] + data[pos+1]` assigned to `prefix[pos+1]`. Query is `prefix[j] - (prefix[i-1] if i else 0)`. | `[1, 1, 1, 1]` with an adequate zero-seeded table. Extra unused table capacity or `None` in safely overwritten unused cells is acceptable. |
-| Prefix query directly uses `sum(data[i:j+1])`. | `[1, 1, 1, 0]` if prefix construction otherwise meets the rubric. It uses no precomputed range total. |
-| `ps_post2` adds the same constant to both period totals. | The helper asks for the actual total. Normally score step 4 as 0. If an unclear expression prevents determining whether it produces an exact total, mark `?` and bring the specific expression to calibration or adjudication. |
+| `lp_pre` blank 3 is `price`. | `[1, 1, 0, 1]`: the total is replaced instead of increased. |
+| `lp_train2` blank 2 is `n`. | `[1, 0, 1, 1]`: `range(n)` gives 0 to n - 1, so n is missing. |
+| `ls_pre` blank 3 is `numbers * 2`. | `[1, 1, 0, 1]`: appends a doubled copy of the whole list each time. |
+| `ls_train1` blank 3 is `result = n`. | `[1, 1, 0, 1]`: the list is replaced by a number. |
+| `st_train2` blank 4 is `letter`. | `[1, 1, 1, 0]`: keeps only the last character. |
+| `st_post1` blanks 3 and 4 swapped. | `[1, 1, 0, 0]`: vowels are kept and the other letters hidden. |
 
 For grading calibration, independently score a small fixed set of synthetic or approved pilot submissions, then discuss the reason for each disagreement. Agree on any wording change, assign a new manual version and freeze it before either reviewer receives the actual packet. Keep the final written reasons separate from the participant's source code and automatic step results.
