@@ -4,7 +4,7 @@
 // and turns. No other arrows and no motion, so the drawing never answers a question about direction or speed.
 // explain (lessons, hints): every wheel turns at its derived speed, with direction arrows and turn counters.
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { bounds, formatTurns, gearPath, layout, MODULE, outerRadius, type PlacedGear } from "./gears";
 
 interface Label {
@@ -33,7 +33,7 @@ function placeLabels(scene: GearSceneData, gears: PlacedGear[], partner: Map<num
       const cy = Math.max(y, Math.min(d.y, y + h));
       return Math.hypot(cx - d.x, cy - d.y) < d.r;
     });
-    return disc || placed.some(({ box: [px, py, pw, ph] }) => x < px + pw + 6 && px < x + w + 6 && y < py + ph + 4 && py < y + h + 4);
+    return disc || placed.some(({ box: [px, py, pw, ph] }) => x < px + pw + 14 && px < x + w + 14 && y < py + ph + 4 && py < y + h + 4);
   };
   for (const gear of gears) {
     const text = `${wheelName(scene, gear.index)} ${gear.teeth} teeth`;
@@ -155,7 +155,12 @@ export default function GearScene(props: Props) {
   const covered = (gear: PlacedGear) => gears.some((other) => other.plane > gear.plane && other.index !== gear.index
     && Math.hypot(other.x - gear.x, other.y - gear.y) < outerRadius(other.teeth) + outerRadius(gear.teeth) - 1);
   const ordered = [...gears].sort((a, b) => a.plane - b.plane);
-  const textScale = size === "small" ? 1.45 : 1; // small scenes are drawn smaller: bigger text keeps it readable
+  // Natural size in px per drawing unit; the drawing may shrink to fit but never grows past it.
+  const natural = size === "large" ? 1.5 : size === "medium" ? 1.2 : 1;
+  const svgRef = useRef<SVGSVGElement>(null);
+  // Label size in drawing units, kept near 14 px on screen whatever the drawing's scale (at least 12 px).
+  const [fontUnits, setFontUnits] = useState(14 / natural);
+  const textScale = fontUnits / 14;
   const labels = useMemo(() => placeLabels(shown, gears, partner, explain, textScale), [shown, gears, explain, textScale]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = bounds(gears);
   const pad = 20;
@@ -163,11 +168,29 @@ export default function GearScene(props: Props) {
   const minY = Math.min(box.minY - 18, ...labels.map((l) => l.box[1])) - pad;
   const maxX = Math.max(box.maxX, ...labels.map((l) => l.box[0] + l.box[2])) + pad;
   const maxY = Math.max(box.maxY, ...labels.map((l) => l.box[1] + l.box[3])) + pad;
+  const viewWidth = maxX - minX;
+  const viewHeight = maxY - minY;
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const measure = () => {
+      const box = svg.getBoundingClientRect();
+      const px = Math.min(box.width / viewWidth, box.height / viewHeight);
+      if (!px) return;
+      const wanted = Math.min(40, Math.max(8, 14 / px));
+      setFontUnits((old) => (Math.abs(old - wanted) > 0.5 ? wanted : old));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [viewWidth, viewHeight]);
   const given = `${wheelName(shown, 0)} turns ${shown.direction}${shown.turns ? ` · ${shown.turns} ${turnWord(shown.turns)}` : ""}`;
 
   return (
     <figure className={`scene gears ${size}${explain ? " explain" : ""}`} aria-label={describe(shown, mode, gears)}>
-      <svg viewBox={[minX, minY, maxX - minX, maxY - minY].join(" ")} aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      <svg ref={svgRef} viewBox={[minX, minY, viewWidth, viewHeight].join(" ")} width={viewWidth * natural} aria-hidden="true"
+        preserveAspectRatio="xMidYMid meet">
         {ordered.map((gear) => {
           const angle = inputSign * gear.ratio * progress * Math.PI * 2;
           return <Wheel key={gear.index} gear={gear} angle={angle} back={gear.plane < topPlane && covered(gear)}
@@ -188,7 +211,7 @@ export default function GearScene(props: Props) {
           const gear = gears[label.index];
           const done = Math.abs(gear.ratio) * progress;
           return (
-            <g key={`l${gear.index}`} className={`wheel-label${gear.index === 0 ? " input" : ""}`}>
+            <g key={`l${gear.index}`} className={`wheel-label${gear.index === 0 ? " input" : ""}`} style={{ fontSize: fontUnits }}>
               <text x={label.x} y={label.y} textAnchor={label.anchor}>
                 <tspan className="name">{wheelName(shown, gear.index)}</tspan>
                 <tspan className="teeth" dx="6">{gear.teeth} teeth</tspan>

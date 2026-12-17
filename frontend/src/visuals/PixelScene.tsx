@@ -8,7 +8,7 @@ import { colourOf, flipCells, paths, runLabel, runsAlong, type Run } from "./rle
 import { PlayerControls, useMotion, useTimeline } from "./motion";
 import type { Colour, PixelScene as PixelSceneData, Play, SceneMode } from "./types";
 
-const CELL = 40;
+const CELLS = { small: 30, medium: 40, large: 52 } as const;
 const GAP = 3;
 const TOP = 24; // column numbers
 const LABEL_W = 58; // "Row 1"
@@ -25,7 +25,7 @@ interface Props {
   onPlayedThrough?: () => void;
   onReplay?: () => void;
   onSkip?: () => void;
-  compact?: boolean;
+  size?: keyof typeof CELLS;
 }
 
 export function describeRows(scene: PixelSceneData): string {
@@ -41,8 +41,7 @@ interface Geometry {
   y: (row: number) => number;
 }
 
-function geometry(scene: PixelSceneData, brackets: boolean, compact: boolean): Geometry {
-  const cell = compact ? 30 : CELL;
+function geometry(scene: PixelSceneData, brackets: boolean, cell: number): Geometry {
   const columns = scene.rows[0].length;
   const rows = scene.rows.length;
   const left = rows > 1 ? LABEL_W : 0;
@@ -135,9 +134,9 @@ export function MessageLine({ runs, label, partial, faded }: {
 }
 
 export default function PixelScene(props: Props) {
-  const { scene, mode, play, focus, compact = false } = props;
+  const { scene, mode, play, focus, size = "medium" } = props;
   if (mode === "situation" || !play) {
-    return <StaticPixels scene={scene} focus={focus} compact={compact} />;
+    return <StaticPixels scene={scene} focus={focus} cell={CELLS[size]} />;
   }
   if (play === "decode") return <DecodePixels {...props} />;
   if (play === "flip") return <FlipPixels {...props} />;
@@ -145,9 +144,8 @@ export default function PixelScene(props: Props) {
   return <EncodePixels {...props} />;
 }
 
-function StaticPixels({ scene, focus, compact }: { scene: PixelSceneData; focus?: number[]; compact: boolean }) {
-  const cell = compact ? 30 : CELL;
-  const g = geometry(scene, false, compact);
+function StaticPixels({ scene, focus, cell }: { scene: PixelSceneData; focus?: number[]; cell: number }) {
+  const g = geometry(scene, false, cell);
   const focused = focus ? new Set(focus.map((n) => n - 1)) : undefined;
   return (
     <figure className="scene pixels" role="img" aria-label={describeRows(scene) + (focus ? `. Outlined: squares ${focus.join(", ")}.` : "")}>
@@ -158,13 +156,14 @@ function StaticPixels({ scene, focus, compact }: { scene: PixelSceneData; focus?
   );
 }
 
-function EncodePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, onSkip }: Props) {
+function EncodePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, onSkip, size = "medium" }: Props) {
+  const cell = CELLS[size];
   const { reduced } = useMotion();
   const order = useMemo(() => paths(scene, "rows").flat(), [scene]);
   const lines = useMemo(() => paths(scene, "rows").map((path) => runsAlong(scene, path)), [scene]);
   const timeline = useTimeline({ end: order.length, speed: 2.2, autoPlay, startAtEnd, reduced, onPlayedThrough });
   const scanned = Math.floor(timeline.t + 1e-6); // cells read so far
-  const g = geometry(scene, true, false);
+  const g = geometry(scene, true, cell);
   const columns = scene.rows[0].length;
   const seen = new Set(order.slice(0, scanned));
   const cursor = scanned < order.length && !timeline.atStart ? order[scanned] : null;
@@ -186,9 +185,9 @@ function EncodePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, 
   return (
     <figure className="scene pixels explain" aria-label={describeRows(scene)}>
       <svg viewBox={`-6 0 ${g.width + 12} ${g.height + 6}`} width={g.width + 12} height={g.height + 6} aria-hidden="true">
-        <Grid scene={scene} g={g} cell={CELL} cursor={cursor} />
+        <Grid scene={scene} g={g} cell={cell} cursor={cursor} />
         {brackets.map(({ run, open }, i) => (
-          <Bracket key={i} run={run} g={g} cell={CELL} columns={columns} open={open}
+          <Bracket key={i} run={run} g={g} cell={cell} columns={columns} open={open}
             label={open ? String(run.length) : runLabel(run.length, run.colour)} />
         ))}
       </svg>
@@ -200,12 +199,13 @@ function EncodePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, 
   );
 }
 
-function DecodePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, onSkip }: Props) {
+function DecodePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, onSkip, size = "medium" }: Props) {
+  const cell = CELLS[size];
   const { reduced } = useMotion();
   const runs = useMemo(() => paths(scene, "rows").flatMap((path) => runsAlong(scene, path)), [scene]);
   const lines = useMemo(() => paths(scene, "rows").map((path) => runsAlong(scene, path)), [scene]);
   const timeline = useTimeline({ end: runs.length, speed: 1.1, autoPlay, startAtEnd, reduced, onPlayedThrough });
-  const g = geometry(scene, true, false);
+  const g = geometry(scene, true, cell);
   const columns = scene.rows[0].length;
   const drawnRuns = Math.floor(timeline.t + 1e-6);
   const partial = timeline.t - drawnRuns;
@@ -235,9 +235,9 @@ function DecodePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, 
         ))}
       </div>
       <svg viewBox={`-6 0 ${g.width + 12} ${g.height + 6}`} width={g.width + 12} height={g.height + 6} aria-hidden="true">
-        <Grid scene={scene} g={g} cell={CELL} hiddenCells={hidden} />
+        <Grid scene={scene} g={g} cell={cell} hiddenCells={hidden} />
         {runs.slice(0, drawnRuns).map((run, i) => (
-          <Bracket key={i} run={run} g={g} cell={CELL} columns={columns} label={runLabel(run.length, run.colour)} />
+          <Bracket key={i} run={run} g={g} cell={cell} columns={columns} label={runLabel(run.length, run.colour)} />
         ))}
       </svg>
       <PlayerControls timeline={wrap(timeline, onReplay, onSkip)} stepLabel="Draw one entry" />
@@ -245,14 +245,15 @@ function DecodePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, 
   );
 }
 
-function FlipPixels({ scene, flip = [], startAtEnd, onPlayedThrough, onReplay, onSkip }: Props) {
+function FlipPixels({ scene, flip = [], startAtEnd, onPlayedThrough, onReplay, onSkip, size = "medium" }: Props) {
+  const cell = CELLS[size];
   const { reduced } = useMotion();
   // One step: flip the named squares. Undo goes back. With reduced motion the flipped state is shown first.
   const timeline = useTimeline({ end: 1, speed: 1.6, autoPlay: false, startAtEnd, reduced, onPlayedThrough });
   const after = useMemo(() => flipCells(scene, flip), [scene, flip]);
   const flippedNow = timeline.t >= 0.5;
   const current = flippedNow ? after : scene;
-  const g = geometry(scene, true, false);
+  const g = geometry(scene, true, cell);
   const columns = scene.rows[0].length;
   const runs = paths(current, "rows").map((path) => runsAlong(current, path));
   const before = paths(scene, "rows").map((path) => runsAlong(scene, path));
@@ -262,9 +263,9 @@ function FlipPixels({ scene, flip = [], startAtEnd, onPlayedThrough, onReplay, o
   return (
     <figure className="scene pixels explain" aria-label={`${describeRows(current)}. ${flippedNow ? `Square ${names} flipped.` : ""}`}>
       <svg viewBox={`-6 0 ${g.width + 12} ${g.height + 6}`} width={g.width + 12} height={g.height + 6} aria-hidden="true">
-        <Grid scene={scene} g={g} cell={CELL} shownBits={current.rows} focus={flippedCells} flipped={flippedNow ? flippedCells : undefined} />
+        <Grid scene={scene} g={g} cell={cell} shownBits={current.rows} focus={flippedCells} flipped={flippedNow ? flippedCells : undefined} />
         {runs.flat().map((run, i) => (
-          <Bracket key={`${flippedNow}-${i}`} run={run} g={g} cell={CELL} columns={columns} label={runLabel(run.length, run.colour)} />
+          <Bracket key={`${flippedNow}-${i}`} run={run} g={g} cell={cell} columns={columns} label={runLabel(run.length, run.colour)} />
         ))}
       </svg>
       <div className="messages" aria-live="polite">
@@ -289,16 +290,17 @@ function FlipPixels({ scene, flip = [], startAtEnd, onPlayedThrough, onReplay, o
   );
 }
 
-function ComparePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, onSkip }: Props) {
+function ComparePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, onSkip, size = "medium" }: Props) {
+  const cell = CELLS[size];
   const { reduced } = useMotion();
   const [scan, setScan] = useState<"rows" | "columns">("rows");
   const lines = useMemo(() => paths(scene, scan), [scene, scan]);
   const timeline = useTimeline({ end: lines.length, speed: 0.9, autoPlay, startAtEnd, reduced, onPlayedThrough });
   const traced = Math.floor(timeline.t + 1e-6);
   const partial = timeline.t - traced;
-  const g = geometry(scene, false, false);
+  const g = geometry(scene, false, cell);
   const columns = scene.rows[0].length;
-  const centre = (cell: number) => [g.x(cell % columns) + CELL / 2, g.y(Math.floor(cell / columns)) + CELL / 2];
+  const centre = (cell: number) => [g.x(cell % columns) + cell / 2, g.y(Math.floor(cell / columns)) + cell / 2];
   const counts = lines.map((path) => runsAlong(scene, path).length);
   const shownCounts = counts.slice(0, traced);
 
@@ -317,7 +319,7 @@ function ComparePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay,
         ))}
       </div>
       <svg viewBox={`-6 0 ${g.width + 60} ${g.height + 30}`} width={g.width + 60} height={g.height + 30} aria-hidden="true">
-        <Grid scene={scene} g={g} cell={CELL} />
+        <Grid scene={scene} g={g} cell={cell} />
         {lines.map((path, i) => {
           if (i > traced || (i === traced && partial <= 0)) return null;
           const amount = i < traced ? 1 : partial;
@@ -325,7 +327,7 @@ function ComparePixels({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay,
           const [x2, y2] = centre(path[path.length - 1]);
           const ex = x1 + (x2 - x1) * amount;
           const ey = y1 + (y2 - y1) * amount;
-          const end = scan === "rows" ? [x2 + CELL / 2 + 12, y2 + 5] : [x2, y2 + CELL / 2 + 20];
+          const end = scan === "rows" ? [x2 + cell / 2 + 12, y2 + 5] : [x2, y2 + cell / 2 + 20];
           return (
             <g key={`${scan}-${i}`} className="trace">
               <path d={`M${x1} ${y1} L${ex} ${ey}`} />

@@ -25,7 +25,7 @@ export default function SceneView(props: SceneProps) {
   const { scene } = props;
   if (scene.kind === "runs") return <RunsScene scene={scene} />;
   if (scene.kind === "gears") return <GearScene {...props} scene={scene} />;
-  return <PixelScene {...props} scene={scene} compact={props.size === "small"} />;
+  return <PixelScene {...props} scene={scene} />;
 }
 
 /** Explain mode plays something for every kind: pixels encode unless told otherwise, gears turn. */

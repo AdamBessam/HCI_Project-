@@ -319,75 +319,55 @@ button.large {
   background: var(--topic);
 }
 
-/* --- lesson (untimed) --- */
+/* --- lesson (untimed): text beside a large stage, so the scene is in view at 1366x768 --- */
 
 .lesson {
-  max-width: 1180px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: var(--space-4) 0 var(--space-7);
+  padding: var(--space-2) 0 var(--space-6);
 }
 
 .lesson-head {
-  margin-bottom: var(--space-6);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-5);
+  margin-bottom: var(--space-4);
 }
 
 .lesson-head h1 {
-  margin-bottom: var(--space-2);
-  font-size: var(--text-3xl);
-}
-
-.lede {
-  max-width: 62ch;
   margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-lg);
-}
-
-.lesson-layout {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: var(--space-6);
-  align-items: start;
-}
-
-.lesson-nav {
-  position: sticky;
-  top: calc(var(--header-height) + var(--space-5));
+  font-size: var(--text-2xl);
 }
 
 .lesson-nav ol {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
-  border-left: 1px solid var(--color-border);
 }
 
 .lesson-nav button {
-  display: flex;
-  justify-content: flex-start;
-  gap: var(--space-3);
-  width: 100%;
-  min-height: 40px;
-  margin-left: -1px;
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-left: 2px solid transparent;
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border-color: transparent;
+  border-radius: var(--radius-pill);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
-  text-align: left;
+  font-weight: 500;
 }
 
 .lesson-nav button:hover:not(:disabled) {
+  border-color: var(--color-border-strong);
   background: var(--color-surface);
   color: var(--color-text);
 }
 
 .lesson-nav button[aria-current="step"] {
-  border-left-color: var(--topic);
-  background: var(--color-surface);
+  border-color: color-mix(in srgb, var(--topic) 50%, transparent);
+  background: var(--topic-soft);
   color: var(--color-text);
   font-weight: 600;
 }
@@ -415,16 +395,39 @@ button.large {
   color: var(--color-bg);
 }
 
+/* Only the current step keeps its title when the row gets tight. */
+@media (max-width: 1500px) {
+  .lesson-nav button:not([aria-current="step"]) .nav-title {
+    display: none;
+  }
+
+  .lesson-nav button:not([aria-current="step"]) {
+    padding: 0 var(--space-2);
+  }
+}
+
 .lesson-main {
   min-width: 0;
   outline: none;
 }
 
 .lesson-card {
-  padding: var(--space-6) var(--space-7);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+}
+
+.lesson-card.split {
+  display: grid;
+  grid-template-columns: minmax(300px, 4fr) minmax(0, 7fr);
+  min-height: min(560px, calc(100vh - var(--header-height) - 150px));
+  overflow: hidden;
+}
+
+.lesson-copy {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-6);
 }
 
 .lesson-count {
@@ -435,67 +438,64 @@ button.large {
 }
 
 .lesson-card h2 {
-  font-size: var(--text-2xl);
   margin-bottom: var(--space-3);
+  font-size: var(--text-2xl);
 }
 
 .lesson-text {
-  max-width: 64ch;
+  max-width: 60ch;
   margin-bottom: var(--space-5);
   font-size: var(--text-lg);
   line-height: 1.6;
 }
 
 .stage {
+  display: grid;
+  place-items: center;
   padding: var(--space-5);
   border-radius: var(--radius-md);
   background: var(--color-bg);
   border: 1px solid var(--color-border);
 }
 
+.lesson-card.split .stage {
+  border: 0;
+  border-left: 1px solid var(--color-border);
+  border-radius: 0;
+}
+
 .lesson-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
-  margin-top: var(--space-4);
+  gap: var(--space-3);
+  margin-top: auto;
+  padding-top: var(--space-4);
 }
 
-.lesson-dots {
-  display: flex;
-  gap: 6px;
+.lesson-card.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(280px, 4fr);
 }
 
-.lesson-dots span {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-border-strong);
-}
-
-.lesson-dots span.seen {
-  background: var(--color-text-faint);
-}
-
-.lesson-dots span.on {
-  width: 18px;
-  border-radius: var(--radius-pill);
-  background: var(--topic);
+.summary-copy {
+  padding: var(--space-6);
 }
 
 .lesson-card.summary .ready {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--space-2) var(--space-5);
-  align-items: center;
-  margin-top: var(--space-6);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border-left: 1px solid var(--color-border);
+  background: var(--topic-soft);
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
 }
 
 .ready h3 {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-lg);
+  margin: 0;
+  font-size: var(--text-xl);
 }
 
 .ready p {
@@ -503,9 +503,8 @@ button.large {
   color: var(--color-text-muted);
 }
 
-.ready .transition-detail {
-  grid-column: 2;
-  text-align: right;
+.ready .primary {
+  margin-top: var(--space-3);
 }
 
 .quick-reference {
@@ -739,19 +738,8 @@ button.large {
 /* gears */
 
 .scene.gears > svg {
-  width: 100%;
-}
-
-.scene.gears.large > svg {
-  max-height: 360px;
-}
-
-.scene.gears.medium > svg {
-  max-height: 260px;
-}
-
-.scene.gears.small > svg {
-  max-height: 190px;
+  max-width: 100%;
+  height: auto;
 }
 
 .wheel-body {
@@ -767,13 +755,17 @@ button.large {
 }
 
 /* The bigger wheel of a rod pair sits on the far plane: dimmer, dashed, so it never reads as touching. */
-.wheel.back {
-  opacity: 0.6;
-}
-
+/* Behind a nearer wheel: dimmer fill, but a light edge so it stays visible on charcoal. */
 .wheel.back .wheel-body {
   fill: var(--color-gear-back);
-  stroke-width: 1;
+  fill-opacity: 0.55;
+  stroke: var(--color-text-faint);
+  stroke-width: 1.25;
+}
+
+.wheel.back .wheel-pitch,
+.wheel.back .wheel-marker {
+  opacity: 0.6;
 }
 
 .wheel-pitch {
@@ -823,15 +815,7 @@ button.large {
 }
 
 .wheel-label text {
-  font-size: 14px;
-}
-
-.scene.gears.small .wheel-label text {
-  font-size: 20px;
-}
-
-.scene.gears.small .wheel-label .counter {
-  font-size: 19px;
+  font-size: 1em; /* the group sets the size in drawing units */
 }
 
 .wheel-label .name {
@@ -842,11 +826,10 @@ button.large {
   fill: var(--color-text-muted);
 }
 
-.wheel-label .counter,
-.scene .counter {
+.wheel-label .counter {
   fill: var(--topic) !important;
   font-family: var(--font-code);
-  font-size: 13px;
+  font-size: 0.93em;
   font-weight: 600;
 }
 
@@ -1598,18 +1581,19 @@ button.large {
     max-height: none;
   }
 
-  .lesson-layout {
+  .lesson-card.split,
+  .lesson-card.summary {
     grid-template-columns: 1fr;
   }
 
-  .lesson-nav {
-    position: static;
+  .lesson-card.split .stage {
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
   }
 
-  .lesson-nav ol {
-    display: flex;
-    flex-wrap: wrap;
-    border: 0;
+  .lesson-head {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
@@ -1632,4 +1616,240 @@ button.large {
 /* The hint copy of the exercise scene already sits under the exercise: no second caption. */
 .scene.small .given-caption {
   display: none;
+}
+
+/* --- simple pages: estimate, ratings, choices, tutor intro, guide timeline --- */
+
+.simple-page {
+  max-width: 860px;
+  margin: var(--space-4) auto var(--space-7);
+}
+
+.simple-page.wide {
+  max-width: 1080px;
+}
+
+.simple-page h1 {
+  font-size: var(--text-2xl);
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.page-actions.start {
+  justify-content: flex-start;
+}
+
+.estimate-scale {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+
+.estimate-bar,
+.estimate-choices {
+  display: contents;
+}
+
+.estimate-bar .tile {
+  grid-row: 1;
+  height: 44px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition: background var(--transition);
+}
+
+.estimate-bar .tile.on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.estimate-choice {
+  grid-row: 2;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 52px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-family: var(--font-code);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.estimate-choice input {
+  position: absolute;
+  opacity: 0;
+}
+
+.estimate-choice:has(input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.estimate-choice.chosen {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.estimate-readout {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-lg);
+}
+
+.estimate-readout strong {
+  color: var(--color-text);
+  font-family: var(--font-code);
+}
+
+.choice-group {
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice-group legend {
+  display: grid;
+  gap: 2px;
+  margin-bottom: var(--space-3);
+  padding: 0;
+}
+
+.choice-context {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.choice-prompt {
+  font-weight: 600;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  position: relative;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.chip input {
+  position: absolute;
+  opacity: 0;
+}
+
+.chip:has(input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.chip.on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.comment-field {
+  margin-top: var(--space-5);
+}
+
+.field-hint {
+  margin: 2px 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.field-hint.count {
+  text-align: right;
+}
+
+.tutor-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(320px, 5fr);
+  gap: var(--space-7);
+  max-width: 1180px;
+  margin: var(--space-4) auto var(--space-6);
+}
+
+.facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-5) 0;
+  padding-left: var(--space-5);
+}
+
+.practice-note {
+  color: var(--color-text-muted);
+}
+
+.tutor-intro-preview {
+  margin: 0;
+}
+
+.tutor-intro-preview figcaption {
+  margin-bottom: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.v2 .tutor.preview {
+  position: static;
+  max-height: none;
+  pointer-events: none;
+}
+
+.timeline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-5) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline li {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.timeline-index {
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.timeline-time {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.timeline-text {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 1100px) {
+  .tutor-intro {
+    grid-template-columns: 1fr;
+  }
 }

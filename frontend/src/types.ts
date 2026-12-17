@@ -104,6 +104,7 @@ export interface SessionState {
   reference?: TopicReference;
   lesson?: LessonStep[]; // interactive-mcq-v2
   hint_use?: HintUse[]; // interactive-mcq-v2, explanations step only
+  post_items?: number; // interactive-mcq-v2, prediction step only: questions in the coming final check
   status: "created" | "in_progress" | "completed";
   session_key: string;
   participant_code: string; // e.g. "P07": the watermark on problem screens (SPEC §4.1)

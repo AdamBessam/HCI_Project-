@@ -755,6 +755,8 @@ def build_state(db: Session, participant: Participant, problems) -> dict:
             state["reference"] = bank.reference.model_dump()
             if interactive:
                 state["lesson"] = bank.public_lesson()
+                if step["type"] == "prediction":
+                    state["post_items"] = answer_context(db, participant, step)["post_items"]
     if step["problem_id"] is not None:
         problem = problems[step["problem_id"]]
         state["problem"] = public_problem(problem)

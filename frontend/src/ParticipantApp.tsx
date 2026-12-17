@@ -25,6 +25,9 @@ import { useToast } from "./steps/Toast";
 import VersionIntroStep from "./steps/VersionIntroStep";
 import Lesson from "./learn/Lesson";
 import ReferenceDrawer from "./learn/ReferenceDrawer";
+import Estimate from "./learn/Estimate";
+import TutorIntro from "./learn/TutorIntro";
+import Choices from "./learn/Choices";
 import type { SessionState, Texts } from "./types";
 
 const FALLBACK_CONNECTION_TEXT = "Connection problem. Retrying...";
@@ -189,6 +192,10 @@ export default function ParticipantApp({ token, logger }: Props) {
         return <ReferenceIntro key={key} reference={currentState.reference!} stepIndex={key} logger={logger}
           onStart={() => submitAnswers({ ready: true })} />;
       case "explanations":
+        if (interactive && currentState.hint_use) {
+          return <Choices key={key} token={token} stepIndex={key} texts={currentTexts.explanations} hintUse={currentState.hint_use}
+            transition={transition} onSubmit={submitAnswers} />;
+        }
         return <ExplanationsStep key={key} token={token} stepIndex={key} prompts={currentTexts.explanations}
           domains={currentState.domain_titles!} onSubmit={submitAnswers} />;
       case "tutorial":
@@ -216,6 +223,10 @@ export default function ParticipantApp({ token, logger }: Props) {
           />
         );
       case "version_intro":
+        if (interactive && (step.version === "system" || step.version === "learner")) {
+          return <TutorIntro key={key} mode={step.version} part={step.block_index ?? 1} policy={currentTexts.version_intro[step.version]}
+            texts={currentTexts.tutor} transition={transition} onContinue={() => submit({})} />;
+        }
         return (
           <VersionIntroStep
             key={key}
@@ -228,6 +239,10 @@ export default function ParticipantApp({ token, logger }: Props) {
           />
         );
       case "prediction":
+        if (interactive) {
+          return <Estimate key={key} token={token} stepIndex={key} texts={currentTexts.prediction} items={currentState.post_items ?? 8}
+            part={step.block_index ?? 1} transition={transition} onSubmit={submitAnswers} />;
+        }
         return <PredictionStep key={key} token={token} stepIndex={key} texts={currentTexts.prediction}
           transition={transition} onSubmit={submitAnswers} />;
       case "questionnaire":
@@ -242,6 +257,8 @@ export default function ParticipantApp({ token, logger }: Props) {
             transition={transition}
             onSubmit={submitAnswers}
             pause={step.block_index === 1 ? currentTexts.part_transition : undefined}
+            direct={interactive}
+            part={step.block_index ?? undefined}
           />
         );
       case "break":
