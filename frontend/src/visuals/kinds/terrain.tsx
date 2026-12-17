@@ -191,11 +191,19 @@ function ContourMap({
     [routes],
   );
 
-  // Contour labels with collision avoidance (upright, every 100 m)
+  // Contour labels with two-pass collision avoidance (matches D2 views.js: upright, every 100 m,
+  // preferring straight sections away from routes, then falling back on shorter/curved loops so
+  // compact summit and height-limit contours keep their labels).
   const contourLabels = useMemo(() => {
     if (!labels) return [];
     const boxes: [number, number, number, number][] = [];
     for (const p of points) boxes.push([p.x * k - 22, p.y * k - 22, p.x * k + 22, p.y * k + 22]);
+    for (const lk of L.lakes) {
+      if (lk.poly) {
+        const c = centroid(lk.poly);
+        boxes.push([c[0] * k - 30, c[1] * k - 15, c[0] * k + 30, c[1] * k + 15]);
+      }
+    }
     for (const s of segments) {
       const a = resolvePointRef(s.from, points);
       const b = resolvePointRef(s.to, points);
@@ -204,11 +212,15 @@ function ContourMap({
         boxes.push([x * k - 14, y * k - 14, x * k + 14, y * k + 14]);
       }
     }
+    const routeBoxes: [number, number, number, number][] = [];
     for (const r of smoothRoutes) {
       for (let i = 0; i < r.pts.length; i += 6) {
-        boxes.push([r.pts[i][0] * k - 10, r.pts[i][1] * k - 10, r.pts[i][0] * k + 10, r.pts[i][1] * k + 10]);
+        routeBoxes.push([r.pts[i][0] * k - 10, r.pts[i][1] * k - 10, r.pts[i][0] * k + 10, r.pts[i][1] * k + 10]);
       }
     }
+    const hits = (bx: [number, number, number, number], arr: [number, number, number, number][]) =>
+      arr.some((bb) => bb[0] < bx[2] && bb[2] > bx[0] && bb[1] < bx[3] && bb[3] > bx[1]);
+
     const placed: { level: number; x: number; y: number; deg: number }[] = [];
     const every = L.interval * 2;
     for (const c of L.cs) {
@@ -218,30 +230,38 @@ function ContourMap({
           continue;
         }
         const len = polyLength(ln.pts) * k;
-        if (len < 70) continue;
+        if (len < 34) continue;
         const res = resample(ln.pts, 4 * u);
         const n = Math.max(1, Math.floor(len / 420));
-        for (let q = 0; q < n; q++) {
-          const fracs = [0.5, 0.35, 0.65, 0.2, 0.8].map((f) => (q + f) / n);
-          for (const f of fracs) {
-            const i = Math.round(f * (res.length - 1));
-            const lw = (String(c.level).length * 7.6 + 8) * u;
-            const half = Math.ceil(lw / 2 / (4 * u));
-            if (i - half < 0 || i + half >= res.length) continue;
-            const a = res[i - half], b = res[i + half], m = res[i];
-            const chord = Math.hypot(b.x - a.x, b.y - a.y);
-            if (chord < 0.86 * (b.d - a.d)) continue;
-            const sx = m.x * k, sy = m.y * k;
-            const bx: [number, number, number, number] = [sx - 16, sy - 16, sx + 16, sy + 16];
-            if (boxes.some((bb) => bb[0] < bx[2] && bb[2] > bx[0] && bb[1] < bx[3] && bb[3] > bx[1])) continue;
-            if (sx < 20 || sy < 20 || sx > L.W * k - 20 || sy > L.H * k - 20) continue;
-            let ang = Math.atan2(b.y - a.y, b.x - a.x);
-            if (ang > Math.PI / 2 || ang < -Math.PI / 2) ang += Math.PI;
-            placed.push({ level: c.level, x: m.x, y: m.y, deg: (ang * 180) / Math.PI });
-            boxes.push(bx);
-            break;
+        let count = 0;
+        const tryPlace = (strict: boolean) => {
+          const minChord = strict ? 0.86 : 0.65;
+          const fracsBase = strict ? [0.5, 0.35, 0.65, 0.2, 0.8] : [0.5, 0.25, 0.75, 0.12, 0.88, 0.38, 0.62];
+          for (let q = 0; q < n; q++) {
+            const fracs = fracsBase.map((f) => (q + f) / n);
+            for (const f of fracs) {
+              const i = Math.round(f * (res.length - 1));
+              const lw = (String(c.level).length * 7.6 + 8) * u;
+              const half = Math.max(1, Math.ceil(lw / 2 / (4 * u)));
+              if (i - half < 0 || i + half >= res.length) continue;
+              const a = res[i - half], b = res[i + half], m = res[i];
+              const chord = Math.hypot(b.x - a.x, b.y - a.y);
+              if (chord < minChord * (b.d - a.d)) continue;
+              const sx = m.x * k, sy = m.y * k;
+              const bx: [number, number, number, number] = [sx - 15, sy - 15, sx + 15, sy + 15];
+              if (hits(bx, boxes) || (strict && hits(bx, routeBoxes))) continue;
+              if (sx < 18 || sy < 18 || sx > L.W * k - 18 || sy > L.H * k - 18) continue;
+              let ang = Math.atan2(b.y - a.y, b.x - a.x);
+              if (ang > Math.PI / 2 || ang < -Math.PI / 2) ang += Math.PI;
+              placed.push({ level: c.level, x: m.x, y: m.y, deg: (ang * 180) / Math.PI });
+              boxes.push(bx);
+              count++;
+              break;
+            }
           }
-        }
+        };
+        if (len >= 70) tryPlace(true);
+        if (!count) tryPlace(false);
       }
     }
     return placed;
@@ -606,9 +626,9 @@ function ProfileView({
   dot?: boolean;
 }) {
   if (!data.length) return null;
-  const W = small ? 320 : 520;
-  const H = small ? 136 : 165;
-  const ml = small ? 46 : 54, mr = 12, mt = 12, mb = small ? 22 : 26;
+  const W = small ? 240 : 520;
+  const H = small ? 124 : 165;
+  const ml = small ? 48 : 54, mr = 10, mt = 12, mb = small ? 22 : 26;
   const zs = data.map((p) => p.z);
   const lo = ymin ?? Math.floor((Math.min(...zs) - 10) / 100) * 100;
   const hi = ymax ?? Math.ceil((Math.max(...zs) + 10) / 100) * 100;

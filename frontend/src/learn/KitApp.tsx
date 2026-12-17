@@ -13,6 +13,7 @@ import { targetsOf } from "../visuals/highlight";
 import type { FocusTarget, LessonStep, Play, Scene } from "../visuals/types";
 import Lesson from "./Lesson";
 import Questions, { AnsweredMarks, SituationScene } from "./Questions";
+import SingleQuestion from "./SingleQuestion";
 import Tutor from "./Tutor";
 import TutorIntro from "./TutorIntro";
 import { StatementText } from "../steps/RichText";
@@ -146,6 +147,7 @@ function Kit() {
   const [policy, setPolicy] = useState<"system" | "learner">("system");
   const [form, setForm] = useState("X");
   const [page, setPage] = useState(1);
+  const [checkIdx, setCheckIdx] = useState(0);
   const [exercise, setExercise] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const opened = useRef(new Map<string, Set<number>>());
@@ -174,6 +176,7 @@ function Kit() {
       opened.current.clear();
       setForm(Object.keys(data.forms)[0] ?? "X");
       setPage(1);
+      setCheckIdx(0);
       setExercise(0);
       setView("lesson");
     } catch (exc) {
@@ -258,26 +261,46 @@ function Kit() {
               onStart={async () => {}} />
           )}
           {bank && view === "check" && (
-            <div className="work assess">
+            <div className={`work assess${bank.schemaVersion === 3 ? " single" : ""}`}>
               <section className="work-main">
                 <header className="work-head">
                   <div>
-                    <p className="kicker"><span>First check</span><span>Form {form} · page {page} of {totalPages}</span><span>{shown.length} questions</span></p>
+                    <p className="kicker"><span>First check</span><span>Form {form} · group {page} of {totalPages}</span><span>{shown.length} questions</span></p>
                     <h1>{bank.title}</h1>
                   </div>
                   <div className="kit-controls">
                     {Object.keys(bank.forms).map((name) => (
-                      <button key={name} type="button" className={form === name ? "segment on" : "segment"} onClick={() => { setForm(name); setPage(1); }}>Form {name}</button>
+                      <button key={name} type="button" className={form === name ? "segment on" : "segment"} onClick={() => { setForm(name); setPage(1); setCheckIdx(0); }}>Form {name}</button>
                     ))}
                     {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-                      <button key={n} type="button" className={page === n ? "segment on" : "segment"} onClick={() => setPage(n)}>Page {n}</button>
+                      <button key={n} type="button" className={page === n ? "segment on" : "segment"} onClick={() => { setPage(n); setCheckIdx(0); }}>Group {n}</button>
                     ))}
                   </div>
                 </header>
-                <Questions questions={shown.map(question)} answers={shown.map((item) => answers[item.id] ?? "")} disabled={false}
-                  numberOffset={(page - 1) * 4} onChange={(index, value) => setAnswers((old) => ({ ...old, [shown[index].id]: value }))} />
-                <footer className="work-foot">
-                  <AnsweredMarks answers={shown.map((item) => answers[item.id] ?? "")} />
+                {bank.schemaVersion === 3 ? (
+                  <SingleQuestion
+                    questions={shown.map(question)}
+                    answers={shown.map((item) => answers[item.id] ?? "")}
+                    activeIndex={checkIdx}
+                    numberOffset={(page - 1) * 4}
+                    totalInAssessment={(bank.forms[form] ?? []).length}
+                    disabled={false}
+                    onChange={(index, value) => setAnswers((old) => ({ ...old, [shown[index].id]: value }))}
+                    onNavigate={(next) => setCheckIdx(next)}
+                  />
+                ) : (
+                  <Questions questions={shown.map(question)} answers={shown.map((item) => answers[item.id] ?? "")} disabled={false}
+                    numberOffset={(page - 1) * 4} onChange={(index, value) => setAnswers((old) => ({ ...old, [shown[index].id]: value }))} />
+                )}
+                <footer className={`work-foot${bank.schemaVersion === 3 ? " sq-foot" : ""}`}>
+                  {bank.schemaVersion === 3 ? (
+                    <div className="sq-foot-nav">
+                      <button type="button" className="secondary" disabled={checkIdx === 0} onClick={() => setCheckIdx((i) => Math.max(0, i - 1))}>Previous</button>
+                      <button type="button" className="secondary" disabled={checkIdx >= shown.length - 1} onClick={() => setCheckIdx((i) => Math.min(shown.length - 1, i + 1))}>Next question</button>
+                    </div>
+                  ) : (
+                    <AnsweredMarks answers={shown.map((item) => answers[item.id] ?? "")} />
+                  )}
                   <span className="work-status">No timer and no saving in the preview.</span>
                 </footer>
               </section>

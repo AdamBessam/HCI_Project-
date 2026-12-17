@@ -1,0 +1,657 @@
+{
+  "schemaVersion": 3,
+  "id": "image-processing",
+  "title": "Restoring a photograph",
+  "accent": "teal",
+  "reference": {
+    "title": "Quick reference",
+    "sections": [
+      {
+        "title": "Brightness",
+        "body": "In a grayscale image, 0 is black and 255 is white. Larger numbers look brighter."
+      },
+      {
+        "title": "One pass",
+        "body": "Use a 3 × 3 square around each centre. Include the centre. Always read the original. Write results to a separate copy. Leave the one-pixel border unchanged."
+      },
+      {
+        "title": "Mean",
+        "body": "Add all nine brightness values and divide by nine. Round to the nearest whole number."
+      },
+      {
+        "title": "Median",
+        "body": "Put all nine values in order, darkest to brightest. Keep repeats. The fifth value becomes the new centre."
+      },
+      {
+        "title": "Two-tone prints",
+        "body": "Read each grid as printed. A ring marks the centre. In a mixed black and white square the mean is grey. The median picks the more common shade."
+      },
+      {
+        "title": "Trimming",
+        "body": "Remove the strip outside the dashed line. The filter skips the border it sees when it runs. Cutting later cannot undo a change."
+      },
+      {
+        "title": "Reading a scan",
+        "body": "Choose among no edit, one mean pass or one median pass. No edit keeps every pixel. A change report tells you only whether the centre changed. A gold box encloses nine pixels. A clean print shows the intended shades. Selecting an area limits which centres are edited."
+      }
+    ]
+  },
+  "lesson": [
+    {
+      "id": "sample",
+      "title": "Look closer",
+      "text": "A photograph is a grid of tiny squares called pixels. Each one stores a brightness value.",
+      "visual": {
+        "kind": "image",
+        "asset": "tetons.jpg",
+        "crop": [
+          0,
+          110,
+          1500,
+          964
+        ],
+        "size": [
+          504,
+          324
+        ],
+        "dust": {
+          "seed": 341,
+          "rate": 0.06
+        }
+      },
+      "play": "zoom"
+    },
+    {
+      "id": "mean",
+      "title": "Share the brightness",
+      "text": "A mean filter replaces the centre with the average of all nine pixels. A bright speck pulls that average up.",
+      "visual": {
+        "kind": "image",
+        "values": [
+          67,
+          62,
+          72,
+          57,
+          247,
+          67,
+          72,
+          62,
+          77
+        ]
+      },
+      "play": "pool"
+    },
+    {
+      "id": "median",
+      "title": "Find the middle",
+      "text": "A median filter sorts the same nine values and takes the fifth. Even a very bright speck gets just one place in the row.",
+      "visual": {
+        "kind": "image",
+        "values": [
+          67,
+          62,
+          72,
+          57,
+          247,
+          67,
+          72,
+          62,
+          77
+        ]
+      },
+      "play": "sort"
+    },
+    {
+      "id": "pass",
+      "title": "Move the window",
+      "text": "Each new centre gets its own square of nine. Read from the original every time. Write each result on a separate copy.",
+      "visual": {
+        "kind": "image",
+        "values": [
+          30,
+          60,
+          90,
+          90,
+          90,
+          30,
+          30,
+          240,
+          90,
+          90,
+          30,
+          60,
+          30,
+          90,
+          90
+        ],
+        "width": 5
+      },
+      "play": "slide"
+    },
+    {
+      "id": "compare",
+      "title": "See the difference",
+      "text": "We added scattered black and white specks to the scan. Compare two ways of cleaning it. Watch the outline of the mountains.",
+      "visual": {
+        "kind": "image",
+        "asset": "tetons.jpg",
+        "crop": [
+          0,
+          110,
+          1500,
+          964
+        ],
+        "size": [
+          504,
+          324
+        ],
+        "dust": {
+          "seed": 341,
+          "rate": 0.06
+        }
+      },
+      "play": "wipe"
+    },
+    {
+      "id": "proof",
+      "title": "Read a test print",
+      "text": "In a two-tone print, a mixed square gives a grey mean. The median picks the more common shade. A gold ring marks the centre. A thin detail can vanish just like dust.",
+      "visual": {
+        "kind": "image",
+        "asset": "proof-0.png",
+        "frames": [
+          "proof-0.png",
+          "proof-1.png",
+          "proof-2.png"
+        ],
+        "alt": "Sample A on the source photograph."
+      },
+      "play": "sequence"
+    },
+    {
+      "id": "trim",
+      "title": "A new border",
+      "text": "Trim away the strip outside the dashed line. A filter skips the outermost row and column on every side, including any border created before filtering. Cutting later cannot undo an edit.",
+      "visual": {
+        "kind": "image",
+        "asset": "trim-0.png",
+        "frames": [
+          "trim-0.png",
+          "trim-1.png",
+          "trim-2.png"
+        ],
+        "alt": "T at the planned right cut."
+      },
+      "play": "sequence"
+    },
+    {
+      "id": "archive",
+      "title": "Check the original",
+      "text": "A clean print tells you what belongs. A scan may be left alone or filtered by mean or median. When a report says “changed”, you still don’t know the final shade.",
+      "visual": {
+        "kind": "image",
+        "asset": "archive-0.png",
+        "frames": [
+          "archive-0.png",
+          "archive-1.png",
+          "archive-2.png"
+        ],
+        "alt": "The gold box magnifies nine pixels on the coat. Centre 30"
+      },
+      "play": "sequence"
+    }
+  ],
+  "forms": {
+    "X": [
+      {
+        "id": "ix5",
+        "prompt": "Only the inside of the cup gets a median filter. Which marked centres change?",
+        "options": [
+          "A and B",
+          "C only",
+          "A only",
+          "A and C"
+        ],
+        "answer": "C",
+        "visual": {
+          "kind": "image",
+          "asset": "ix5.png",
+          "alt": "A and B inside cup opening. C on saucer. Photo and original two-tone samples. Gold rings mark centres. A, white white white white black white black black black B, black black black black black black black black white C, black white white black white black black black black"
+        }
+      },
+      {
+        "id": "ix3",
+        "prompt": "One setting was used throughout. A stayed the same and B changed. Which settings fit? Choose the exact list.",
+        "options": [
+          "Mean only",
+          "Median only",
+          "No edit",
+          "Mean or median"
+        ],
+        "answer": "B",
+        "visual": {
+          "kind": "image",
+          "asset": "ix3.png",
+          "alt": "Photo and original two-tone samples. Gold rings mark centres. A, black black black black black black black black white B, black white white black white black black white black"
+        }
+      },
+      {
+        "id": "ix6",
+        "prompt": "Only the scratches are pure white. Which gold boxes keep a white centre after a median filter?",
+        "options": [
+          "A and B",
+          "A and C",
+          "B and C",
+          "C only"
+        ],
+        "answer": "B",
+        "visual": {
+          "kind": "image",
+          "asset": "ix6.png",
+          "alt": "Three enlarged photo details. Each gold square encloses nine pixels. A grey white white grey white white grey white white. B grey white grey white white white grey grey grey. C grey white grey white white white grey white grey"
+        }
+      },
+      {
+        "id": "ix2",
+        "prompt": "Which centre changes if you use the median before the left cut, but stays the same if you cut first?",
+        "options": [
+          "A only",
+          "A and B",
+          "C only",
+          "B only"
+        ],
+        "answer": "D",
+        "visual": {
+          "kind": "image",
+          "asset": "ix2.png",
+          "alt": "Photo and original two-tone samples. Gold rings mark centres. A, white white black white black black white black black. Dashed cut immediately left of the centre. B, white black black white white black black white black. Dashed cut immediately left of the centre. C, white black black white black black white white white"
+        }
+      },
+      {
+        "id": "ix1",
+        "prompt": "One copy is untouched. The other had a median filter. Where would comparing the centres tell the copies apart?",
+        "options": [
+          "A only",
+          "B only",
+          "B and C",
+          "C only"
+        ],
+        "answer": "A",
+        "visual": {
+          "kind": "image",
+          "asset": "ix1.png",
+          "alt": "Photo and original two-tone samples. Gold rings mark centres. A, white black black white white white black black black B, white white black white black black white black black C, black white white black white white black black white"
+        }
+      },
+      {
+        "id": "ix7",
+        "prompt": "Compare the clean print on the left with the new scan on the right. Which wrong centre would a median fix?",
+        "options": [
+          "A only",
+          "B and C",
+          "A and C",
+          "C only"
+        ],
+        "answer": "D",
+        "visual": {
+          "kind": "image",
+          "asset": "ix7.png",
+          "alt": "Clean print on left, magnified centres. New scan on right. A master white, scan black white black black white white white black black. B master black, scan black white black white white white white white black. C master black, scan black white black black white white white black black"
+        }
+      },
+      {
+        "id": "ix4",
+        "prompt": "Keep A white and clear the white speck at B. When can the median filter do both?",
+        "options": [
+          "Only after cutting",
+          "In either order",
+          "Only before cutting",
+          "In neither order"
+        ],
+        "answer": "C",
+        "visual": {
+          "kind": "image",
+          "asset": "ix4.png",
+          "alt": "Photo and original two-tone samples. Gold rings mark centres. A, white white black white white white black black white. Dashed cut immediately below the centre. B, black black black black white black black black black. Dashed cut immediately below the centre."
+        }
+      },
+      {
+        "id": "ix8",
+        "prompt": "A changed. Where would one more “changed or unchanged” report identify the setting for sure?",
+        "options": [
+          "C only",
+          "B only",
+          "Either B or C",
+          "Neither B nor C"
+        ],
+        "answer": "A",
+        "visual": {
+          "kind": "image",
+          "asset": "ix8.png",
+          "alt": "Photo and original two-tone samples. Gold rings mark centres. A, black black white black white black black black black B, black white white black black white white white black C, black white white white white white white white white"
+        }
+      }
+    ],
+    "Y": [
+      {
+        "id": "iy4",
+        "prompt": "A print gets a bottom cut and a median filter. Which centres change in both orders?",
+        "options": [
+          "A only",
+          "B only",
+          "A and C",
+          "A and B"
+        ],
+        "answer": "A",
+        "visual": {
+          "kind": "image",
+          "asset": "iy4.png",
+          "alt": "Photo and original two-tone samples. Gold rings mark centres. A, white white white black black white black black white B, white white white black white black black black black. Dashed cut immediately below the centre. C, black white white black black white black black white"
+        }
+      },
+      {
+        "id": "iy6",
+        "prompt": "Only the scratches are pure black. Where does the median turn the black centre grey?",
+        "options": [
+          "A and B",
+          "B only",
+          "B and C",
+          "A and C"
+        ],
+        "answer": "C",
+        "visual": {
+          "kind": "image",
+          "asset": "iy6.png",
+          "alt": "Three enlarged photo details. Each gold square encloses nine pixels. A black grey black grey black grey black grey black. B grey black grey grey black black grey black grey. C black grey grey grey black grey grey grey black"
+        }
+      },
+      {
+        "id": "iy5",
+        "prompt": "The editor skips both eyes and applies a median everywhere else. Which centres stay unchanged?",
+        "options": [
+          "A and B",
+          "B and C",
+          "A only",
+          "A and C"
+        ],
+        "answer": "D",
+        "visual": {
+          "kind": "image",
+          "asset": "iy5.png",
+          "alt": "A on left eye. B on cheek. C below right eye. Photo and original two-tone samples. Gold rings mark centres. A, black black black black white black white white white B, white black black white black black white white white C, black white white white white white white white white"
+        }
+      },
+      {
+        "id": "iy3",
+        "prompt": "Both centres changed under the same setting. Their final shades are unknown. Which settings fit? Choose the exact list.",
+        "options": [
+          "Mean or median",
+          "Median only",
+          "Mean only",
+          "No edit"
+        ],
+        "answer": "A",
+        "visual": {
+          "kind": "image",
+          "asset": "iy3.png",
+          "alt": "Photo and original two-tone samples. Gold rings mark centres. A, white white white black white black black black black B, white white white white black white white white white"
+        }
+      },
+      {
+        "id": "iy7",
+        "prompt": "The clean print is on the left and the new scan on the right. Which matching centre would a median spoil?",
+        "options": [
+          "A and B",
+          "B only",
+          "C only",
+          "B and C"
+        ],
+        "answer": "B",
+        "visual": {
+          "kind": "image",
+          "asset": "iy7.png",
+          "alt": "Clean print on left, magnified centres. New scan on right. A master black, scan white black black black white black black black black. B master white, scan white black black black white black black black black. C master white, scan black white black white white white black white black"
+        }
+      },
+      {
+        "id": "iy8",
+        "prompt": "C stayed white. Where would one more “changed or unchanged” report identify the setting for sure?",
+        "options": [
+          "Either A or B",
+          "B only",
+          "Neither A nor B",
+          "A only"
+        ],
+        "answer": "D",
+        "visual": {
+          "kind": "image",
+          "asset": "iy8.png",
+          "alt": "Photo and original two-tone samples. Gold rings mark centres. A, black white black black white white white black black B, black black black black black black black black white C, white white white white white white white white black"
+        }
+      },
+      {
+        "id": "iy1",
+        "prompt": "Remove the white mark at A and keep B black. When can the median filter do both?",
+        "options": [
+          "Only before cutting",
+          "In neither order",
+          "Only after cutting",
+          "In either order"
+        ],
+        "answer": "B",
+        "visual": {
+          "kind": "image",
+          "asset": "iy1.png",
+          "alt": "Photo and original two-tone samples. Gold rings mark centres. A, white white black white white black black black black. Dashed cut immediately left of the centre. B, white black black white black black white white white. Dashed cut immediately left of the centre."
+        }
+      },
+      {
+        "id": "iy2",
+        "prompt": "A scanner reports only “changed” or “unchanged”. Where do mean and median give the same report?",
+        "options": [
+          "A and C",
+          "B only",
+          "A and B",
+          "C only"
+        ],
+        "answer": "C",
+        "visual": {
+          "kind": "image",
+          "asset": "iy2.png",
+          "alt": "Photo and original two-tone samples. Gold rings mark centres. A, white white white white black black white black black B, black white black white white black white black black C, black white white white black white black black black"
+        }
+      }
+    ]
+  },
+  "training": [
+    {
+      "id": "it1",
+      "title": "The missing edit log",
+      "statement": "The scan was left alone or given a mean or median filter. A ended black. You can check one more centre for a change.",
+      "visual": {
+        "kind": "image",
+        "asset": "it1.png",
+        "alt": "Photo and original two-tone samples. Gold rings mark centres. A, white black black white black black white white black B, black black white black black white white white white C, black black white black white white black white white"
+      },
+      "questions": [
+        {
+          "id": "it1a",
+          "prompt": "Which settings still fit the record at A?",
+          "options": [
+            "Mean or median",
+            "No edit or median",
+            "No edit or mean",
+            "All three settings"
+          ],
+          "answer": "B"
+        },
+        {
+          "id": "it1b",
+          "prompt": "You know what happened at A. Which additional observation would confirm that the median filter was used?",
+          "options": [
+            "B stayed the same",
+            "C stayed the same",
+            "C changed",
+            "B changed"
+          ],
+          "answer": "D"
+        }
+      ],
+      "hints": {
+        "1": {
+          "text": "Start with the ring at A. Look at its shade, then at the squares around it. Which of the other rings sits in a different kind of neighbourhood?",
+          "play": "sequence",
+          "visual": {
+            "kind": "image",
+            "asset": "it1spot-0.png",
+            "frames": [
+              "it1spot-0.png",
+              "it1spot-1.png",
+              "it1spot-2.png"
+            ],
+            "alt": "Location A and its original neighbourhood."
+          }
+        },
+        "2": {
+          "text": "1. Predict the centre for each setting.\n2. Cross out settings that contradict the log.\n3. Find a second site where the remaining predictions disagree.",
+          "play": "sequence",
+          "visual": {
+            "kind": "image",
+            "asset": "m1-0.png",
+            "frames": [
+              "m1-0.png",
+              "m1-1.png",
+              "m1-2.png"
+            ],
+            "alt": "No edit keeps the centre, mean blends, median takes the majority."
+          }
+        },
+        "3": {
+          "text": "On this cup print, B stayed black. A mean would give grey. At C the white centre sits among mostly black pixels. The log says C stayed white. A median would turn it black. Only no edit fits.",
+          "play": "sequence",
+          "visual": {
+            "kind": "image",
+            "asset": "e1work-0.png",
+            "frames": [
+              "e1work-0.png",
+              "e1work-1.png",
+              "e1work-2.png",
+              "e1work-3.png"
+            ],
+            "alt": "A mixed patch stays black. A mean cannot fit."
+          }
+        },
+        "4": {
+          "text": "A is mostly black with a black centre. No edit and median both fit. Mean would give grey. At C both survivors give white. Only at B does a median turn black to white. So a change at B proves it.",
+          "play": "sequence",
+          "visual": {
+            "kind": "image",
+            "asset": "it1work-0.png",
+            "frames": [
+              "it1work-0.png",
+              "it1work-1.png",
+              "it1work-2.png",
+              "it1work-3.png"
+            ],
+            "alt": "A mixed patch stays black. A mean cannot fit."
+          }
+        }
+      }
+    },
+    {
+      "id": "it2",
+      "title": "Rescue the launch photo",
+      "statement": "Keep the rocket white at A and remove both dust spots at B and C. Use the median filter once and make both cuts.",
+      "visual": {
+        "kind": "image",
+        "asset": "it2.png",
+        "alt": "Photo and original two-tone samples. Gold rings mark centres. A, black white white black white white black white white. Dashed cut immediately above the centre. B, black black black black white black black black black. Dashed cut immediately right of the centre. C, black black black black white black black black black"
+      },
+      "questions": [
+        {
+          "id": "it2a",
+          "prompt": "If you filter before either cut, which centres change?",
+          "options": [
+            "A, B and C",
+            "B only",
+            "B and C",
+            "A only"
+          ],
+          "answer": "C"
+        },
+        {
+          "id": "it2b",
+          "prompt": "When can you run the filter and meet all three goals? Choose the complete list.",
+          "options": [
+            "Before both cuts or after just the top cut",
+            "Only after the top cut and before the right cut",
+            "Before both cuts or after just the right cut",
+            "Only after both cuts"
+          ],
+          "answer": "A"
+        }
+      ],
+      "hints": {
+        "1": {
+          "text": "Look across the three white centres. Where does the white extend beyond the ring? Trace each cut past the marked sites.",
+          "play": "sequence",
+          "visual": {
+            "kind": "image",
+            "asset": "it2spot-0.png",
+            "frames": [
+              "it2spot-0.png",
+              "it2spot-1.png",
+              "it2spot-2.png"
+            ],
+            "alt": "Location A and its original neighbourhood."
+          }
+        },
+        "2": {
+          "text": "1. Predict which centres the median would change.\n2. Which details actually need protection?\n3. Try each order. Only cuts already made can protect a centre.",
+          "play": "sequence",
+          "visual": {
+            "kind": "image",
+            "asset": "m2-0.png",
+            "frames": [
+              "m2-0.png",
+              "m2-1.png",
+              "m2-2.png"
+            ],
+            "alt": "A filter needs the full square."
+          }
+        },
+        "3": {
+          "text": "Here A and C are dark dust. Keep the dark fur at B. Both cuts first would trap A on the left border. Cut the bottom first to protect B. Filter away A and C, then cut the left.",
+          "play": "sequence",
+          "visual": {
+            "kind": "image",
+            "asset": "e2work-0.png",
+            "frames": [
+              "e2work-0.png",
+              "e2work-1.png",
+              "e2work-2.png",
+              "e2work-3.png"
+            ],
+            "alt": "Both cuts first, then median. A rim, B rim, C filtered"
+          }
+        },
+        "4": {
+          "text": "Six white pixels keep A white. Only B and C change if you filter first. The top cut also keeps A safe, but the right cut traps B on the border. Filter before both cuts or just after the top cut.",
+          "play": "sequence",
+          "visual": {
+            "kind": "image",
+            "asset": "it2work-0.png",
+            "frames": [
+              "it2work-0.png",
+              "it2work-1.png",
+              "it2work-2.png",
+              "it2work-3.png",
+              "it2work-4.png"
+            ],
+            "alt": "Median before either trim. A filtered, B filtered, C filtered"
+          }
+        }
+      }
+    }
+  ]
+}

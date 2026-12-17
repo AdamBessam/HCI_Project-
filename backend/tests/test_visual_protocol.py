@@ -304,6 +304,26 @@ def test_v3_rules_only_reference_and_rejects_reference_replay(client, visual_v3)
     assert "sol1.png" not in json.dumps(pre_state)
     assert not re.search(r'"(answer|correctOptionId)"\s*:', json.dumps(pre_state))
 
+    # question_viewed diagnostic events: valid navigation stored, mismatched question_id/trigger rejected
+    pre_idx = pre_state["step"]["index"]
+    q0_id = pre_state["problem"]["questions"][0]["id"]
+    q2_id = pre_state["problem"]["questions"][2]["id"]
+    q_stored = client.post(url(token, "events"), json={"events": [
+        {"type": "question_viewed", "step_index": pre_idx, "payload": {
+            "index": 0, "question_id": q0_id, "from_index": None, "trigger": "initial", "visit": 1, "answered": False,
+        }},
+        {"type": "question_viewed", "step_index": pre_idx, "payload": {
+            "index": 2, "question_id": q2_id, "from_index": 0, "trigger": "jump", "visit": 1, "answered": False,
+        }},
+        {"type": "question_viewed", "step_index": pre_idx, "payload": {
+            "index": 0, "question_id": "wrong-id", "from_index": 2, "trigger": "prev", "visit": 2, "answered": True,
+        }},
+        {"type": "question_viewed", "step_index": pre_idx, "payload": {
+            "index": 0, "question_id": q0_id, "from_index": 2, "trigger": "bogus", "visit": 2, "answered": True,
+        }},
+    ]}).raise_for_status().json()["stored"]
+    assert q_stored == 2
+
     train_state = advance_to(client, token, "training")
     assert "lesson" not in train_state
     # L4 solution frames are NOT present before level 4 is revealed
@@ -343,8 +363,61 @@ def test_v3_full_session_picture_options_hints_and_export(client, visual_v3):
     assert {row["predicted_correct"] for row in mine} == {"6"}
     assert all(row["session_complete"] == "True" for row in mine)
 
+    participants = list(csv.DictReader(io.StringIO(client.get("/api/admin/export/participants.csv").raise_for_status().text)))
+    assert len(participants) == 1
+    assert participants[0]["know_image-processing"] == "never_heard"
+    assert participants[0]["know_topography"] == "heard"
+
     dump = client.get("/api/admin/export/dump.json").raise_for_status().json()
+    assert dump["export_schema_version"] == "research-export-v2"
+    assert dump["measurement_versions"]["visual-mcq-v3"] == "visual-block-metrics-v3"
+    assert dump["measurement_version"] == "visual-block-metrics-v3"
+    assert "content/visual-texts.json" in dump["sha256"]
     prov = dump["participants"][0]["provenance"]
     assert prov["schema_version"] == "session-provenance-mcq-v3"
     assert prov["measurement_version"] == "visual-block-metrics-v3"
     assert "assets_sha256" in prov["content"]
+
+
+def test_real_stage2_visual_banks_all_allocations_and_form_directions(client, monkeypatch):
+    """Real integrated Stage 2 banks in content/visual/ cover all 16 order x rotation cells cleanly."""
+    from backend import dual_domain
+
+    real_dir = config.CONTENT_DIR / "visual"
+    assert (real_dir / "image-processing.json").exists()
+    assert (real_dir / "topography.json").exists()
+    monkeypatch.setattr(config, "PROTOCOL_VERSION", config.VISUAL_PROTOCOL)
+    monkeypatch.setattr(config, "INTERACTIVE", True)
+    monkeypatch.setattr(config, "VISUAL", True)
+    monkeypatch.setattr(config, "STUDY_CONTENT_DIR", real_dir)
+    monkeypatch.setattr(config, "STUDY_TEXTS_PATH", config.CONTENT_DIR / "visual-texts.json")
+    dual_domain.study_banks.cache_clear()
+    dual_domain.study_problems.cache_clear()
+    dual_domain.study_copy.cache_clear()
+    provenance.mcq_snapshot.cache_clear()
+    try:
+        seen_cells = set()
+        for _ in range(16):
+            token = new_session(client)
+            st = client.get(url(token, "state")).raise_for_status().json()
+            assert st["protocol_version"] == "visual-mcq-v3"
+            pre1 = advance_to(client, token, "pre_test", part=1)
+            assert len(pre1["problem"]["questions"]) == 4
+            seen_cells.add((pre1["domain"], token))
+        participants = list(csv.DictReader(io.StringIO(client.get("/api/admin/export/participants.csv").raise_for_status().text)))
+        assert len(participants) == 16
+        assert {(p["order_letter"], int(p["rotation"])) for p in participants} == {
+            (order, rot) for order in ("A", "B", "C", "D") for rot in (0, 1, 2, 3)
+        }
+        assert {p["block1_subtopic"] for p in participants} == {"image-processing", "topography"}
+        assert {p["block2_subtopic"] for p in participants} == {"image-processing", "topography"}
+        assert {p["block1_version"] for p in participants} == {"system", "learner"}
+        assert {p["block1_pre_form"] for p in participants} == {"X", "Y"}
+        assert {p["block2_pre_form"] for p in participants} == {"X", "Y"}
+        assert all(p["block1_pre_form"] != p["block1_post_form"] for p in participants)
+        assert all(p["block2_pre_form"] != p["block2_post_form"] for p in participants)
+    finally:
+        dual_domain.study_banks.cache_clear()
+        dual_domain.study_problems.cache_clear()
+        dual_domain.study_copy.cache_clear()
+        provenance.mcq_snapshot.cache_clear()

@@ -14,14 +14,18 @@ from sqlmodel import Session, select
 from backend import config
 from backend.db import now_ms
 from backend.metrics import (BLOCK_COLUMNS, INTERACTIVE_MEASUREMENT_VERSION, MCQ_MEASUREMENT_VERSION, MEASUREMENT_VERSION,
-                             SESSION_COLUMNS, all_block_rows, session_fields)
+                             SESSION_COLUMNS, VISUAL_MEASUREMENT_VERSION, all_block_rows, session_fields)
 from backend.models import Attempt, Event, Participant, StepResponse
 from backend.provenance import SCORING_MODULES
 from backend.questionnaires import TECHNIQUES
 
 EXPORT_SCHEMA_VERSION = "research-export-v1"
 GRADING_COLUMNS = ["scorer_version", "grading_context", "review_reasons", "score_provisional"]
-BACKGROUND_FIELDS = ["years_programming", "python_level"] + [f"know_{t}" for t in TECHNIQUES] + ["ai_use", "know_genetics", "know_transmissions", "prior_exposure"]
+BACKGROUND_FIELDS = (
+    ["years_programming", "python_level"]
+    + [f"know_{t}" for t in TECHNIQUES]
+    + ["ai_use", "know_genetics", "know_transmissions", "know_image-processing", "know_topography", "prior_exposure"]
+)
 
 PARTICIPANT_COLUMNS = (
     [*SESSION_COLUMNS, "number", "order_letter", "rotation"]
@@ -237,7 +241,7 @@ def answer_rows(db: Session) -> list[dict]:
 
 def export_manifest() -> dict:
     files = [config.CONTENT_DIR / name for name in ("problems.json", "texts.json", "llm_prompts.json", "dual-domain-texts.json",
-                                                    "interactive-texts.json")]
+                                                    "interactive-texts.json", "visual-texts.json")]
     files += [config.ROOT / "backend" / name for name in ("metrics.py", "plan.py", "questionnaires.py", "counterbalance.py", "runner.py", "harness.py",
                   *(f"{module}.py" for module in SCORING_MODULES))]
     return {
@@ -278,10 +282,12 @@ def full_dump(db: Session) -> str:
         dump["export_schema_version"] = "research-export-v2"
         dump["measurement_versions"] = {config.PAPER_PROTOCOL: MEASUREMENT_VERSION,
                                         config.MCQ_PROTOCOL: MCQ_MEASUREMENT_VERSION,
-                                        config.INTERACTIVE_PROTOCOL: INTERACTIVE_MEASUREMENT_VERSION}
+                                        config.INTERACTIVE_PROTOCOL: INTERACTIVE_MEASUREMENT_VERSION,
+                                        config.VISUAL_PROTOCOL: VISUAL_MEASUREMENT_VERSION}
         dump["quiz_items"] = quiz_item_rows(db)
         for protocol, version in ((config.MCQ_PROTOCOL, MCQ_MEASUREMENT_VERSION),
-                                  (config.INTERACTIVE_PROTOCOL, INTERACTIVE_MEASUREMENT_VERSION)):
+                                  (config.INTERACTIVE_PROTOCOL, INTERACTIVE_MEASUREMENT_VERSION),
+                                  (config.VISUAL_PROTOCOL, VISUAL_MEASUREMENT_VERSION)):
             if all(p.protocol_version == protocol for p in participants.values()):
                 dump["measurement_version"] = version
     return json.dumps(dump, ensure_ascii=False, indent=1)

@@ -16,9 +16,9 @@ export function problemNumber(problemId?: string): number | undefined {
   return last === "1" || last === "2" ? Number(last) : undefined;
 }
 
-export function phaseLabel(step: Step, texts: HeaderTexts, problemId?: string): string {
+export function phaseLabel(step: Step, texts: HeaderTexts, problemId?: string, visual = false): string {
   const number = problemNumber(problemId);
-  if (step.page) return `${texts.steps[step.type]} · page ${step.page} of 2`;
+  if (step.page) return `${texts.steps[step.type]} · ${visual ? "group" : "page"} ${step.page} of 2`;
   return texts.steps[step.type] + (number && step.type === "training" ? ` ${number} of 2` : "");
 }
 
@@ -42,9 +42,9 @@ export interface Transition {
   detail: string;
 }
 
-export function nextStep(step: Step, problemId?: string, mcq = false, interactive = false): Transition {
+export function nextStep(step: Step, problemId?: string, mcq = false, interactive = false, visual = false): Transition {
   if (interactive) {
-    const transition = interactiveStep(step, problemId);
+    const transition = interactiveStep(step, problemId, visual);
     if (transition) return transition;
   }
   if (step.page === 1) {
@@ -76,23 +76,25 @@ export function nextStep(step: Step, problemId?: string, mcq = false, interactiv
   }
 }
 
-/** interactive-mcq-v2: the same moments, said plainly. Null falls back to the shared wording. */
-function interactiveStep(step: Step, problemId?: string): Transition | null {
+/** interactive-mcq-v2 / visual-mcq-v3: the same moments, said plainly. Null falls back to the shared wording. */
+function interactiveStep(step: Step, problemId?: string, visual = false): Transition | null {
   const check = step.type === "pre_test" ? "first" : "final";
+  const unit = visual ? "group" : "page";
+  const Unit = visual ? "Group" : "Page";
   if ((step.type === "pre_test" || step.type === "post_test") && step.page === 1) {
-    return { label: "Save page 1 & continue", detail: "Page 2 has its own two-minute timer. You can't come back to this page." };
+    return { label: `Save ${unit} 1 & continue`, detail: `${Unit} 2 has its own two-minute timer. You can't come back to this ${unit}.` };
   }
   switch (step.type) {
     case "consent": return { label: "I agree and continue", detail: "Next: two quick questions about what you've seen before." };
     case "background": return { label: "See how the session works", detail: "Nothing is timed yet." };
-    case "reference_intro": return { label: "Start the first check", detail: "Page 1's two-minute timer starts when you continue." };
+    case "reference_intro": return { label: "Start the first check", detail: `${Unit} 1's two-minute timer starts when you continue.` };
     case "pre_test": return { label: "Save & meet the tutor", detail: "Next is an untimed introduction to the tutor for this part." };
     case "post_test": return { label: "Save & finish this part", detail: `That's the ${check} check done. Next are eight quick ratings about the tutor.` };
     case "version_intro": return { label: "Start practice 1", detail: "Its three-minute timer starts when the exercise opens." };
     case "training": return problemNumber(problemId) === 1
       ? { label: "Save & start practice 2", detail: "The second exercise has its own three-minute timer." }
       : { label: "Save & continue", detail: "Next is an untimed estimate of your score." };
-    case "prediction": return { label: "Save & start the final check", detail: "Page 1's two-minute timer starts when you continue." };
+    case "prediction": return { label: "Save & start the final check", detail: `${Unit} 1's two-minute timer starts when you continue.` };
     case "questionnaire":
       return step.block_index === 1
         ? { label: "Continue", detail: "Your ratings are saved on the next screen." }

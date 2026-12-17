@@ -102,6 +102,43 @@ def test_visual_v3_journey(visual_server, browser, order, size, reduced):  # noq
                 q.locator('label:has(input[value="B"])').click()
                 expect(q.locator('input[value="B"]')).to_be_checked()
 
+        def answer_group(exercise_nav=False):
+            expect(page.locator(".sq-pill")).to_have_count(4)
+            expect(page.locator(".quiz-question")).to_have_count(1)
+            if exercise_nav:
+                # Select B on Q1; verify it does NOT auto-advance
+                page.locator('.sq-options label:has(input[value="B"])').click()
+                expect(page.locator('.sq-options input[value="B"]')).to_be_checked()
+                expect(page.locator(".sq-pill").nth(0)).to_have_attribute("aria-current", "step")
+                # Jump directly to Q3, skip Q2, then go Previous to Q2
+                page.locator(".sq-pill").nth(2).click()
+                expect(page.locator(".sq-pill").nth(2)).to_have_attribute("aria-current", "step")
+                page.locator('.sq-options label:has(input[value="B"])').click()
+                button("Previous").click()
+                expect(page.locator(".sq-pill").nth(1)).to_have_attribute("aria-current", "step")
+                # Trigger unanswered confirmation while on unanswered Q2; Review Q2 dismisses it cleanly
+                page.locator(".work-foot button.primary").click()
+                expect(page.get_by_role("alertdialog")).to_be_visible()
+                page.get_by_role("button", name="Review Q2", exact=True).click()
+                expect(page.get_by_role("alertdialog")).to_have_count(0)
+                page.locator('.sq-options label:has(input[value="B"])').click()
+                # Refresh mid-group: restores active question (Q2) and saved selections across Q1-Q3
+                page.reload()
+                expect(page.locator(".sq-pill").nth(1)).to_have_attribute("aria-current", "step")
+                expect(page.locator('.sq-options input[value="B"]')).to_be_checked()
+                # Change Q1 from B to C, then jump to Q4 and answer
+                page.locator(".sq-pill").nth(0).click()
+                page.locator('.sq-options label:has(input[value="C"])').click()
+                expect(page.locator('.sq-options input[value="C"]')).to_be_checked()
+                page.locator(".sq-pill").nth(3).click()
+                page.locator('.sq-options label:has(input[value="B"])').click()
+                expect(page.locator(".sq-pill.answered")).to_have_count(4)
+                return
+            for i in range(4):
+                page.locator(".sq-pill").nth(i).click()
+                page.locator('.sq-options label:has(input[value="B"])').click()
+                expect(page.locator('.sq-options input[value="B"]')).to_be_checked()
+
         button("I agree and continue").click()
         for topic in ("Digital image processing", "Topographic map interpretation"):
             page.get_by_role("radio", name=f"{topic}: Never studied", exact=True).check()
@@ -141,7 +178,7 @@ def test_visual_v3_journey(visual_server, browser, order, size, reduced):  # noq
 
             button("Start the first check").click()
 
-            # Check page 1: rules-only Reference drawer (no "Lesson steps" tab), no tutor, no terrain relief tint
+            # Check group 1: rules-only Reference drawer (no "Lesson steps" tab), no tutor, no terrain relief tint
             expect(page.locator(".tutor")).to_have_count(0)
             if domain == "topography":
                 expect(page.locator(".q-options.pictures .option-picture")).to_have_count(4)
@@ -152,9 +189,15 @@ def test_visual_v3_journey(visual_server, browser, order, size, reduced):  # noq
             page.keyboard.press("Escape")
             expect(page.locator("#reference-drawer")).to_be_hidden()
 
-            answer_all()
-            button("Save page 1 & continue").click()
-            answer_all()
+            answer_group(exercise_nav=(part == 1))
+            button("Save group 1 & continue").click()
+            expect(page.locator(".sq-pill").first).to_contain_text("5")
+            # Browser Back cannot reopen submitted Group 1
+            if part == 1:
+                page.go_back()
+                page.goto(origin + "/s/" + created["url"].split("/s/")[1])
+                expect(page.locator(".sq-pill").first).to_contain_text("5")
+            answer_group()
             button("Save & meet the tutor").click()
 
             # Tutor intro shows exact final labels
@@ -178,9 +221,9 @@ def test_visual_v3_journey(visual_server, browser, order, size, reduced):  # noq
 
             page.locator('input[name="predicted_correct"][value="5"]').check()
             button("Save & start the final check").click()
-            answer_all()
-            button("Save page 1 & continue").click()
-            answer_all()
+            answer_group()
+            button("Save group 1 & continue").click()
+            answer_group()
             button("Save & finish this part").click()
 
             ratings = page.get_by_role("radiogroup")
@@ -202,6 +245,90 @@ def test_visual_v3_journey(visual_server, browser, order, size, reduced):  # noq
             assert not re.search(r'"(correctOptionId|objective_keys|step_results|reference_blanks|score|answer)"\s*:', payload)
 
 
+def test_v3_navigation_expiry_preserves_unviewed_and_edited_answers(tmp_path_factory, browser):  # noqa: F811
+    """1->3->1, change B->C, leave 3 blank, expire naturally without ever viewing Q2 or Q4 on real Stage 2 banks."""
+    if not INDEX_HTML.exists():
+        pytest.skip("frontend not built: run npm --prefix frontend run build")
+    root = tmp_path_factory.mktemp("visual_v3_expiry")
+    banks = ROOT / "content" / "visual"
+    port = free_port()
+    origin = f"http://127.0.0.1:{port}"
+    env = {
+        **os.environ,
+        "STUDY_PROTOCOL": "visual-mcq-v3",
+        "STUDY_CONTENT_DIR": str(banks),
+        "DB_PATH": str(root / "expiry.db"),
+        "ADMIN_PIN": PIN,
+        "TIME_SCALE": "0.04",  # 120s * 0.04 = 4.8s per assessment group
+    }
+    process = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(100):
+            try:
+                httpx.get(f"{origin}/api/health").raise_for_status()
+                break
+            except httpx.TransportError:
+                time.sleep(0.1)
+        else:
+            pytest.fail("Expiry visual-mcq-v3 server did not start.")
+
+        with httpx.Client(base_url=origin, timeout=30) as api, browser.new_context(
+            viewport={"width": 1280, "height": 720}
+        ) as context:
+            context.set_default_timeout(12_000)
+            api.post("/api/admin/login", json={"pin": PIN}).raise_for_status()
+            created = api.post("/api/admin/sessions", json={"order_letter": "A", "rotation": 0, "is_pilot": True}).raise_for_status().json()
+            tok = created["url"].split("/s/")[1]
+            # Advance to pre_test group 1 via API
+            st = api.get(f"/api/session/{tok}/state").raise_for_status().json()
+            while st["step"]["type"] != "pre_test":
+                t = st["step"]["type"]
+                data = {
+                    "consent": {"agreed": True},
+                    "background": {"prior_exposure": "no", "know_image-processing": "never_heard", "know_topography": "never_heard"},
+                    "reference_intro": {"ready": True, "lesson_motion": {}},
+                }.get(t, {})
+                st = api.post(f"/api/session/{tok}/submit", json={"step_index": st["step"]["index"], "data": data}).raise_for_status().json()
+            pre1_step = st["step"]["index"]
+
+            page = context.new_page()
+            page.goto(f"{origin}/s/{tok}")
+            expect(page.locator(".sq-pill")).to_have_count(4)
+            # Q1: choose B -> jump to Q3 (leave blank) -> back to Q1 -> change B->C -> wait for natural expiry
+            page.locator('.sq-options label:has(input[value="B"])').click()
+            page.locator(".sq-pill").nth(2).click()
+            expect(page.locator(".sq-pill").nth(2)).to_have_attribute("aria-current", "step")
+            page.locator(".sq-pill").nth(0).click()
+            page.locator('.sq-options label:has(input[value="C"])').click()
+            expect(page.locator('.sq-options input[value="C"]')).to_be_checked()
+
+            # Wait for natural timeout to advance automatically to Group 2 (pill starts at 5)
+            expect(page.locator(".sq-pill").first).to_contain_text("5", timeout=15_000)
+
+            dump = api.get("/api/admin/export/dump.json").raise_for_status().json()
+            assert dump["measurement_version"] == "visual-block-metrics-v3"
+            attempts = [a for a in dump["attempts"] if a["step_index"] == pre1_step]
+            assert len(attempts) == 1
+            assert attempts[0]["submit_reason"] == "timeout"
+            assert attempts[0]["answers"] == ["C", "", "", ""]
+
+            qviews = [e for e in dump["events"] if e["step_index"] == pre1_step and e["type"] == "question_viewed"]
+            viewed_indices = [e["payload"]["index"] for e in qviews]
+            assert viewed_indices == [0, 2, 0]
+            assert 1 not in viewed_indices and 3 not in viewed_indices
+            assert [e["payload"]["visit"] for e in qviews] == [1, 1, 2]
+            assert [e["payload"]["trigger"] for e in qviews] == ["initial", "jump", "jump"]
+
+            changes = [e for e in dump["events"] if e["step_index"] == pre1_step and e["type"] == "blank_changed"]
+            assert [(e["payload"]["index"], e["payload"]["value"]) for e in changes] == [(0, "B"), (0, "C")]
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
 def test_kit_renders_both_visual_domains(visual_server, browser):  # noqa: F811
     origin, banks = visual_server
     with browser.new_context(viewport={"width": 1280, "height": 720}) as context:
@@ -214,6 +341,10 @@ def test_kit_renders_both_visual_domains(visual_server, browser):  # noqa: F811
         for bank_name, kind_name in (("image-processing.json", "image"), ("topography.json", "terrain")):
             page.locator('input[type="file"][accept*="json"]').set_input_files(str(banks / bank_name))
             expect(page.locator(".lesson-text")).to_be_visible()
+            page.get_by_role("button", name="Check page").click()
+            expect(page.locator(".sq-pill")).to_have_count(4)
+            page.locator(".sq-pill").nth(2).click()
+            expect(page.locator(".sq-pill").nth(2)).to_have_attribute("aria-current", "step")
             page.get_by_role("button", name="Content checks").click()
             expect(page.locator(".kit-checks li.ok", has_text=f"Scene kind {kind_name} has a renderer")).to_be_visible()
             expect(page.locator(".kit-checks li.fail")).to_have_count(0)

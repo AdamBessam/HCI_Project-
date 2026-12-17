@@ -37,9 +37,11 @@ logger = logging.getLogger(__name__)
 CLIENT_EVENT_TYPES = {
     "problem_shown", "blank_changed", "reference_opened", "reference_closed", "hint_revisited",
     "copy_attempt", "paste_blocked", "focus_lost", "focus_back", "screenshot_key", "fullscreen_exit",
-    "lesson_replay",  # interactive-mcq-v2: an explicit Replay of a lesson scene
+    "lesson_replay",  # interactive-mcq-v2 / visual-mcq-v3: an explicit Replay of a lesson scene
+    "question_viewed",  # visual-mcq-v3: diagnostic navigation between questions inside a timed assessment group
 }
 LESSON_REPLAY_CONTEXTS = ("lesson", "reference")
+QUESTION_VIEW_TRIGGERS = ("initial", "reload", "next", "prev", "jump", "review", "keyboard")
 
 # Event logged when each non-problem step is submitted.
 SUBMIT_EVENT_TYPES = {
@@ -666,6 +668,33 @@ def store_client_events(db: Session, participant: Participant, events: list[dict
                 payload = {"level": level}
             else:
                 payload = {}
+        if event["type"] == "question_viewed":
+            if participant.protocol_version != config.VISUAL_PROTOCOL or step_index is None:
+                continue
+            observed = participant.plan[step_index]
+            qids = observed.get("question_ids") or []
+            idx = payload.get("index")
+            from_idx = payload.get("from_index")
+            trigger = payload.get("trigger")
+            visit = payload.get("visit")
+            answered = payload.get("answered")
+            if (observed.get("type") not in ("pre_test", "post_test")
+                    or step_index > participant.current_step
+                    or type(idx) is not int or not 0 <= idx < len(qids)
+                    or payload.get("question_id") != qids[idx]
+                    or (from_idx is not None and (type(from_idx) is not int or not 0 <= from_idx < len(qids)))
+                    or trigger not in QUESTION_VIEW_TRIGGERS
+                    or type(visit) is not int or visit < 1 or visit > 1000
+                    or type(answered) is not bool):
+                continue
+            payload = {
+                "index": idx,
+                "question_id": qids[idx],
+                "from_index": from_idx,
+                "trigger": trigger,
+                "visit": visit,
+                "answered": answered,
+            }
         if event["type"] == "blank_changed":
             # Use server receipt time. Client timestamps are only for analysis.
             if (step_index != participant.current_step or not draft_open

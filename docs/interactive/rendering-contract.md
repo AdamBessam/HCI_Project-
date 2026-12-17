@@ -130,11 +130,28 @@ In `situation` mode (all assessment items, visual answer options, and practice e
    in `situation` mode: check and practice maps show contour lines only, with no relief tint, no hillshade, no streams,
    and no derived profile on map stems.
 
-## 5. Content preview (`/kit`) and validation
+## 5. Assessment presentation and navigation telemetry (`visual-mcq-v3`)
+
+- Assessments keep the two timed groups of four questions (shared two-minute server-authoritative timer per group; no
+  per-question timers).
+- Within each group, `visual-mcq-v3` displays **one question at a time** (~55–65% visual stage on the left, ~35–45%
+  prompt and options on the right), with a 4-question group navigator (`1`–`4` or `5`–`8`), `Previous` / `Next question`
+  buttons, free skipping/revisiting, no auto-advance on selection, and an inline unanswered-question review confirmation
+  that never pauses the clock.
+- Checkmarks on question pills indicate answered status only, never correctness.
+- Diagnostic client event `question_viewed` is validated server-side for `visual-mcq-v3` assessment steps with payload
+  `{index, question_id, from_index, trigger, visit, answered}` (`index` local `0..3` within the group, `trigger` in
+  `initial`, `reload`, `next`, `prev`, `jump`, `review`, `keyboard`). It records UI display transitions only and must
+  not be interpreted as reading time or cognitive effort.
+
+## 6. Content preview (`/kit`) and validation
 
 - Open `http://localhost:8765/kit` (local only, nothing sent to the server).
 - Load any schema 2 or 3 bank JSON with "Open a bank file…". For topics with bitmap assets, select the image files with
   "Load assets…" to bind them in-memory via object URLs.
-- Preview the Lesson, Check pages (Form X/Y, Page 1/2), Tutor intro, Practice in both conditions ("Hints in order" and
-  "Any level"), and automated Content checks (including `image`/`terrain` link resolution and situation anti-leakage).
-- CLI validation: `python scripts/validate_content.py --interactive <bank.json or dir>`.
+- Preview the Lesson, Check groups (Form X/Y, Group 1/2, one question at a time for schema 3), Tutor intro, Practice in
+  both conditions ("Hints in order" and "Any level"), and automated Content checks (including `image`/`terrain` link
+  resolution and situation anti-leakage).
+- CLI validation: `python scripts/validate_content.py --interactive content/visual [--domain-verifier <script> ...]`.
+  Checks schema 3 rules, asset presence/headers/zero orphans, balanced 8-item form key counts, monotonic profile
+  samples, and optional external domain mathematical verifiers.

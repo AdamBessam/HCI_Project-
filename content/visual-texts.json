@@ -38,7 +38,7 @@
         "id": "pre",
         "title": "First check",
         "time": "2 × 2 min",
-        "text": "Eight questions on your own, four per page. Nobody expects you to know everything yet."
+        "text": "Eight questions on your own, in two timed groups of four (one question at a time). Nobody expects you to know everything yet."
       },
       {
         "id": "practice",
@@ -56,7 +56,7 @@
         "id": "post",
         "title": "Final check",
         "time": "2 × 2 min",
-        "text": "Eight new questions on your own."
+        "text": "Eight new questions on your own, in two timed groups of four."
       },
       {
         "id": "about",
@@ -69,9 +69,10 @@
       {
         "heading": "While you answer",
         "items": [
-          "Choose one option per question. You can change any choice until you submit the page or its timer ends.",
-          "When a page's time ends, the app saves the choices you made and moves on. Unanswered questions are not penalised beyond being unanswered.",
-          "The topic reference stays one click away on every page, including the checks. The timer keeps running while you read it."
+          "Choose one option per question. You can move freely among the four questions in the current group and change any choice until you submit the group or its timer ends.",
+          "A checkmark on a question number only means you selected an answer; it does not show whether the answer is right or wrong.",
+          "When a group's time ends, the app saves the choices you made across all four questions and moves on. Unanswered questions are not penalised beyond being unanswered.",
+          "The topic reference stays one click away throughout, including during the checks. The timer keeps running while you read it."
         ]
       },
       {

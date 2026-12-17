@@ -154,7 +154,7 @@ export default function ParticipantApp({ token, logger }: Props) {
   const mcq = state.block_count === 2;
   const visualV3 = state.protocol_version === "visual-mcq-v3";
   const interactive = state.protocol_version === "interactive-mcq-v2" || visualV3;
-  const transition = nextStep(state.step, state.problem?.id, mcq, interactive);
+  const transition = nextStep(state.step, state.problem?.id, mcq, interactive, visualV3);
   // interactive-mcq-v2 and visual-mcq-v3: the reference is a side drawer on every step of a part after the lesson.
   // In visual-mcq-v3, the drawer shows rules only (no lesson steps or replays).
   const drawer = interactive && !!state.reference && state.step.type !== "reference_intro";

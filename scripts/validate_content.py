@@ -11,7 +11,9 @@ import argparse
 import ast
 import json
 import re
+import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -320,6 +322,8 @@ def main() -> int:
     parser.add_argument("--prompts", default=str(PROMPTS_PATH), help="LLM prompts file to check")
     parser.add_argument("--dual-domain", type=Path, help="directory with genetics.json and transmissions.json")
     parser.add_argument("--interactive", type=Path, help="schemaVersion 3 topic bank JSON or directory of banks")
+    parser.add_argument("--domain-verifier", action="append", default=[], type=Path,
+                        help="optional external domain mathematical verifier script (e.g. topo verify.cjs or luma audit.mjs)")
     args = parser.parse_args()
 
     if args.interactive is not None:
@@ -339,13 +343,54 @@ def main() -> int:
                 print(f"ERROR    {path.name}: {exc}")
                 errors += 1
                 continue
-            asset_errors = check_bank_assets(bank, path.parent)
-            for err in asset_errors:
+            bank_errors = check_bank_assets(bank, path.parent)
+            # Check for unreferenced assets and valid PNG/JPEG signatures when assets exist
+            referenced = bank.referenced_assets()
+            asset_dir = path.parent / "assets" / bank.id
+            if asset_dir.is_dir():
+                on_disk = {f.name for f in asset_dir.iterdir() if f.is_file()}
+                extras = sorted(on_disk - referenced)
+                if extras:
+                    bank_errors.append(f"{bank.id}: unreferenced asset(s) in {asset_dir}: {', '.join(extras[:5])}")
+                for name in sorted(referenced & on_disk):
+                    head = (asset_dir / name).read_bytes()[:12]
+                    if not (head.startswith(b"\x89PNG\r\n\x1a\n") or head.startswith(b"\xff\xd8\xff") or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")):
+                        bank_errors.append(f"{bank.id}: asset {name} does not have a valid PNG/JPEG/WebP header")
+            # Check balanced A/B/C/D answer distribution on 8-item assessment forms and terrain profile bounds
+            for form_name, items in bank.forms.items():
+                if len(items) == 8:
+                    counts = Counter(item.answer for item in items)
+                    if any(counts.get(letter, 0) != 2 for letter in ("A", "B", "C", "D")):
+                        bank_errors.append(f"{bank.id}: form {form_name} answer distribution is unbalanced: {dict(counts)}")
+                for item in items:
+                    for opt in item.options:
+                        vis = getattr(opt, "visual", None)
+                        if vis and getattr(vis, "kind", None) == "terrain" and getattr(vis, "view", None) == "profile":
+                            prof = vis.profile
+                            if prof and prof.samples:
+                                ts = [pt[0] for pt in prof.samples]
+                                if any(ts[i] > ts[i + 1] for i in range(len(ts) - 1)):
+                                    bank_errors.append(f"{bank.id}: {item.id} profile samples are not monotonic in t")
+            for err in bank_errors:
                 print(f"ERROR    {err}")
                 errors += 1
-            if not asset_errors:
+            if not bank_errors:
                 sizes = ", ".join(str(len(ex.questions)) for ex in bank.training)
-                print(f"OK       {bank.id} (schema 3): {len(bank.lesson)} lesson steps, 8+8 items, training counts {sizes}, {len(bank.referenced_assets())} asset(s)")
+                print(f"OK       {bank.id} (schema 3): {len(bank.lesson)} lesson steps, 8+8 items, training counts {sizes}, {len(referenced)} asset(s)")
+        for verifier in args.domain_verifier:
+            if not verifier.exists():
+                print(f"ERROR    domain verifier not found: {verifier}")
+                errors += 1
+                continue
+            cmd = ["node", str(verifier)] if verifier.suffix in (".js", ".cjs", ".mjs") else [sys.executable, str(verifier)]
+            proc = subprocess.run(cmd, cwd=verifier.parent.parent if verifier.parent.name in ("verify", "research") else verifier.parent,
+                                  capture_output=True, text=True)
+            if proc.returncode != 0:
+                print(f"ERROR    domain verifier {verifier.name} failed:\n{proc.stdout}\n{proc.stderr}")
+                errors += 1
+            else:
+                summary = (proc.stdout.strip().splitlines() or ["ok"])[-1]
+                print(f"OK       verifier {verifier.name}: {summary}")
         return 1 if errors else 0
 
     if args.dual_domain is not None:

@@ -25,7 +25,8 @@ export default function Header({ state, texts, ui, remainingMs, onOpenReference,
   const part = step.block_index
     ? fill(texts.part, step.block_index, state.block_count ?? 3)
     : step.type === "break" ? null : step.type === "explanations" || step.type === "debrief" || step.type === "done" ? texts.end : texts.start;
-  const phase = viewLabel ?? phaseLabel(step, texts, state.problem?.id);
+  const visual = state.protocol_version === "visual-mcq-v3";
+  const phase = viewLabel ?? phaseLabel(step, texts, state.problem?.id, visual);
   const position = step.index + 1;
   // v1 protocols keep their own wording and have no animations to slow down.
   const interactive = state.protocol_version === "interactive-mcq-v2" || state.protocol_version === "visual-mcq-v3";
