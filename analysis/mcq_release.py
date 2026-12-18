@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from analysis import interactive
 from backend import counterbalance
-from backend.plan import MCQ_TIME_LIMITS, build_mcq_plan
+from backend.plan import MCQ_TIME_LIMITS, build_mcq_plan, make_step
 
 PROTOCOL = "dual-domain-mcq-v1"
 V1_DOMAINS = ("genetics", "transmissions")
@@ -44,6 +44,8 @@ def invariants(provenance, measurement):
     additional = {}
     if "reference_intro" in runtime["effective_time_limits_s"]:
         additional = {"reference_intro": None, "explanations": None}
+    if v3 and "break" in runtime["effective_time_limits_s"] and additional:
+        additional["break"] = 120 * scale
     if (visual and not additional or runtime["base_time_limits_s"] != MCQ_TIME_LIMITS
             or runtime["effective_time_limits_s"] != {
                 **additional,
@@ -99,7 +101,15 @@ def validate_plan(session, experiment):
     problems = {problem_id: SimpleNamespace(questions=[SimpleNamespace(id=item_id) for item_id, _ in items])
                 for problem_id, items in experiment["objective_keys"].items()}
     original = "reference_intro" not in experiment["runtime"]["effective_time_limits_s"]
-    if (session["plan"] != build_mcq_plan(assignment, problems, session["time_scale"], original=original)
+    expected = build_mcq_plan(assignment, problems, session["time_scale"], original=original)
+    if experiment["protocol_version"] == interactive.V3:
+        # Keep the older v3 plan reproducible even when the application default changes.
+        expected = [s for s in expected if s["type"] != "break"]
+        if "break" in experiment["runtime"]["effective_time_limits_s"]:
+            boundary = next(i for i, step in enumerate(expected) if step["block_index"] == 2)
+            expected.insert(boundary, make_step("break", session["time_scale"]))
+        expected = [{**s, "index": i} for i, s in enumerate(expected)]
+    if (session["plan"] != expected
             or session["blocks"] != [[tutor, domain] for tutor, domain, _, _ in assignment]
             or session["provenance"]["data_origin"] != session["data_origin"]):
         raise ValueError("The session disagrees with its objective allocation, plan or data origin")

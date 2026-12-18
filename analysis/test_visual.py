@@ -400,3 +400,34 @@ def test_visibility():
         )
     ]
     assert visibility(stage, events) == (2, 5)
+
+
+def test_break_plan_versions(rehearsal):
+    dump, _ = rehearsal
+    metric = make_manifest(dump)["experiment"]["measurement_version"]
+    session = deepcopy(dump["participants"][0])
+    plan = session["plan"]
+    provenance = session["provenance"]
+    limits = provenance["runtime"]["effective_time_limits_s"]
+    plan[:] = [s for s in plan if s["type"] != "break"]
+    limits.pop("break", None)
+
+    def verify():
+        for i, step in enumerate(plan):
+            step["index"] = i
+        provenance["plan_sha256"] = release.canonical_hash(plan)
+        return release.session_invariants(session, metric)
+
+    old = verify()
+    assert len(plan) == 25
+    limits["break"] = 120 * session["time_scale"]
+    plan.insert(12, dict(plan[0], type="break", time_limit_s=limits["break"]))
+    assert verify()["runtime"]["effective_time_limits_s"]["break"] == limits["break"]
+    assert len(plan) == 26 and old["protocol_version"] == session["protocol_version"]
+    plan[12], plan[13] = plan[13], plan[12]
+    with pytest.raises(ValueError, match="allocation"):
+        verify()
+    plan[12], plan[13] = plan[13], plan[12]
+    plan[12]["time_limit_s"] = limits["break"] = 121 * session["time_scale"]
+    with pytest.raises(ValueError):
+        verify()

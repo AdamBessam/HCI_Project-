@@ -299,6 +299,7 @@ def validate_cohort(dump, manifest, cohort, *, exclude_other_releases=False):
         origin = session_cohort(session)
         protocol = session.get("protocol_version")
         status, detail = "selected", ""
+        break_fields = {}
         if not protocol and session.get("data_origin") == selected_origin and origin in (cohort, "unknown"):
             status, detail = "rejected", "Missing explicit protocol version"
         elif protocol in {PAPER_PROTOCOL, *mcq_release.PROTOCOLS} and protocol != expected_protocol and origin == cohort:
@@ -321,6 +322,9 @@ def validate_cohort(dump, manifest, cohort, *, exclude_other_releases=False):
                 if mcq:
                     mcq_release.reconcile(session, attempts[key], blocks[key],
                                           raw["step_responses"][key], raw["events"][key], raw["quiz_items"][key])
+                if protocol == mcq_release.interactive.V3:
+                    from analysis.visual import break_observation
+                    break_fields = break_observation(session["plan"], raw["step_responses"][key], raw["events"][key])
                 changed = differing_fields(expected, actual)
                 if origin != cohort:
                     status = "other_cohort"
@@ -330,7 +334,9 @@ def validate_cohort(dump, manifest, cohort, *, exclude_other_releases=False):
             except (KeyError, TypeError, AttributeError, IndexError, ValueError) as error:
                 status, detail = "rejected", str(error)
         flow.append({"session_key": key, "cohort": origin, "protocol_version": protocol,
-                     "release_status": status, "release_detail": detail})
+                     "release_status": status, "release_detail": detail,
+                     **({**dict.fromkeys(("break_status", "break_s", "break_suggested_s")), **break_fields}
+                        if expected_protocol == mcq_release.interactive.V3 else {})})
     if any(row["release_status"] == "rejected" for row in flow):
         raise ReleaseError(flow)
     return {row["session_key"] for row in flow if row["release_status"] == "selected"}, flow

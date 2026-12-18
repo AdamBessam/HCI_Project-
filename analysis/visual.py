@@ -175,6 +175,7 @@ def validate_records(session, attempts, responses, events):
                 "background",
                 "reference_intro",
                 "version_intro",
+                "break",
                 "explanations",
             )
         }
@@ -220,3 +221,46 @@ def add_visibility(dump, blocks):
                 block[f"{phase}_reference_{unit}"] = (
                     sum(x[i] for x in observations) if observations else None
                 )
+
+
+def break_observation(plan, responses, events):
+    """Use only the dedicated break response. The historical pause had no boundary."""
+    step = next((s for s in plan if s["type"] == "break"), None)
+    timed = [e for e in events if e["type"] in ("break_started", "break_ended")]
+    rows = [r for r in responses if r["step_type"] == "break"]
+    if step is None:
+        if rows or timed:
+            raise ValueError("Unexpected break records in a plan without a break")
+        return {"break_status": "embedded", "break_s": None, "break_suggested_s": None}
+    index = step["index"]
+    suggested = step["time_limit_s"]
+    starts = [e for e in timed if e["type"] == "break_started"]
+    ends = [e for e in timed if e["type"] == "break_ended"]
+    if (
+        any(r["step_index"] != index for r in rows + timed)
+        or len(starts) > 1
+        or len(rows) > 1
+        or len(ends) != len(rows)
+        or (rows and not starts)
+    ):
+        raise ValueError("Missing or conflicting break boundaries")
+    result = {
+        "break_status": "open" if starts else "unobserved",
+        "break_s": None,
+        "break_suggested_s": suggested,
+    }
+    if not rows:
+        return result
+    row = rows[0]
+    elapsed = row["submitted_at_ms"] - row["started_at_ms"]
+    payload = ends[0]["payload"]
+    if (
+        elapsed < 0
+        or not row["started_at_ms"] <= starts[0]["ts_server"] <= row["submitted_at_ms"]
+        or type(payload["duration_s"]) not in (int, float)
+        or payload["duration_s"] != elapsed / 1000
+        or payload["suggested_s"] != suggested
+        or payload["exceeded_suggested"] is not (elapsed >= round(suggested * 1000))
+    ):
+        raise ValueError("Break event disagrees with server response")
+    return {**result, "break_status": "completed", "break_s": elapsed / 1000}
