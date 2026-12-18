@@ -35,16 +35,20 @@ export default function DebriefStep({ texts, consentTexts, transition, onSubmit,
       ))}
       <StudyTeamContacts texts={consentTexts} />
       <WithdrawalReference code={participantCode} sessionKey={sessionKey} />
-      <label className="question-label" htmlFor="comment">
-        {texts.comment_label}
-      </label>
-      <textarea
-        id="comment"
-        rows={4}
-        maxLength={MAX_COMMENT_LENGTH}
-        value={answers.comment ?? ""}
-        onChange={(event) => update((old) => ({ ...old, comment: event.target.value }))}
-      />
+      {texts.comment_label && (
+        <>
+          <label className="question-label" htmlFor="comment">
+            {texts.comment_label}
+          </label>
+          <textarea
+            id="comment"
+            rows={4}
+            maxLength={MAX_COMMENT_LENGTH}
+            value={answers.comment ?? ""}
+            onChange={(event) => update((old) => ({ ...old, comment: event.target.value }))}
+          />
+        </>
+      )}
       {texts.explanatory?.map((item) => (
         <p key={item.id}>
           <label className="question-label" htmlFor={item.id}>{item.text} (optional)</label>

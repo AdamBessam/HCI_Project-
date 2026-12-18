@@ -62,19 +62,26 @@ interface TimerProps {
   texts: UiTexts;
   warn?: boolean; // amber / red and announcements; not wanted for the break, which has no deadline
   announce?: boolean; // false for a second copy of the timer (the protection cover), so it is announced once
+  total?: number | null; // the step's full time, for the ring
 }
 
 /** mm:ss with a label that also says the state (neutral, below 30 s, below 10 s): never colour alone. */
-export function Timer({ remainingMs, texts, warn = true, announce = true }: TimerProps) {
+export function Timer({ remainingMs, texts, warn = true, announce = true, total = null }: TimerProps) {
   const seconds = shownSeconds(remainingMs);
   const level = !warn ? "normal" : seconds < DANGER_S ? "danger" : seconds < WARNING_S ? "warning" : "normal";
   const label = level === "danger" ? texts.timer_danger : level === "warning" ? texts.timer_warning : texts.time_left;
   const announcement = useAnnouncement(remainingMs, warn && announce, texts);
+  const share = total ? Math.max(0, Math.min(1, remainingMs / total)) : null;
 
   return (
     <>
       <div className={`timer ${level}`} role="timer" aria-label={`${label}: ${formatTime(remainingMs)}`}>
-        <Icon name={level === "normal" ? "clock" : "alert"} />
+        {share !== null ? (
+          <svg className="timer-ring" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="8" className="track" />
+            <circle cx="10" cy="10" r="8" className="value" pathLength={1} strokeDasharray={`${share} 1`} transform="rotate(-90 10 10)" />
+          </svg>
+        ) : <Icon name={level === "normal" ? "clock" : "alert"} />}
         <span className="timer-label">{label}</span>
         <span className="timer-time">{formatTime(remainingMs)}</span>
       </div>

@@ -47,6 +47,10 @@ export default function CompletionStep({ message, participantCode, sessionKey }:
 }) {
   return (
     <section className="card narrow completion">
+      <span className="completion-mark" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"
+          strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+      </span>
       <h1>Session complete</h1>
       <p role="status">Your answers and any comment were saved.</p>
       <p>{message}</p>

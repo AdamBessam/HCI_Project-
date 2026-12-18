@@ -20,9 +20,12 @@ interface Props {
   onSubmit: SubmitAnswers;
   /** After Part 1 only: a pause screen between the review and saving, because saving starts the next timer. */
   pause?: PartTransitionTexts;
+  /** interactive-mcq-v2: no review screen; the ratings are saved straight away (after the pause, after Part 1). */
+  direct?: boolean;
+  part?: number;
 }
 
-export default function QuestionnaireStep({ texts, token, stepIndex, ui, transition, onSubmit, pause, domain }: Props) {
+export default function QuestionnaireStep({ texts, token, stepIndex, ui, transition, onSubmit, pause, domain, direct = false, part }: Props) {
   const [answers, update] = useFormDraft<Partial<Record<string, number | string>>>(token, stepIndex, {});
   const [showMissing, setShowMissing] = useState(false);
   const [review, setReview] = useState(false);
@@ -44,7 +47,12 @@ export default function QuestionnaireStep({ texts, token, stepIndex, ui, transit
       setShowMissing(true);
       return;
     }
-    setReview(true);
+    if (!direct) setReview(true);
+    else if (pause) setPaused(true);
+    else {
+      setBusy(true);
+      void onSubmit(answers);
+    }
   }
 
   function scale(key: string, statement: string, minLabel: string, maxLabel: string) {
@@ -65,12 +73,14 @@ export default function QuestionnaireStep({ texts, token, stepIndex, ui, transit
 
   if (pause && paused) {
     return (
-      <section className="card narrow">
-        <p className="eyebrow">{pause.eyebrow}</p>
+      <section className={direct ? "simple-page pause" : "card narrow"}>
+        <p className={direct ? "kicker" : "eyebrow"}>{direct ? <span>{pause.eyebrow}</span> : pause.eyebrow}</p>
         <h1 tabIndex={-1} ref={pauseHeading}>{pause.title}</h1>
         {pause.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
         <p><strong>{pause.timer_note}</strong></p>
-        <button type="button" className="secondary" disabled={busy} onClick={() => setPaused(false)}>Back to review</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => setPaused(false)}>
+          {direct ? "Back to the ratings" : "Back to review"}
+        </button>
         <FormActions
           buttonLabel={pause.button}
           busy={busy}
@@ -101,8 +111,10 @@ export default function QuestionnaireStep({ texts, token, stepIndex, ui, transit
   }
 
   return (
-    <section className="card form questionnaire">
-      {domain && <p className="eyebrow">{domain}</p>}
+    <section className={direct ? "simple-page questionnaire ratings" : "card form questionnaire"}>
+      {direct
+        ? <p className="kicker"><span>Part {part}</span><span>{domain}</span><span>Untimed</span></p>
+        : domain && <p className="eyebrow">{domain}</p>}
       <h1 tabIndex={-1} ref={heading}>{texts.title}</h1>
       <p>{texts.intro}</p>
       <p className="required-note">{ui.required_note} <span aria-live="polite">{allKeys.length - missingKeys.length} of {allKeys.length} answered</span></p>
@@ -122,9 +134,9 @@ export default function QuestionnaireStep({ texts, token, stepIndex, ui, transit
       ))}
 
       <FormActions
-        buttonLabel="Review responses"
-        detail="You can review and edit your ratings before submitting."
-        busy={false}
+        buttonLabel={direct ? transition.label : "Review responses"}
+        detail={direct ? transition.detail : "You can review and edit your ratings before submitting."}
+        busy={busy}
         warning={showMissing && missingKeys.length > 0 ? ui.answer_all : null}
         onClick={openReview}
       />

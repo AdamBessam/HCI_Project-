@@ -1,42 +1,101 @@
-/* Design tokens (SPEC §3.2, DESIGN.md): the ONLY place where colours, spacing, radius, font sizes and shadows are
-   defined. styles.css uses these variables, never raw values, so the whole look can be changed here.
+/* Design tokens (DESIGN.md, docs/interactive/design.md): the ONLY place where colours, spacing, radius, font sizes and
+   shadows are defined. The stylesheets use these variables, never raw values.
 
    Every text colour meets WCAG AA (contrast at least 4.5:1) on the backgrounds it is used on.
    backend/tests/test_design_tokens.py checks those pairs: run pytest after changing a colour. */
 
 :root {
-  color-scheme: dark; /* native scrollbars and form controls follow the theme */
-  /* --- colours: a dark theme. Charcoal neutrals and ONE accent, a warm off-white used for the main actions. ---
-     The accent is deliberately not a hue: no green/red/blue that could read as "correct", "wrong" or "click me". */
-  --color-bg: #111113; /* page background */
-  --color-surface: #1a1a1d; /* cards, header */
-  --color-surface-muted: #232327; /* code, tutor chat bubbles, illustrations */
-  --color-border: #2c2c31;
-  --color-border-strong: #4b4b52; /* inputs and choice buttons: visible edges */
-  --color-text: #ededef;
-  --color-text-muted: #a1a1a9; /* secondary text: labels, notes */
-  --color-accent: #f4f1ea; /* primary buttons, focus, progress, selected choices */
-  --color-accent-hover: #ffffff;
-  --color-accent-soft: #26262b; /* newest hint card, the participant's chat bubbles, selected choices */
-  --color-on-accent: #121214; /* text on the accent colour */
-  --color-warning: #f2b35b; /* amber: timer below 30 s, notices */
-  --color-warning-soft: #2a2113;
-  --color-danger: #ff7a70; /* red: timer below 10 s, Run errors, missing answers */
-  --color-danger-soft: #2e1716;
-  --color-blank: #26221a; /* the blanks in the code */
+  color-scheme: dark;
+  /* --- neutrals: ink with a faint blue undertone, so the coloured parts carry the meaning --- */
+  --color-bg: #0e1013; /* page */
+  --color-surface: #15181d; /* panels, header */
+  --color-surface-muted: #1b1f25; /* quiet blocks inside a panel */
+  --color-raised: #22272e; /* hover, chips */
+  --color-border: #262b33;
+  --color-border-strong: #3f4651; /* inputs and choices: visible edges */
+  --color-text: #eceef2;
+  --color-text-muted: #a4abb6; /* secondary text only, never the content itself */
+  --color-text-faint: #7c8491; /* decorative numbers, never needed to understand a screen */
+
+  /* --- action: one sky blue for buttons, focus, progress and the participant's own choices ---
+     Not green or red: nothing here may read as "correct" or "wrong". */
+  --color-accent: #8cc4ff;
+  --color-accent-hover: #acd5ff;
+  --color-accent-soft: #172433; /* a chosen answer's background */
+  --color-on-accent: #0b1622;
+
+  /* --- meaning --- */
+  --color-tutor: #bba4ff; /* the tutor: identical in both tutor conditions */
+  --color-tutor-soft: #1f1a33;
+  --color-tutor-line: #4a3f78;
+  --color-compression: #5ed8c4; /* topic identity: image compression */
+  --color-compression-soft: #10282a;
+  --color-transmissions: #f0be62; /* topic identity: gear transmissions */
+  --color-transmissions-soft: #2b2214;
+  --color-warning: #ffa3b1; /* timer below 30 s: a calm rose, with a label */
+  --color-warning-soft: #2e1a1f;
+  --color-danger: #ff7c86; /* timer below 10 s, connection problems, missing answers */
+  --color-danger-soft: #331619;
+
+  /* --- scenes: pixels, gears, images and terrain --- */
+  --color-pixel-black: #111317;
+  --color-pixel-white: #f3f0e8;
+  --color-pixel-grid: #4a5260;
+  --color-gear: #2d333c;
+  --color-gear-edge: #8a93a1;
+  --color-gear-back: #1e2329;
+
+  /* --- topic accents (rendering contract: teal, amber, violet, rose) --- */
+  --color-teal: #5ed8c4;
+  --color-teal-soft: #10282a;
+  --color-amber: #f0be62;
+  --color-amber-soft: #2b2214;
+  --color-violet: #bba4ff;
+  --color-violet-soft: #1f1a33;
+  --color-rose: #ffa3b1;
+  --color-rose-soft: #2e1a1f;
+
+  /* --- data tokens: topographic maps (contrast-verified over muted relief) --- */
+  --relief-0: #2f4b47;
+  --relief-1: #3b5a4a;
+  --relief-2: #4e6a4c;
+  --relief-3: #677853;
+  --relief-4: #83875d;
+  --relief-5: #9f9568;
+  --relief-6: #b7a57b;
+  --relief-7: #cbb994;
+  --relief-8: #ddd0b5;
+  --map-paper: #191b1e;
+  --map-contour: rgba(214, 190, 150, 0.56);
+  --map-contour-index: rgba(232, 208, 166, 0.95);
+  --map-contour-tinted: rgba(236, 222, 196, 0.8);
+  --map-contour-index-tinted: rgba(246, 236, 214, 0.95);
+  --map-label: #ecd8b4;
+  --map-water: #1f3a52;
+  --map-water-line: #8ec5ff;
+  --flow: #8ec5ff;
+  --route-1: #ff8a65;
+  --route-2: #8ec5ff;
+  --route-3: #e3cf6a;
+  --route-4: #8fd19e;
+  --map-mark: #f3efe6;
+  --map-focus: #ffffff;
+  --image-focus: #ffbe68;
+
+  /* --- historical code problems (paper-aligned-v1) --- */
+  --color-blank: #26221a;
   --color-blank-border: #8a7444;
-  --color-code-bg: #141416;
-  --color-disabled-bg: #222226;
-  --color-disabled-text: #8f8f98; /* still readable: a disabled button must explain itself */
-  /* syntax colours for Python code, like a code editor (frontend/src/highlight.tsx); plain names stay --color-text */
-  --color-syntax-keyword: #e39fdc; /* def, for, if, return... */
-  --color-syntax-function: #7db8f2; /* calls: helper(...) */
-  --color-syntax-definition: #f2cf7a; /* the name after def */
-  --color-syntax-builtin: #62cbc4; /* len, range, sum... */
+  --color-code-bg: #121418;
+  --color-disabled-bg: #20242a;
+  --color-disabled-text: #929aa6; /* still readable: a disabled button must explain itself */
+  --color-syntax-keyword: #e39fdc;
+  --color-syntax-function: #7db8f2;
+  --color-syntax-definition: #f2cf7a;
+  --color-syntax-builtin: #62cbc4;
   --color-syntax-string: #a9d78a;
-  --color-syntax-number: #f4a56d; /* also True, False, None */
+  --color-syntax-number: #f4a56d;
   --color-syntax-comment: #8a909c;
-  --color-overlay: rgba(17, 17, 19, 0.94); /* the cover that hides the screen (SPEC §4.1) */
+  --color-overlay: rgba(14, 16, 19, 0.96); /* the cover that hides the screen (SPEC §4.1) */
 
   /* --- spacing: a 4 / 8 px scale --- */
   --space-1: 4px;
@@ -46,34 +105,42 @@
   --space-5: 24px;
   --space-6: 32px;
   --space-7: 48px;
+  --space-8: 64px;
 
-  /* --- radius --- */
-  --radius-sm: 3px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  /* --- radius: moderate, so blocks read as surfaces rather than bubbles --- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
   --radius-pill: 999px;
 
-  /* --- fonts: the system font for text, a monospace font for code (at least 15 px) --- */
-  --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif; /* titles only */
-  --font-code: "JetBrains Mono", Consolas, "Cascadia Mono", ui-monospace, Menlo, monospace;
-  --text-sm: 14px; /* the smallest text: labels, notes */
-  --text-md: 16px; /* body text */
+  /* --- fonts: bundled with the app (no network). Figtree for reading, JetBrains Mono for counts and timers --- */
+  --font-text: "Figtree Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Figtree Variable", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-code: "JetBrains Mono Variable", "JetBrains Mono", Consolas, ui-monospace, Menlo, monospace;
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-md: 16px;
   --text-lg: 18px;
-  --text-xl: 24px;
+  --text-xl: 22px;
   --text-2xl: 30px;
+  --text-3xl: 40px;
   --text-code: 15px;
-  --line-height: 1.5;
+  --line-height: 1.55;
+  /* reading pages (consent, guide, lesson text, debrief): a little larger, more leading, a short measure */
+  --text-body: 17px;
+  --line-height-reading: 1.65;
+  --measure: 64ch;
 
-  /* --- shadows --- */
+  /* --- shadows: only for things that float above the page (drawer, sticky bars, popovers) --- */
   --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.4);
   --shadow-md: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 32px -16px rgba(0, 0, 0, 0.7);
-  --shadow-lg: 0 24px 64px -16px rgba(0, 0, 0, 0.8);
+  --shadow-lg: 0 24px 64px -16px rgba(0, 0, 0, 0.85);
 
   /* --- layout --- */
-  --header-height: 64px;
-  --progress-height: 3px; /* the progress bar under the header */
+  --header-height: 60px;
+  --progress-height: 2px;
   --content-max: 1320px;
   --focus-ring: 3px solid var(--color-accent);
-  --transition: 160ms cubic-bezier(0.2, 0, 0, 1);
+  --transition: 180ms cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }

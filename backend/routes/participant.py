@@ -76,11 +76,11 @@ def find_participant(db: Session, token: str) -> Participant:
 
 @router.get("/texts")
 def get_texts():
-    return study_copy() if config.PROTOCOL_VERSION == config.MCQ_PROTOCOL else study_texts()
+    return study_copy() if config.PROTOCOL_VERSION in config.MCQ_PROTOCOLS else study_texts()
 
 
 def active_problems():
-    if config.PROTOCOL_VERSION == config.MCQ_PROTOCOL:
+    if config.PROTOCOL_VERSION in config.MCQ_PROTOCOLS:
         try:
             return study_problems()
         except ValueError as exc:

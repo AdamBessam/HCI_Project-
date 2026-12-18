@@ -9,7 +9,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from backend.counterbalance import ORDERS, blocks_for, mcq_blocks, shuffled_cells  # noqa: E402
+from analysis import mcq_release  # noqa: E402
+from backend.counterbalance import ORDERS, blocks_for, shuffled_cells  # noqa: E402
 
 
 def schedule(seed, cycles=1):
@@ -34,10 +35,10 @@ def schedule(seed, cycles=1):
     return rows
 
 
-def mcq_schedule(seed, cycles=1):
+def mcq_schedule(seed, cycles=1, protocol=mcq_release.PROTOCOL):
     rows = []
     for slot, (order, rotation) in enumerate(shuffled_cells(seed, cycles), 1):
-        blocks = mcq_blocks(order, rotation)
+        blocks = mcq_release.allocation(order, rotation, protocol)
         rows.append({"slot": slot, "cycle": (slot - 1) // 16 + 1, "order_letter": order, "rotation": rotation,
                      **{f"block_{i}": f"{tutor}/{domain}/{pre}→{post}"
                         for i, (tutor, domain, pre, post) in enumerate(blocks, 1)}})
@@ -48,12 +49,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--cycles", type=int, default=1)
-    parser.add_argument("--protocol", choices=("dual-domain-mcq-v1", "paper-aligned-v1"), default="dual-domain-mcq-v1")
+    parser.add_argument("--protocol", choices=(*mcq_release.PROTOCOLS, "paper-aligned-v1"), default="dual-domain-mcq-v1")
     args = parser.parse_args()
     if args.cycles < 1:
         parser.error("--cycles must be at least one")
-    allocate = mcq_schedule if args.protocol == "dual-domain-mcq-v1" else schedule
-    rows = allocate(args.seed, args.cycles)
+    rows = (mcq_schedule(args.seed, args.cycles, args.protocol) if args.protocol in mcq_release.PROTOCOLS
+            else schedule(args.seed, args.cycles))
     writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)

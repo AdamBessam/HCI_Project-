@@ -1,6 +1,6 @@
 // Background questions (SPEC §9). No identifying data. All answers required (marked with *).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { BackgroundTexts, GuideTexts, SubmitAnswers, UiTexts } from "../types";
 import { ChoiceButtons, FormActions, Question } from "./form";
 import ConsentStep, { type StudyInformation } from "./ConsentStep";
@@ -26,6 +26,8 @@ interface Props {
   ui: UiTexts;
   onSubmit: SubmitAnswers;
   mcq: boolean;
+  /** The guide and the study information are views of this step: the header names the one on screen. */
+  onView?: (view: "background" | "guide" | "information") => void;
 }
 
 interface BackgroundDraft {
@@ -35,13 +37,14 @@ interface BackgroundDraft {
   aiUse: string | null;
 }
 
-export default function BackgroundStep({ texts, information, token, stepIndex, guide, ui, onSubmit, mcq }: Props) {
+export default function BackgroundStep({ texts, information, token, stepIndex, guide, ui, onSubmit, mcq, onView }: Props) {
   const [{ years, pythonLevel, known, aiUse }, update] = useFormDraft<BackgroundDraft>(token, stepIndex, {
     years: "", pythonLevel: null, known: {}, aiUse: null,
   });
   const [showMissing, setShowMissing] = useState(false);
   const [view, setView] = useState<"background" | "guide" | "information">("background");
   const heading = useViewHeading(view);
+  useEffect(() => onView?.(view), [view, onView]);
 
   const techniques = Object.entries(texts.techniques); // [key, name]
   const yearsValue = parseYears(years);
@@ -149,7 +152,7 @@ export default function BackgroundStep({ texts, information, token, stepIndex, g
       <div className="consent-actions">
         <button type="button" className="secondary" onClick={() => setView("information")}>Back to study information</button>
         <FormActions
-          buttonLabel="Review session guide"
+          buttonLabel={information.interactive ? "See how the session works" : "Review session guide"}
           detail={mcq ? "You’ll review the instructions before the first timer starts." : "You’ll review the instructions before the tutorial timer starts."}
           busy={false}
           warning={showMissing && !complete ? ui.answer_all : null}

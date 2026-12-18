@@ -10,10 +10,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 from backend import config, network
+from backend.counterbalance import study_domains
 from backend.db import create_tables
 from backend.provenance import build_snapshot, content_snapshot
 from backend.routes import admin, participant
 from backend.runner import RunnerUnavailable
+from backend.scenes import ASSET_NAME_RE, MAX_ASSET_BYTES
 
 FRONTEND_DIST = config.ROOT / "frontend" / "dist"
 
@@ -43,13 +45,29 @@ def health():
     return {"ok": True, "time_scale": config.TIME_SCALE}
 
 
+@app.get("/api/assets/{domain}/{filename}")
+def get_asset(domain: str, filename: str):
+    """Serve read-only topic bitmap assets (PNG/JPEG/WebP, <= 1.5 MB) for the active study domains."""
+    if config.PROTOCOL_VERSION not in config.INTERACTIVE_PROTOCOLS:
+        raise HTTPException(status_code=404, detail="Not found.")
+    if domain not in study_domains() or not ASSET_NAME_RE.fullmatch(filename):
+        raise HTTPException(status_code=404, detail="Not found.")
+    root = (config.STUDY_CONTENT_DIR / "assets" / domain).resolve()
+    target = (root / filename).resolve()
+    if not target.is_relative_to(root) or not target.is_file() or target.stat().st_size > MAX_ASSET_BYTES:
+        raise HTTPException(status_code=404, detail="Not found.")
+    return FileResponse(target)
+
+
 # Must stay the LAST route: everything that is not /api/... is the frontend.
 @app.get("/{path:path}", include_in_schema=False)
 def frontend(path: str, request: Request):
     """Serve the built frontend. Pages like /s/<token> or /admin all get index.html."""
     if path.startswith("api/") or path == "build-info.json":
         raise HTTPException(status_code=404, detail="Not found.")
-    if (path == "admin" or path.startswith("admin/")) and not config.ALLOW_REMOTE_ADMIN and not network.is_local(request):
+    # /kit, the content preview for topic authors, is local only like the experimenter page.
+    local_only = any(path == page or path.startswith(page + "/") for page in ("admin", "kit"))
+    if local_only and not config.ALLOW_REMOTE_ADMIN and not network.is_local(request):
         return PlainTextResponse(admin.REMOTE_ADMIN_REFUSED, status_code=403)
     dist = FRONTEND_DIST.resolve()
     file = (dist / path).resolve()

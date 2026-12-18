@@ -1,0 +1,8068 @@
+{
+  "schemaVersion": 3,
+  "id": "topography",
+  "title": "Reading the shape of land",
+  "accent": "amber",
+  "reference": {
+    "title": "Quick reference",
+    "sections": [
+      {
+        "title": "Contour lines",
+        "body": "Every point on a line has the same height. Consecutive contour levels differ by 50 m vertically. Bold lines are labelled every 100 m; an unlabelled line halfway between 400 and 500 is 450 m. Larger numbers are uphill; smaller numbers are downhill."
+      },
+      {
+        "title": "Steepness",
+        "body": "Over equal map distances, more contour lines crossed (closer spacing) means a larger height change and steeper ground; wider spacing means gentler ground."
+      },
+      {
+        "title": "Valleys & ridges",
+        "body": "Where contours form a V, check the numbers: a V pointing uphill (toward higher numbers) is a valley; a V pointing downhill (toward lower numbers) is a ridge."
+      },
+      {
+        "title": "Profiles",
+        "body": "An elevation profile plots height along a path in travel order from start to finish. Crossing a line toward a higher number puts the path above that level; toward a lower number, below it. Recrossing the same line does not mean crossing the next line above it."
+      },
+      {
+        "title": "Climbing & limits",
+        "body": "A route breaks a height limit if it crosses that contour toward higher ground. For counted climbing, add 50 m for each contour line crossed going uphill (toward a higher number); downhill crossings add 0 m. Staying lower at the peak can still mean more total climbing if a route dips and climbs repeatedly."
+      },
+      {
+        "title": "Water flow",
+        "body": "Water crosses straight across each local contour line (at a right angle) toward lower numbers, turns as the lines bend into valleys, and never climbs over a ridge. Assume water that leaves the map edge exits the mapped area and does not return."
+      }
+    ]
+  },
+  "lesson": [
+    {
+      "id": "land",
+      "title": "A 3D landscape on flat paper",
+      "text": "This block of land is 4 km across. Its [[pt:summit|summit]] rises to about 1,020 m and the [[lake:L|lake]] sits low near 60 m. Notice how the [[feature:east|east face]] drops steeply while the [[feature:west|west side]] slopes gently. A contour map turns this 3D shape into a flat top-down drawing.",
+      "visual": {
+        "kind": "terrain",
+        "size": [
+          4000,
+          3000
+        ],
+        "interval": 50,
+        "relief": {
+          "base": 210,
+          "tilt": [
+            -0.02,
+            -0.03
+          ],
+          "features": [
+            {
+              "type": "hill",
+              "at": [
+                2350,
+                1250
+              ],
+              "h": 640,
+              "r": [
+                1150,
+                430,
+                760,
+                640
+              ],
+              "p": 0.9
+            },
+            {
+              "type": "ridge",
+              "path": [
+                [
+                  2150,
+                  1400
+                ],
+                [
+                  1650,
+                  1850
+                ],
+                [
+                  1050,
+                  2350
+                ],
+                [
+                  600,
+                  2750
+                ]
+              ],
+              "h": [
+                190,
+                160,
+                100,
+                30
+              ],
+              "w": 200
+            },
+            {
+              "type": "valley",
+              "path": [
+                [
+                  2620,
+                  1520
+                ],
+                [
+                  2950,
+                  1950
+                ],
+                [
+                  3250,
+                  2350
+                ],
+                [
+                  3480,
+                  2620
+                ]
+              ],
+              "h": [
+                210,
+                190,
+                130,
+                50
+              ],
+              "w": 170
+            },
+            {
+              "type": "hill",
+              "at": [
+                1050,
+                650
+              ],
+              "h": 230,
+              "r": 480
+            },
+            {
+              "type": "basin",
+              "at": [
+                3500,
+                2660
+              ],
+              "h": 70,
+              "r": 260
+            },
+            {
+              "type": "noise",
+              "amp": 10,
+              "scale": 480,
+              "seed": 7,
+              "oct": 3
+            }
+          ]
+        },
+        "view": "relief",
+        "lakes": [
+          {
+            "id": "L",
+            "name": "Lake",
+            "depth": 28,
+            "at": [
+              3500,
+              2660
+            ]
+          }
+        ],
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3175,
+              2265
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        }
+      },
+      "play": "turn"
+    },
+    {
+      "id": "rise",
+      "title": "Horizontal slices make contour lines",
+      "text": "Imagine slicing the hill with flat level sheets every 50 m going up. Wherever a sheet meets the ground, it draws a level ring where every point has the exact same height. Those rings are [[line:500|contour lines]]. Each next line is 50 m higher or lower in height, not 50 m sideways on the ground.",
+      "visual": {
+        "kind": "terrain",
+        "size": [
+          4000,
+          3000
+        ],
+        "interval": 50,
+        "relief": {
+          "base": 210,
+          "tilt": [
+            -0.02,
+            -0.03
+          ],
+          "features": [
+            {
+              "type": "hill",
+              "at": [
+                2350,
+                1250
+              ],
+              "h": 640,
+              "r": [
+                1150,
+                430,
+                760,
+                640
+              ],
+              "p": 0.9
+            },
+            {
+              "type": "ridge",
+              "path": [
+                [
+                  2150,
+                  1400
+                ],
+                [
+                  1650,
+                  1850
+                ],
+                [
+                  1050,
+                  2350
+                ],
+                [
+                  600,
+                  2750
+                ]
+              ],
+              "h": [
+                190,
+                160,
+                100,
+                30
+              ],
+              "w": 200
+            },
+            {
+              "type": "valley",
+              "path": [
+                [
+                  2620,
+                  1520
+                ],
+                [
+                  2950,
+                  1950
+                ],
+                [
+                  3250,
+                  2350
+                ],
+                [
+                  3480,
+                  2620
+                ]
+              ],
+              "h": [
+                210,
+                190,
+                130,
+                50
+              ],
+              "w": 170
+            },
+            {
+              "type": "hill",
+              "at": [
+                1050,
+                650
+              ],
+              "h": 230,
+              "r": 480
+            },
+            {
+              "type": "basin",
+              "at": [
+                3500,
+                2660
+              ],
+              "h": 70,
+              "r": 260
+            },
+            {
+              "type": "noise",
+              "amp": 10,
+              "scale": 480,
+              "seed": 7,
+              "oct": 3
+            }
+          ]
+        },
+        "view": "relief",
+        "lakes": [
+          {
+            "id": "L",
+            "name": "Lake",
+            "depth": 28,
+            "at": [
+              3500,
+              2660
+            ]
+          }
+        ],
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3175,
+              2265
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        }
+      },
+      "play": "rise"
+    },
+    {
+      "id": "flatten",
+      "title": "3D hill to 2D map, uphill and downhill",
+      "text": "Now look straight down from above. The level rings stay in place and become the contour map. [[line:500|The 500 m line]] on the map is the exact same ring as on the 3D hill. Bold lines are numbered every 100 m; each plain line between them marks a 50 m step (so 450 m sits between 400 and 500). Moving toward bigger numbers goes uphill; moving toward smaller numbers goes downhill.",
+      "visual": {
+        "kind": "terrain",
+        "size": [
+          4000,
+          3000
+        ],
+        "interval": 50,
+        "relief": {
+          "base": 210,
+          "tilt": [
+            -0.02,
+            -0.03
+          ],
+          "features": [
+            {
+              "type": "hill",
+              "at": [
+                2350,
+                1250
+              ],
+              "h": 640,
+              "r": [
+                1150,
+                430,
+                760,
+                640
+              ],
+              "p": 0.9
+            },
+            {
+              "type": "ridge",
+              "path": [
+                [
+                  2150,
+                  1400
+                ],
+                [
+                  1650,
+                  1850
+                ],
+                [
+                  1050,
+                  2350
+                ],
+                [
+                  600,
+                  2750
+                ]
+              ],
+              "h": [
+                190,
+                160,
+                100,
+                30
+              ],
+              "w": 200
+            },
+            {
+              "type": "valley",
+              "path": [
+                [
+                  2620,
+                  1520
+                ],
+                [
+                  2950,
+                  1950
+                ],
+                [
+                  3250,
+                  2350
+                ],
+                [
+                  3480,
+                  2620
+                ]
+              ],
+              "h": [
+                210,
+                190,
+                130,
+                50
+              ],
+              "w": 170
+            },
+            {
+              "type": "hill",
+              "at": [
+                1050,
+                650
+              ],
+              "h": 230,
+              "r": 480
+            },
+            {
+              "type": "basin",
+              "at": [
+                3500,
+                2660
+              ],
+              "h": 70,
+              "r": 260
+            },
+            {
+              "type": "noise",
+              "amp": 10,
+              "scale": 480,
+              "seed": 7,
+              "oct": 3
+            }
+          ]
+        },
+        "view": "flatten",
+        "lakes": [
+          {
+            "id": "L",
+            "name": "Lake",
+            "depth": 28,
+            "at": [
+              3500,
+              2660
+            ]
+          }
+        ],
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3175,
+              2265
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        }
+      },
+      "play": "flatten"
+    },
+    {
+      "id": "spacing",
+      "title": "Why close lines mean steep ground",
+      "text": "Cut straight across the hill along the [[path:section|dashed line]] and look at the cut from the side. Every contour line marks the same 50 m height step. On the [[feature:east|steep east face]], the ground drops quickly over 400 m, packing 7 lines close together. On the [[feature:west|gentle west side]], the same 400 m crosses only 2 lines, spaced wide apart.",
+      "visual": {
+        "kind": "terrain",
+        "size": [
+          4000,
+          3000
+        ],
+        "interval": 50,
+        "relief": {
+          "base": 210,
+          "tilt": [
+            -0.02,
+            -0.03
+          ],
+          "features": [
+            {
+              "type": "hill",
+              "at": [
+                2350,
+                1250
+              ],
+              "h": 640,
+              "r": [
+                1150,
+                430,
+                760,
+                640
+              ],
+              "p": 0.9
+            },
+            {
+              "type": "ridge",
+              "path": [
+                [
+                  2150,
+                  1400
+                ],
+                [
+                  1650,
+                  1850
+                ],
+                [
+                  1050,
+                  2350
+                ],
+                [
+                  600,
+                  2750
+                ]
+              ],
+              "h": [
+                190,
+                160,
+                100,
+                30
+              ],
+              "w": 200
+            },
+            {
+              "type": "valley",
+              "path": [
+                [
+                  2620,
+                  1520
+                ],
+                [
+                  2950,
+                  1950
+                ],
+                [
+                  3250,
+                  2350
+                ],
+                [
+                  3480,
+                  2620
+                ]
+              ],
+              "h": [
+                210,
+                190,
+                130,
+                50
+              ],
+              "w": 170
+            },
+            {
+              "type": "hill",
+              "at": [
+                1050,
+                650
+              ],
+              "h": 230,
+              "r": 480
+            },
+            {
+              "type": "basin",
+              "at": [
+                3500,
+                2660
+              ],
+              "h": 70,
+              "r": 260
+            },
+            {
+              "type": "noise",
+              "amp": 10,
+              "scale": 480,
+              "seed": 7,
+              "oct": 3
+            }
+          ]
+        },
+        "view": "section",
+        "lakes": [
+          {
+            "id": "L",
+            "name": "Lake",
+            "depth": 28,
+            "at": [
+              3500,
+              2660
+            ]
+          }
+        ],
+        "marks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ]
+        },
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3175,
+              2265
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        }
+      },
+      "play": "section"
+    },
+    {
+      "id": "route",
+      "title": "Reading a path as an elevation profile",
+      "text": "An elevation profile is a side view showing how height changes along a path from start (left) to finish (right). Follow the [[route:walk|path]] starting on the shore beside the lake: crossing a line toward a higher number takes the path above that height; crossing toward a lower number takes it below. Going down and back up can cross the same line twice without ever reaching the next higher line.",
+      "visual": {
+        "kind": "terrain",
+        "size": [
+          4000,
+          3000
+        ],
+        "interval": 50,
+        "relief": {
+          "base": 210,
+          "tilt": [
+            -0.02,
+            -0.03
+          ],
+          "features": [
+            {
+              "type": "hill",
+              "at": [
+                2350,
+                1250
+              ],
+              "h": 640,
+              "r": [
+                1150,
+                430,
+                760,
+                640
+              ],
+              "p": 0.9
+            },
+            {
+              "type": "ridge",
+              "path": [
+                [
+                  2150,
+                  1400
+                ],
+                [
+                  1650,
+                  1850
+                ],
+                [
+                  1050,
+                  2350
+                ],
+                [
+                  600,
+                  2750
+                ]
+              ],
+              "h": [
+                190,
+                160,
+                100,
+                30
+              ],
+              "w": 200
+            },
+            {
+              "type": "valley",
+              "path": [
+                [
+                  2620,
+                  1520
+                ],
+                [
+                  2950,
+                  1950
+                ],
+                [
+                  3250,
+                  2350
+                ],
+                [
+                  3480,
+                  2620
+                ]
+              ],
+              "h": [
+                210,
+                190,
+                130,
+                50
+              ],
+              "w": 170
+            },
+            {
+              "type": "hill",
+              "at": [
+                1050,
+                650
+              ],
+              "h": 230,
+              "r": 480
+            },
+            {
+              "type": "basin",
+              "at": [
+                3500,
+                2660
+              ],
+              "h": 70,
+              "r": 260
+            },
+            {
+              "type": "noise",
+              "amp": 10,
+              "scale": 480,
+              "seed": 7,
+              "oct": 3
+            }
+          ]
+        },
+        "view": "section",
+        "lakes": [
+          {
+            "id": "L",
+            "name": "Lake",
+            "depth": 28,
+            "at": [
+              3500,
+              2660
+            ]
+          }
+        ],
+        "marks": {
+          "routes": [
+            {
+              "id": "walk",
+              "style": 1,
+              "via": [
+                [
+                  3175,
+                  2265
+                ],
+                [
+                  2950,
+                  2050
+                ],
+                [
+                  2600,
+                  1750
+                ],
+                [
+                  2150,
+                  1700
+                ],
+                [
+                  1700,
+                  1900
+                ],
+                [
+                  1300,
+                  2200
+                ]
+              ],
+              "labelAt": -1
+            }
+          ],
+          "points": [
+            {
+              "id": "shore",
+              "label": "start",
+              "kind": "start",
+              "x": 3175,
+              "y": 2265,
+              "dir": [
+                -1.5,
+                0.9
+              ]
+            }
+          ]
+        },
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3175,
+              2265
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        }
+      },
+      "play": "trace"
+    },
+    {
+      "id": "climb",
+      "title": "Highest point vs total climbing",
+      "text": "Staying lower does not always mean less total climbing. Compare [[route:High|High]] (red) and [[route:Low|Low]] (blue) from S to E on the shared graph below. Count +50 m for every contour line crossed going uphill (toward a higher number); downhill crossings add 0 m. [[route:High|High]] climbs smoothly over one taller hill (3 lines uphill = 150 m), while [[route:Low|Low]] stays lower everywhere yet dips and climbs back up for 6 lines uphill (300 m).",
+      "visual": {
+        "kind": "terrain",
+        "size": [
+          3600,
+          2200
+        ],
+        "interval": 50,
+        "relief": {
+          "base": 326,
+          "features": [
+            {
+              "type": "hill",
+              "at": [
+                1800,
+                580
+              ],
+              "h": 152,
+              "r": [
+                560,
+                560,
+                320,
+                320
+              ]
+            },
+            {
+              "type": "basin",
+              "at": [
+                1120,
+                1520
+              ],
+              "h": 102,
+              "r": 230
+            },
+            {
+              "type": "hill",
+              "at": [
+                1800,
+                1640
+              ],
+              "h": 100,
+              "r": 230
+            },
+            {
+              "type": "basin",
+              "at": [
+                2480,
+                1520
+              ],
+              "h": 102,
+              "r": 230
+            },
+            {
+              "type": "noise",
+              "amp": 4,
+              "scale": 480,
+              "seed": 91,
+              "oct": 3
+            }
+          ]
+        },
+        "view": "map+profile",
+        "marks": {
+          "routes": [
+            {
+              "id": "High",
+              "style": 1,
+              "via": [
+                [
+                  380,
+                  1100
+                ],
+                [
+                  950,
+                  740
+                ],
+                [
+                  1800,
+                  580
+                ],
+                [
+                  2650,
+                  740
+                ],
+                [
+                  3220,
+                  1100
+                ]
+              ],
+              "labelAt": 0.5
+            },
+            {
+              "id": "Low",
+              "style": 2,
+              "via": [
+                [
+                  380,
+                  1100
+                ],
+                [
+                  740,
+                  1380
+                ],
+                [
+                  1120,
+                  1520
+                ],
+                [
+                  1460,
+                  1600
+                ],
+                [
+                  1800,
+                  1640
+                ],
+                [
+                  2140,
+                  1600
+                ],
+                [
+                  2480,
+                  1520
+                ],
+                [
+                  2860,
+                  1380
+                ],
+                [
+                  3220,
+                  1100
+                ]
+              ],
+              "labelAt": 0.5
+            }
+          ],
+          "points": [
+            {
+              "id": "S",
+              "kind": "start",
+              "x": 380,
+              "y": 1100,
+              "dir": [
+                -0.9,
+                -0.7
+              ]
+            },
+            {
+              "id": "E",
+              "x": 3220,
+              "y": 1100,
+              "dir": [
+                0.9,
+                -0.7
+              ]
+            }
+          ]
+        }
+      },
+      "play": "routes"
+    },
+    {
+      "id": "landforms",
+      "title": "Telling valleys from ridges",
+      "text": "Where contour lines bend into a V, check whether the tip points toward higher or lower numbers. When the V tip points uphill (toward higher numbers), the ground dips inward — a [[feature:valley|valley]]. When the V tip points downhill (toward lower numbers), the ground sticks outward — a [[feature:ridge|ridge]]. Watch both views light up together.",
+      "visual": {
+        "kind": "terrain",
+        "size": [
+          4000,
+          3000
+        ],
+        "interval": 50,
+        "relief": {
+          "base": 210,
+          "tilt": [
+            -0.02,
+            -0.03
+          ],
+          "features": [
+            {
+              "type": "hill",
+              "at": [
+                2350,
+                1250
+              ],
+              "h": 640,
+              "r": [
+                1150,
+                430,
+                760,
+                640
+              ],
+              "p": 0.9
+            },
+            {
+              "type": "ridge",
+              "path": [
+                [
+                  2150,
+                  1400
+                ],
+                [
+                  1650,
+                  1850
+                ],
+                [
+                  1050,
+                  2350
+                ],
+                [
+                  600,
+                  2750
+                ]
+              ],
+              "h": [
+                190,
+                160,
+                100,
+                30
+              ],
+              "w": 200
+            },
+            {
+              "type": "valley",
+              "path": [
+                [
+                  2620,
+                  1520
+                ],
+                [
+                  2950,
+                  1950
+                ],
+                [
+                  3250,
+                  2350
+                ],
+                [
+                  3480,
+                  2620
+                ]
+              ],
+              "h": [
+                210,
+                190,
+                130,
+                50
+              ],
+              "w": 170
+            },
+            {
+              "type": "hill",
+              "at": [
+                1050,
+                650
+              ],
+              "h": 230,
+              "r": 480
+            },
+            {
+              "type": "basin",
+              "at": [
+                3500,
+                2660
+              ],
+              "h": 70,
+              "r": 260
+            },
+            {
+              "type": "noise",
+              "amp": 10,
+              "scale": 480,
+              "seed": 7,
+              "oct": 3
+            }
+          ]
+        },
+        "view": "split",
+        "lakes": [
+          {
+            "id": "L",
+            "name": "Lake",
+            "depth": 28,
+            "at": [
+              3500,
+              2660
+            ]
+          }
+        ],
+        "marks": {
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        },
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3175,
+              2265
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        }
+      },
+      "play": "sync"
+    },
+    {
+      "id": "water",
+      "title": "How water follows the land",
+      "text": "Water always runs downhill the steepest way it can. On a map, it heads straight across each contour line (at a right angle) toward lower numbers and turns as the lines curve. It collects along [[feature:valley|valley]] floors, never climbs over a ridge, and runs down into the [[lake:L|lake]]. If water reaches the edge of the map, it flows off the mapped area and does not come back.",
+      "visual": {
+        "kind": "terrain",
+        "size": [
+          4000,
+          3000
+        ],
+        "interval": 50,
+        "relief": {
+          "base": 210,
+          "tilt": [
+            -0.02,
+            -0.03
+          ],
+          "features": [
+            {
+              "type": "hill",
+              "at": [
+                2350,
+                1250
+              ],
+              "h": 640,
+              "r": [
+                1150,
+                430,
+                760,
+                640
+              ],
+              "p": 0.9
+            },
+            {
+              "type": "ridge",
+              "path": [
+                [
+                  2150,
+                  1400
+                ],
+                [
+                  1650,
+                  1850
+                ],
+                [
+                  1050,
+                  2350
+                ],
+                [
+                  600,
+                  2750
+                ]
+              ],
+              "h": [
+                190,
+                160,
+                100,
+                30
+              ],
+              "w": 200
+            },
+            {
+              "type": "valley",
+              "path": [
+                [
+                  2620,
+                  1520
+                ],
+                [
+                  2950,
+                  1950
+                ],
+                [
+                  3250,
+                  2350
+                ],
+                [
+                  3480,
+                  2620
+                ]
+              ],
+              "h": [
+                210,
+                190,
+                130,
+                50
+              ],
+              "w": 170
+            },
+            {
+              "type": "hill",
+              "at": [
+                1050,
+                650
+              ],
+              "h": 230,
+              "r": 480
+            },
+            {
+              "type": "basin",
+              "at": [
+                3500,
+                2660
+              ],
+              "h": 70,
+              "r": 260
+            },
+            {
+              "type": "noise",
+              "amp": 10,
+              "scale": 480,
+              "seed": 7,
+              "oct": 3
+            }
+          ]
+        },
+        "view": "split",
+        "lakes": [
+          {
+            "id": "L",
+            "name": "Lake",
+            "depth": 28,
+            "at": [
+              3500,
+              2660
+            ]
+          }
+        ],
+        "marks": {
+          "points": [
+            {
+              "id": "drop",
+              "kind": "drop",
+              "label": "Rain",
+              "x": 2540,
+              "y": 1820,
+              "dir": [
+                -0.9,
+                -0.9
+              ]
+            }
+          ]
+        },
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3175,
+              2265
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        },
+        "start": [
+          2540,
+          1820
+        ]
+      },
+      "play": "flow"
+    }
+  ],
+  "forms": {
+    "X": [
+      {
+        "id": "x1",
+        "prompt": "Stretches a–d are each 400 m long. Which has the largest height change?",
+        "options": [
+          "Stretch a",
+          "Stretch b",
+          "Stretch c",
+          "Stretch d"
+        ],
+        "answer": "B",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 150,
+            "tilt": [
+              0.01,
+              0
+            ],
+            "features": [
+              {
+                "type": "hill",
+                "at": [
+                  2150,
+                  1050
+                ],
+                "h": 520,
+                "r": [
+                  1050,
+                  360,
+                  640,
+                  620
+                ],
+                "p": 0.95
+              },
+              {
+                "type": "noise",
+                "amp": 9,
+                "scale": 460,
+                "seed": 11,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "marks": {
+            "segments": [
+              {
+                "id": "a",
+                "from": [
+                  2065,
+                  985
+                ],
+                "to": [
+                  1719,
+                  785
+                ],
+                "side": 1
+              },
+              {
+                "id": "b",
+                "from": [
+                  2670,
+                  1112
+                ],
+                "to": [
+                  2276,
+                  1181
+                ],
+                "side": -1
+              },
+              {
+                "id": "c",
+                "from": [
+                  1443,
+                  345
+                ],
+                "to": [
+                  1186,
+                  651
+                ],
+                "side": -1
+              },
+              {
+                "id": "d",
+                "from": [
+                  1760,
+                  1590
+                ],
+                "to": [
+                  1897,
+                  1966
+                ],
+                "side": 1
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "x2",
+        "prompt": "Rain falls at R and runs downhill. Which lake does it reach?",
+        "options": [
+          "Lake A",
+          "Lake B",
+          "Lake C",
+          "Lake D"
+        ],
+        "answer": "D",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 370,
+            "tilt": [
+              0.055,
+              0.03
+            ],
+            "features": [
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    1950,
+                    920
+                  ],
+                  [
+                    2600,
+                    860
+                  ],
+                  [
+                    3350,
+                    820
+                  ]
+                ],
+                "h": [
+                  160,
+                  170,
+                  130
+                ],
+                "w": 210
+              },
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    1150,
+                    1520
+                  ],
+                  [
+                    2050,
+                    1580
+                  ],
+                  [
+                    3100,
+                    1480
+                  ]
+                ],
+                "h": [
+                  165,
+                  175,
+                  145
+                ],
+                "w": 220
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2820,
+                  1080
+                ],
+                "h": 145,
+                "r": 320
+              },
+              {
+                "type": "valley",
+                "path": [
+                  [
+                    2500,
+                    1260
+                  ],
+                  [
+                    2050,
+                    1320
+                  ],
+                  [
+                    1550,
+                    1180
+                  ],
+                  [
+                    1080,
+                    840
+                  ],
+                  [
+                    650,
+                    480
+                  ]
+                ],
+                "h": [
+                  35,
+                  75,
+                  95,
+                  100,
+                  85
+                ],
+                "w": 220
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2720,
+                  500
+                ],
+                "h": 120,
+                "r": 210
+              },
+              {
+                "type": "basin",
+                "at": [
+                  680,
+                  1760
+                ],
+                "h": 130,
+                "r": 210
+              },
+              {
+                "type": "basin",
+                "at": [
+                  3020,
+                  1840
+                ],
+                "h": 420,
+                "r": 235
+              },
+              {
+                "type": "basin",
+                "at": [
+                  650,
+                  480
+                ],
+                "h": 55,
+                "r": 210
+              },
+              {
+                "type": "noise",
+                "amp": 5,
+                "scale": 480,
+                "seed": 14,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "lakes": [
+            {
+              "id": "A",
+              "depth": 28,
+              "at": [
+                2720,
+                500
+              ]
+            },
+            {
+              "id": "B",
+              "depth": 28,
+              "at": [
+                680,
+                1760
+              ]
+            },
+            {
+              "id": "C",
+              "depth": 28,
+              "at": [
+                3020,
+                1840
+              ]
+            },
+            {
+              "id": "D",
+              "depth": 28,
+              "at": [
+                650,
+                480
+              ]
+            }
+          ],
+          "marks": {
+            "points": [
+              {
+                "id": "R",
+                "kind": "drop",
+                "x": 2520,
+                "y": 1180,
+                "dir": [
+                  1,
+                  -0.8
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "x3",
+        "prompt": "Which elevation profile matches the path from S to F?",
+        "options": [
+          {
+            "text": "",
+            "visual": {
+              "kind": "terrain",
+              "view": "profile",
+              "interval": 50,
+              "profile": {
+                "ymin": 200,
+                "ymax": 600,
+                "startLabel": "S",
+                "endLabel": "F",
+                "samples": [
+                  [
+                    0,
+                    253.9
+                  ],
+                  [
+                    0.016,
+                    261.1
+                  ],
+                  [
+                    0.033,
+                    268.5
+                  ],
+                  [
+                    0.051,
+                    278
+                  ],
+                  [
+                    0.067,
+                    288.2
+                  ],
+                  [
+                    0.083,
+                    299.2
+                  ],
+                  [
+                    0.1,
+                    311.5
+                  ],
+                  [
+                    0.116,
+                    324.9
+                  ],
+                  [
+                    0.134,
+                    340.3
+                  ],
+                  [
+                    0.15,
+                    355.6
+                  ],
+                  [
+                    0.167,
+                    372.7
+                  ],
+                  [
+                    0.183,
+                    389.8
+                  ],
+                  [
+                    0.199,
+                    407.1
+                  ],
+                  [
+                    0.217,
+                    427
+                  ],
+                  [
+                    0.234,
+                    445.3
+                  ],
+                  [
+                    0.25,
+                    463.6
+                  ],
+                  [
+                    0.266,
+                    480.9
+                  ],
+                  [
+                    0.283,
+                    496.4
+                  ],
+                  [
+                    0.301,
+                    511
+                  ],
+                  [
+                    0.317,
+                    521.5
+                  ],
+                  [
+                    0.333,
+                    529.8
+                  ],
+                  [
+                    0.35,
+                    536.1
+                  ],
+                  [
+                    0.366,
+                    539.7
+                  ],
+                  [
+                    0.384,
+                    540.5
+                  ],
+                  [
+                    0.4,
+                    538.7
+                  ],
+                  [
+                    0.417,
+                    534.1
+                  ],
+                  [
+                    0.433,
+                    526.6
+                  ],
+                  [
+                    0.449,
+                    515.8
+                  ],
+                  [
+                    0.467,
+                    500.1
+                  ],
+                  [
+                    0.484,
+                    482.5
+                  ],
+                  [
+                    0.5,
+                    461.8
+                  ],
+                  [
+                    0.516,
+                    439
+                  ],
+                  [
+                    0.533,
+                    415
+                  ],
+                  [
+                    0.551,
+                    387.9
+                  ],
+                  [
+                    0.567,
+                    364.9
+                  ],
+                  [
+                    0.583,
+                    345.4
+                  ],
+                  [
+                    0.6,
+                    331
+                  ],
+                  [
+                    0.616,
+                    323.2
+                  ],
+                  [
+                    0.634,
+                    322.3
+                  ],
+                  [
+                    0.65,
+                    327.5
+                  ],
+                  [
+                    0.667,
+                    337.3
+                  ],
+                  [
+                    0.683,
+                    350.9
+                  ],
+                  [
+                    0.699,
+                    366.4
+                  ],
+                  [
+                    0.717,
+                    382.7
+                  ],
+                  [
+                    0.734,
+                    395.7
+                  ],
+                  [
+                    0.75,
+                    406.6
+                  ],
+                  [
+                    0.766,
+                    415.2
+                  ],
+                  [
+                    0.783,
+                    421.6
+                  ],
+                  [
+                    0.801,
+                    425.4
+                  ],
+                  [
+                    0.817,
+                    427.4
+                  ],
+                  [
+                    0.833,
+                    429.4
+                  ],
+                  [
+                    0.85,
+                    430.4
+                  ],
+                  [
+                    0.866,
+                    430.6
+                  ],
+                  [
+                    0.884,
+                    430.8
+                  ],
+                  [
+                    0.9,
+                    430.2
+                  ],
+                  [
+                    0.917,
+                    428
+                  ],
+                  [
+                    0.933,
+                    425
+                  ],
+                  [
+                    0.949,
+                    422.1
+                  ],
+                  [
+                    0.967,
+                    418.1
+                  ],
+                  [
+                    0.984,
+                    413.4
+                  ],
+                  [
+                    1,
+                    408.5
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "text": "",
+            "visual": {
+              "kind": "terrain",
+              "view": "profile",
+              "interval": 50,
+              "profile": {
+                "ymin": 200,
+                "ymax": 600,
+                "startLabel": "S",
+                "endLabel": "F",
+                "samples": [
+                  [
+                    0,
+                    408.5
+                  ],
+                  [
+                    0.016,
+                    413.4
+                  ],
+                  [
+                    0.033,
+                    418.1
+                  ],
+                  [
+                    0.051,
+                    422.1
+                  ],
+                  [
+                    0.067,
+                    425
+                  ],
+                  [
+                    0.083,
+                    428
+                  ],
+                  [
+                    0.1,
+                    430.2
+                  ],
+                  [
+                    0.116,
+                    430.8
+                  ],
+                  [
+                    0.134,
+                    430.6
+                  ],
+                  [
+                    0.15,
+                    430.4
+                  ],
+                  [
+                    0.167,
+                    429.4
+                  ],
+                  [
+                    0.183,
+                    427.4
+                  ],
+                  [
+                    0.199,
+                    425.4
+                  ],
+                  [
+                    0.217,
+                    421.6
+                  ],
+                  [
+                    0.234,
+                    415.2
+                  ],
+                  [
+                    0.25,
+                    406.6
+                  ],
+                  [
+                    0.266,
+                    395.7
+                  ],
+                  [
+                    0.283,
+                    382.7
+                  ],
+                  [
+                    0.301,
+                    366.4
+                  ],
+                  [
+                    0.317,
+                    350.9
+                  ],
+                  [
+                    0.333,
+                    337.3
+                  ],
+                  [
+                    0.35,
+                    327.5
+                  ],
+                  [
+                    0.366,
+                    322.3
+                  ],
+                  [
+                    0.384,
+                    323.2
+                  ],
+                  [
+                    0.4,
+                    331
+                  ],
+                  [
+                    0.417,
+                    345.4
+                  ],
+                  [
+                    0.433,
+                    364.9
+                  ],
+                  [
+                    0.449,
+                    387.9
+                  ],
+                  [
+                    0.467,
+                    415
+                  ],
+                  [
+                    0.484,
+                    439
+                  ],
+                  [
+                    0.5,
+                    461.8
+                  ],
+                  [
+                    0.516,
+                    482.5
+                  ],
+                  [
+                    0.533,
+                    500.1
+                  ],
+                  [
+                    0.551,
+                    515.8
+                  ],
+                  [
+                    0.567,
+                    526.6
+                  ],
+                  [
+                    0.583,
+                    534.1
+                  ],
+                  [
+                    0.6,
+                    538.7
+                  ],
+                  [
+                    0.616,
+                    540.5
+                  ],
+                  [
+                    0.634,
+                    539.7
+                  ],
+                  [
+                    0.65,
+                    536.1
+                  ],
+                  [
+                    0.667,
+                    529.8
+                  ],
+                  [
+                    0.683,
+                    521.5
+                  ],
+                  [
+                    0.699,
+                    511
+                  ],
+                  [
+                    0.717,
+                    496.4
+                  ],
+                  [
+                    0.734,
+                    480.9
+                  ],
+                  [
+                    0.75,
+                    463.6
+                  ],
+                  [
+                    0.766,
+                    445.3
+                  ],
+                  [
+                    0.783,
+                    427
+                  ],
+                  [
+                    0.801,
+                    407.1
+                  ],
+                  [
+                    0.817,
+                    389.8
+                  ],
+                  [
+                    0.833,
+                    372.7
+                  ],
+                  [
+                    0.85,
+                    355.6
+                  ],
+                  [
+                    0.866,
+                    340.3
+                  ],
+                  [
+                    0.884,
+                    324.9
+                  ],
+                  [
+                    0.9,
+                    311.5
+                  ],
+                  [
+                    0.917,
+                    299.2
+                  ],
+                  [
+                    0.933,
+                    288.2
+                  ],
+                  [
+                    0.949,
+                    278
+                  ],
+                  [
+                    0.967,
+                    268.5
+                  ],
+                  [
+                    0.984,
+                    261.1
+                  ],
+                  [
+                    1,
+                    253.9
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "text": "",
+            "visual": {
+              "kind": "terrain",
+              "view": "profile",
+              "interval": 50,
+              "profile": {
+                "ymin": 200,
+                "ymax": 600,
+                "startLabel": "S",
+                "endLabel": "F",
+                "samples": [
+                  [
+                    0,
+                    254
+                  ],
+                  [
+                    0.016,
+                    261.4
+                  ],
+                  [
+                    0.033,
+                    268.8
+                  ],
+                  [
+                    0.051,
+                    278.6
+                  ],
+                  [
+                    0.067,
+                    289.2
+                  ],
+                  [
+                    0.083,
+                    300.8
+                  ],
+                  [
+                    0.1,
+                    313.8
+                  ],
+                  [
+                    0.116,
+                    328.3
+                  ],
+                  [
+                    0.134,
+                    345.3
+                  ],
+                  [
+                    0.15,
+                    362.5
+                  ],
+                  [
+                    0.167,
+                    382
+                  ],
+                  [
+                    0.183,
+                    402
+                  ],
+                  [
+                    0.199,
+                    422.7
+                  ],
+                  [
+                    0.217,
+                    446.8
+                  ],
+                  [
+                    0.234,
+                    469.2
+                  ],
+                  [
+                    0.25,
+                    491.6
+                  ],
+                  [
+                    0.266,
+                    512.9
+                  ],
+                  [
+                    0.283,
+                    532.1
+                  ],
+                  [
+                    0.301,
+                    549.8
+                  ],
+                  [
+                    0.317,
+                    562.4
+                  ],
+                  [
+                    0.333,
+                    571.7
+                  ],
+                  [
+                    0.35,
+                    577.9
+                  ],
+                  [
+                    0.366,
+                    580.3
+                  ],
+                  [
+                    0.384,
+                    578.6
+                  ],
+                  [
+                    0.4,
+                    573.7
+                  ],
+                  [
+                    0.417,
+                    565.4
+                  ],
+                  [
+                    0.433,
+                    553.8
+                  ],
+                  [
+                    0.449,
+                    538.9
+                  ],
+                  [
+                    0.467,
+                    518.8
+                  ],
+                  [
+                    0.484,
+                    497.5
+                  ],
+                  [
+                    0.5,
+                    473.5
+                  ],
+                  [
+                    0.516,
+                    447.9
+                  ],
+                  [
+                    0.533,
+                    421.5
+                  ],
+                  [
+                    0.551,
+                    392.5
+                  ],
+                  [
+                    0.567,
+                    368.1
+                  ],
+                  [
+                    0.583,
+                    347.6
+                  ],
+                  [
+                    0.6,
+                    332.4
+                  ],
+                  [
+                    0.616,
+                    324.1
+                  ],
+                  [
+                    0.634,
+                    322.9
+                  ],
+                  [
+                    0.65,
+                    327.8
+                  ],
+                  [
+                    0.667,
+                    337.5
+                  ],
+                  [
+                    0.683,
+                    351
+                  ],
+                  [
+                    0.699,
+                    366.4
+                  ],
+                  [
+                    0.717,
+                    382.8
+                  ],
+                  [
+                    0.734,
+                    395.7
+                  ],
+                  [
+                    0.75,
+                    406.6
+                  ],
+                  [
+                    0.766,
+                    415.3
+                  ],
+                  [
+                    0.783,
+                    421.6
+                  ],
+                  [
+                    0.801,
+                    425.4
+                  ],
+                  [
+                    0.817,
+                    427.4
+                  ],
+                  [
+                    0.833,
+                    429.4
+                  ],
+                  [
+                    0.85,
+                    430.4
+                  ],
+                  [
+                    0.866,
+                    430.6
+                  ],
+                  [
+                    0.884,
+                    430.8
+                  ],
+                  [
+                    0.9,
+                    430.2
+                  ],
+                  [
+                    0.917,
+                    428
+                  ],
+                  [
+                    0.933,
+                    425
+                  ],
+                  [
+                    0.949,
+                    422.1
+                  ],
+                  [
+                    0.967,
+                    418.1
+                  ],
+                  [
+                    0.984,
+                    413.4
+                  ],
+                  [
+                    1,
+                    408.5
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "text": "",
+            "visual": {
+              "kind": "terrain",
+              "view": "profile",
+              "interval": 50,
+              "profile": {
+                "ymin": 200,
+                "ymax": 600,
+                "startLabel": "S",
+                "endLabel": "F",
+                "samples": [
+                  [
+                    0,
+                    253.9
+                  ],
+                  [
+                    0.017,
+                    259.4
+                  ],
+                  [
+                    0.034,
+                    264.9
+                  ],
+                  [
+                    0.049,
+                    270.1
+                  ],
+                  [
+                    0.066,
+                    276.8
+                  ],
+                  [
+                    0.083,
+                    284.1
+                  ],
+                  [
+                    0.1,
+                    291.8
+                  ],
+                  [
+                    0.117,
+                    299.7
+                  ],
+                  [
+                    0.134,
+                    307.8
+                  ],
+                  [
+                    0.149,
+                    314.9
+                  ],
+                  [
+                    0.166,
+                    322.6
+                  ],
+                  [
+                    0.183,
+                    330.2
+                  ],
+                  [
+                    0.2,
+                    337.5
+                  ],
+                  [
+                    0.217,
+                    344.2
+                  ],
+                  [
+                    0.233,
+                    349.9
+                  ],
+                  [
+                    0.25,
+                    356.4
+                  ],
+                  [
+                    0.267,
+                    362.6
+                  ],
+                  [
+                    0.284,
+                    368
+                  ],
+                  [
+                    0.301,
+                    372.7
+                  ],
+                  [
+                    0.317,
+                    376.7
+                  ],
+                  [
+                    0.333,
+                    379.7
+                  ],
+                  [
+                    0.35,
+                    382.3
+                  ],
+                  [
+                    0.367,
+                    384.6
+                  ],
+                  [
+                    0.384,
+                    385.7
+                  ],
+                  [
+                    0.401,
+                    384.9
+                  ],
+                  [
+                    0.416,
+                    382.4
+                  ],
+                  [
+                    0.433,
+                    377
+                  ],
+                  [
+                    0.45,
+                    368
+                  ],
+                  [
+                    0.467,
+                    356.2
+                  ],
+                  [
+                    0.484,
+                    342.5
+                  ],
+                  [
+                    0.501,
+                    327.1
+                  ],
+                  [
+                    0.516,
+                    313.2
+                  ],
+                  [
+                    0.533,
+                    299.6
+                  ],
+                  [
+                    0.55,
+                    289.3
+                  ],
+                  [
+                    0.567,
+                    284.2
+                  ],
+                  [
+                    0.584,
+                    285.2
+                  ],
+                  [
+                    0.599,
+                    290.8
+                  ],
+                  [
+                    0.616,
+                    301.9
+                  ],
+                  [
+                    0.633,
+                    317
+                  ],
+                  [
+                    0.65,
+                    334.7
+                  ],
+                  [
+                    0.667,
+                    353.3
+                  ],
+                  [
+                    0.683,
+                    369.7
+                  ],
+                  [
+                    0.699,
+                    386.1
+                  ],
+                  [
+                    0.716,
+                    400.4
+                  ],
+                  [
+                    0.733,
+                    412
+                  ],
+                  [
+                    0.75,
+                    420.4
+                  ],
+                  [
+                    0.767,
+                    426.2
+                  ],
+                  [
+                    0.783,
+                    429.3
+                  ],
+                  [
+                    0.8,
+                    431.6
+                  ],
+                  [
+                    0.817,
+                    433.7
+                  ],
+                  [
+                    0.834,
+                    435
+                  ],
+                  [
+                    0.851,
+                    435
+                  ],
+                  [
+                    0.866,
+                    434.5
+                  ],
+                  [
+                    0.883,
+                    433.7
+                  ],
+                  [
+                    0.9,
+                    432.1
+                  ],
+                  [
+                    0.917,
+                    429.3
+                  ],
+                  [
+                    0.934,
+                    426.2
+                  ],
+                  [
+                    0.951,
+                    423.1
+                  ],
+                  [
+                    0.966,
+                    419.4
+                  ],
+                  [
+                    0.983,
+                    413.9
+                  ],
+                  [
+                    1,
+                    408.5
+                  ]
+                ]
+              }
+            }
+          }
+        ],
+        "answer": "A",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 260,
+            "tilt": [
+              0.02,
+              0
+            ],
+            "features": [
+              {
+                "type": "hill",
+                "at": [
+                  1250,
+                  900
+                ],
+                "h": 300,
+                "r": [
+                  520,
+                  560,
+                  600,
+                  520
+                ]
+              },
+              {
+                "type": "valley",
+                "path": [
+                  [
+                    2000,
+                    200
+                  ],
+                  [
+                    2050,
+                    1100
+                  ],
+                  [
+                    2150,
+                    2100
+                  ]
+                ],
+                "h": [
+                  60,
+                  110,
+                  140
+                ],
+                "w": 220
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2900,
+                  1300
+                ],
+                "h": 160,
+                "r": 700
+              },
+              {
+                "type": "noise",
+                "amp": 8,
+                "scale": 460,
+                "seed": 13,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "marks": {
+            "points": [
+              {
+                "id": "S",
+                "kind": "start",
+                "x": 400,
+                "y": 1700,
+                "dir": [
+                  -0.6,
+                  1
+                ]
+              },
+              {
+                "id": "F",
+                "x": 3200,
+                "y": 900,
+                "dir": [
+                  0.6,
+                  -1
+                ]
+              }
+            ],
+            "routes": [
+              {
+                "id": "S–F",
+                "style": 1,
+                "via": [
+                  [
+                    400,
+                    1700
+                  ],
+                  [
+                    900,
+                    1250
+                  ],
+                  [
+                    1500,
+                    1050
+                  ],
+                  [
+                    2050,
+                    1150
+                  ],
+                  [
+                    2600,
+                    1100
+                  ],
+                  [
+                    3200,
+                    900
+                  ]
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "x4",
+        "prompt": "From S to F: stay below 500 m with least counted climbing (+50 m/uphill line).",
+        "options": [
+          "Route A",
+          "Route B",
+          "Route C",
+          "Route D"
+        ],
+        "answer": "C",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 378,
+            "features": [
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    1800,
+                    760
+                  ],
+                  [
+                    1800,
+                    1080
+                  ],
+                  [
+                    1800,
+                    1300
+                  ]
+                ],
+                "h": [
+                  90,
+                  175,
+                  85
+                ],
+                "w": 250
+              },
+              {
+                "type": "basin",
+                "at": [
+                  980,
+                  420
+                ],
+                "h": 108,
+                "r": 260
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2220,
+                  380
+                ],
+                "h": 88,
+                "r": 260
+              },
+              {
+                "type": "basin",
+                "at": [
+                  1350,
+                  1560
+                ],
+                "h": 205,
+                "r": 230
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2280,
+                  1540
+                ],
+                "h": 90,
+                "r": 230
+              },
+              {
+                "type": "basin",
+                "at": [
+                  920,
+                  1920
+                ],
+                "h": 96,
+                "r": 190
+              },
+              {
+                "type": "hill",
+                "at": [
+                  1480,
+                  1980
+                ],
+                "h": 76,
+                "r": 175
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2040,
+                  1960
+                ],
+                "h": 108,
+                "r": 190
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2560,
+                  1920
+                ],
+                "h": 52,
+                "r": 175
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2980,
+                  1740
+                ],
+                "h": 108,
+                "r": 185
+              },
+              {
+                "type": "noise",
+                "amp": 5,
+                "scale": 480,
+                "seed": 51,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "marks": {
+            "points": [
+              {
+                "id": "S",
+                "kind": "start",
+                "x": 300,
+                "y": 1100,
+                "dir": [
+                  -1,
+                  -0.7
+                ]
+              },
+              {
+                "id": "F",
+                "x": 3300,
+                "y": 1100,
+                "dir": [
+                  1,
+                  -0.7
+                ]
+              }
+            ],
+            "routes": [
+              {
+                "id": "A",
+                "style": 1,
+                "via": [
+                  [
+                    300,
+                    1100
+                  ],
+                  [
+                    1050,
+                    1080
+                  ],
+                  [
+                    1800,
+                    1080
+                  ],
+                  [
+                    2550,
+                    1080
+                  ],
+                  [
+                    3300,
+                    1100
+                  ]
+                ],
+                "labelAt": 0.36
+              },
+              {
+                "id": "B",
+                "style": 2,
+                "via": [
+                  [
+                    300,
+                    1100
+                  ],
+                  [
+                    850,
+                    1400
+                  ],
+                  [
+                    1350,
+                    1560
+                  ],
+                  [
+                    1820,
+                    1550
+                  ],
+                  [
+                    2280,
+                    1540
+                  ],
+                  [
+                    2820,
+                    1380
+                  ],
+                  [
+                    3300,
+                    1100
+                  ]
+                ],
+                "labelAt": 0.5
+              },
+              {
+                "id": "C",
+                "style": 3,
+                "via": [
+                  [
+                    300,
+                    1100
+                  ],
+                  [
+                    580,
+                    620
+                  ],
+                  [
+                    980,
+                    420
+                  ],
+                  [
+                    1600,
+                    320
+                  ],
+                  [
+                    2220,
+                    380
+                  ],
+                  [
+                    2820,
+                    580
+                  ],
+                  [
+                    3300,
+                    1100
+                  ]
+                ],
+                "labelAt": 0.48
+              },
+              {
+                "id": "D",
+                "style": 4,
+                "via": [
+                  [
+                    300,
+                    1100
+                  ],
+                  [
+                    560,
+                    1650
+                  ],
+                  [
+                    920,
+                    1920
+                  ],
+                  [
+                    1480,
+                    1980
+                  ],
+                  [
+                    2040,
+                    1960
+                  ],
+                  [
+                    2560,
+                    1920
+                  ],
+                  [
+                    2980,
+                    1740
+                  ],
+                  [
+                    3300,
+                    1100
+                  ]
+                ],
+                "labelAt": 0.52
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "x5",
+        "prompt": "Which marked point sits in a valley?",
+        "options": [
+          "Point A",
+          "Point B",
+          "Point C",
+          "Point D"
+        ],
+        "answer": "C",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 240,
+            "tilt": [
+              0,
+              -0.02
+            ],
+            "features": [
+              {
+                "type": "hill",
+                "at": [
+                  1850,
+                  900
+                ],
+                "h": 452,
+                "r": [
+                  920,
+                  620,
+                  620,
+                  820
+                ],
+                "p": 0.95
+              },
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    1550,
+                    1020
+                  ],
+                  [
+                    1050,
+                    1300
+                  ],
+                  [
+                    520,
+                    1620
+                  ]
+                ],
+                "h": [
+                  160,
+                  150,
+                  110
+                ],
+                "w": 155
+              },
+              {
+                "type": "valley",
+                "path": [
+                  [
+                    2120,
+                    1080
+                  ],
+                  [
+                    2560,
+                    1420
+                  ],
+                  [
+                    3050,
+                    1820
+                  ]
+                ],
+                "h": [
+                  165,
+                  165,
+                  120
+                ],
+                "w": 155
+              },
+              {
+                "type": "noise",
+                "amp": 5,
+                "scale": 480,
+                "seed": 55,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "marks": {
+            "points": [
+              {
+                "id": "A",
+                "x": 1050,
+                "y": 1300,
+                "dir": [
+                  -0.9,
+                  -0.8
+                ]
+              },
+              {
+                "id": "B",
+                "x": 2520,
+                "y": 780,
+                "dir": [
+                  0.9,
+                  -0.7
+                ]
+              },
+              {
+                "id": "C",
+                "x": 2560,
+                "y": 1420,
+                "dir": [
+                  0.9,
+                  -0.7
+                ]
+              },
+              {
+                "id": "D",
+                "x": 1571,
+                "y": 1001,
+                "dir": [
+                  -0.9,
+                  -0.8
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "x6",
+        "prompt": "No height limit applies. Which route from S to F has the least counted climbing?",
+        "options": [
+          "Route A",
+          "Route B",
+          "Route C",
+          "Route D"
+        ],
+        "answer": "B",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 382,
+            "features": [
+              {
+                "type": "hill",
+                "at": [
+                  1800,
+                  1100
+                ],
+                "h": 146,
+                "r": [
+                  380,
+                  380,
+                  260,
+                  260
+                ]
+              },
+              {
+                "type": "basin",
+                "at": [
+                  1150,
+                  400
+                ],
+                "h": 112,
+                "r": 170
+              },
+              {
+                "type": "hill",
+                "at": [
+                  1720,
+                  440
+                ],
+                "h": 48,
+                "r": 170
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2240,
+                  560
+                ],
+                "h": 112,
+                "r": 175
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2660,
+                  820
+                ],
+                "h": 48,
+                "r": 170
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2940,
+                  1240
+                ],
+                "h": 112,
+                "r": 175
+              },
+              {
+                "type": "basin",
+                "at": [
+                  980,
+                  1560
+                ],
+                "h": 158,
+                "r": 210
+              },
+              {
+                "type": "hill",
+                "at": [
+                  1950,
+                  1680
+                ],
+                "h": 66,
+                "r": 210
+              },
+              {
+                "type": "basin",
+                "at": [
+                  860,
+                  1880
+                ],
+                "h": 168,
+                "r": 230
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2200,
+                  1980
+                ],
+                "h": 82,
+                "r": 220
+              },
+              {
+                "type": "noise",
+                "amp": 5,
+                "scale": 480,
+                "seed": 81,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "marks": {
+            "points": [
+              {
+                "id": "S",
+                "kind": "start",
+                "x": 420,
+                "y": 380,
+                "dir": [
+                  -0.9,
+                  -0.7
+                ]
+              },
+              {
+                "id": "F",
+                "x": 3180,
+                "y": 1820,
+                "dir": [
+                  0.9,
+                  0.7
+                ]
+              }
+            ],
+            "routes": [
+              {
+                "id": "A",
+                "style": 1,
+                "via": [
+                  [
+                    420,
+                    380
+                  ],
+                  [
+                    680,
+                    960
+                  ],
+                  [
+                    980,
+                    1560
+                  ],
+                  [
+                    1540,
+                    1620
+                  ],
+                  [
+                    1950,
+                    1680
+                  ],
+                  [
+                    2580,
+                    1750
+                  ],
+                  [
+                    3180,
+                    1820
+                  ]
+                ],
+                "labelAt": 0.5
+              },
+              {
+                "id": "B",
+                "style": 2,
+                "via": [
+                  [
+                    420,
+                    380
+                  ],
+                  [
+                    1100,
+                    740
+                  ],
+                  [
+                    1800,
+                    1100
+                  ],
+                  [
+                    2500,
+                    1460
+                  ],
+                  [
+                    3180,
+                    1820
+                  ]
+                ],
+                "labelAt": 0.42
+              },
+              {
+                "id": "C",
+                "style": 3,
+                "via": [
+                  [
+                    420,
+                    380
+                  ],
+                  [
+                    800,
+                    360
+                  ],
+                  [
+                    1150,
+                    400
+                  ],
+                  [
+                    1720,
+                    440
+                  ],
+                  [
+                    2240,
+                    560
+                  ],
+                  [
+                    2660,
+                    820
+                  ],
+                  [
+                    2940,
+                    1240
+                  ],
+                  [
+                    3180,
+                    1820
+                  ]
+                ],
+                "labelAt": 0.48
+              },
+              {
+                "id": "D",
+                "style": 4,
+                "via": [
+                  [
+                    420,
+                    380
+                  ],
+                  [
+                    500,
+                    1180
+                  ],
+                  [
+                    860,
+                    1880
+                  ],
+                  [
+                    1520,
+                    2000
+                  ],
+                  [
+                    2200,
+                    1980
+                  ],
+                  [
+                    2780,
+                    1920
+                  ],
+                  [
+                    3180,
+                    1820
+                  ]
+                ],
+                "labelAt": 0.52
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "x7",
+        "prompt": "Rain from only one marked site flows into Lake L. Which site drains to Lake L?",
+        "options": [
+          "Site A",
+          "Site B",
+          "Site C",
+          "Site D"
+        ],
+        "answer": "D",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 380,
+            "tilt": [
+              -0.055,
+              0.03
+            ],
+            "features": [
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    550,
+                    1420
+                  ],
+                  [
+                    1450,
+                    1380
+                  ],
+                  [
+                    2200,
+                    1380
+                  ],
+                  [
+                    3150,
+                    1200
+                  ]
+                ],
+                "h": [
+                  170,
+                  200,
+                  195,
+                  185
+                ],
+                "w": 220
+              },
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    500,
+                    380
+                  ],
+                  [
+                    1400,
+                    300
+                  ],
+                  [
+                    2250,
+                    320
+                  ]
+                ],
+                "h": [
+                  155,
+                  165,
+                  135
+                ],
+                "w": 220
+              },
+              {
+                "type": "valley",
+                "path": [
+                  [
+                    620,
+                    960
+                  ],
+                  [
+                    1380,
+                    920
+                  ],
+                  [
+                    2080,
+                    760
+                  ],
+                  [
+                    2820,
+                    640
+                  ]
+                ],
+                "h": [
+                  45,
+                  85,
+                  100,
+                  95
+                ],
+                "w": 215
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2880,
+                  620
+                ],
+                "h": 65,
+                "r": 215
+              },
+              {
+                "type": "basin",
+                "at": [
+                  1080,
+                  1780
+                ],
+                "h": 350,
+                "r": 245
+              },
+              {
+                "type": "noise",
+                "amp": 5,
+                "scale": 480,
+                "seed": 77,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "lakes": [
+            {
+              "id": "L",
+              "name": "Lake L",
+              "depth": 28,
+              "at": [
+                2880,
+                620
+              ]
+            },
+            {
+              "id": "M",
+              "name": "Lake M",
+              "depth": 28,
+              "at": [
+                1080,
+                1780
+              ]
+            }
+          ],
+          "marks": {
+            "points": [
+              {
+                "id": "A",
+                "kind": "drop",
+                "x": 2750,
+                "y": 1520,
+                "dir": [
+                  1,
+                  0.6
+                ]
+              },
+              {
+                "id": "B",
+                "kind": "drop",
+                "x": 1520,
+                "y": 1580,
+                "dir": [
+                  0.9,
+                  -0.7
+                ]
+              },
+              {
+                "id": "C",
+                "kind": "drop",
+                "x": 1960,
+                "y": 1820,
+                "dir": [
+                  0.9,
+                  0.7
+                ]
+              },
+              {
+                "id": "D",
+                "kind": "drop",
+                "x": 680,
+                "y": 960,
+                "dir": [
+                  -0.9,
+                  -0.8
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "x8",
+        "prompt": "This 3D model (seen from south) has one error against the map. What is it?",
+        "options": [
+          "Valley shown as ridge",
+          "Ridge shown as valley",
+          "Steep & gentle swapped",
+          "Lake on wrong side"
+        ],
+        "answer": "A",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 160,
+            "tilt": [
+              0,
+              -0.04
+            ],
+            "features": [
+              {
+                "type": "hill",
+                "at": [
+                  1700,
+                  900
+                ],
+                "h": 520,
+                "r": [
+                  780,
+                  700,
+                  560,
+                  700
+                ],
+                "p": 1
+              },
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    1450,
+                    1000
+                  ],
+                  [
+                    950,
+                    1250
+                  ],
+                  [
+                    450,
+                    1550
+                  ]
+                ],
+                "h": [
+                  110,
+                  90,
+                  40
+                ],
+                "w": 190
+              },
+              {
+                "type": "valley",
+                "path": [
+                  [
+                    1950,
+                    1100
+                  ],
+                  [
+                    2400,
+                    1450
+                  ],
+                  [
+                    2900,
+                    1750
+                  ]
+                ],
+                "h": [
+                  200,
+                  180,
+                  90
+                ],
+                "w": 150
+              },
+              {
+                "type": "basin",
+                "at": [
+                  3050,
+                  1850
+                ],
+                "h": 60,
+                "r": 230
+              },
+              {
+                "type": "noise",
+                "amp": 8,
+                "scale": 460,
+                "seed": 12,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "recon",
+          "lakes": [
+            {
+              "id": "L",
+              "name": "Lake",
+              "depth": 28,
+              "at": [
+                3050,
+                1850
+              ]
+            }
+          ],
+          "recon": {
+            "camera": {
+              "az": -18,
+              "tilt": 62,
+              "exag": 1.1
+            },
+            "model": {
+              "kind": "terrain",
+              "size": [
+                3600,
+                2200
+              ],
+              "interval": 50,
+              "relief": {
+                "base": 160,
+                "tilt": [
+                  0,
+                  -0.04
+                ],
+                "features": [
+                  {
+                    "type": "hill",
+                    "at": [
+                      1700,
+                      900
+                    ],
+                    "h": 520,
+                    "r": [
+                      780,
+                      700,
+                      560,
+                      700
+                    ],
+                    "p": 1
+                  },
+                  {
+                    "type": "ridge",
+                    "path": [
+                      [
+                        1450,
+                        1000
+                      ],
+                      [
+                        950,
+                        1250
+                      ],
+                      [
+                        450,
+                        1550
+                      ]
+                    ],
+                    "h": [
+                      110,
+                      90,
+                      40
+                    ],
+                    "w": 190
+                  },
+                  {
+                    "type": "ridge",
+                    "path": [
+                      [
+                        1950,
+                        1100
+                      ],
+                      [
+                        2400,
+                        1450
+                      ],
+                      [
+                        2900,
+                        1750
+                      ]
+                    ],
+                    "h": [
+                      200,
+                      180,
+                      90
+                    ],
+                    "w": 150
+                  },
+                  {
+                    "type": "basin",
+                    "at": [
+                      3050,
+                      1850
+                    ],
+                    "h": 60,
+                    "r": 230
+                  },
+                  {
+                    "type": "noise",
+                    "amp": 8,
+                    "scale": 460,
+                    "seed": 12,
+                    "oct": 3
+                  }
+                ]
+              },
+              "view": "relief",
+              "lakes": [
+                {
+                  "id": "L",
+                  "name": "Lake",
+                  "depth": 28,
+                  "at": [
+                    3050,
+                    1850
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "Y": [
+      {
+        "id": "y1",
+        "prompt": "Rain falls at R and runs downhill. Which lake does it reach?",
+        "options": [
+          "Lake A",
+          "Lake B",
+          "Lake C",
+          "Lake D"
+        ],
+        "answer": "C",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 390,
+            "tilt": [
+              -0.025,
+              0.08
+            ],
+            "features": [
+              {
+                "type": "hill",
+                "at": [
+                  2080,
+                  1920
+                ],
+                "h": 165,
+                "r": 380
+              },
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    2150,
+                    1550
+                  ],
+                  [
+                    2600,
+                    1450
+                  ],
+                  [
+                    3300,
+                    1300
+                  ]
+                ],
+                "h": [
+                  150,
+                  175,
+                  140
+                ],
+                "w": 210
+              },
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    1220,
+                    1950
+                  ],
+                  [
+                    1180,
+                    1320
+                  ],
+                  [
+                    1320,
+                    720
+                  ],
+                  [
+                    1600,
+                    220
+                  ]
+                ],
+                "h": [
+                  150,
+                  180,
+                  175,
+                  130
+                ],
+                "w": 220
+              },
+              {
+                "type": "valley",
+                "path": [
+                  [
+                    1820,
+                    1520
+                  ],
+                  [
+                    1700,
+                    1220
+                  ],
+                  [
+                    1860,
+                    920
+                  ],
+                  [
+                    2300,
+                    680
+                  ],
+                  [
+                    2900,
+                    500
+                  ]
+                ],
+                "h": [
+                  75,
+                  90,
+                  95,
+                  100,
+                  100
+                ],
+                "w": 220
+              },
+              {
+                "type": "basin",
+                "at": [
+                  680,
+                  480
+                ],
+                "h": 130,
+                "r": 210
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2720,
+                  1740
+                ],
+                "h": 140,
+                "r": 210
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2900,
+                  500
+                ],
+                "h": 65,
+                "r": 210
+              },
+              {
+                "type": "basin",
+                "at": [
+                  620,
+                  1750
+                ],
+                "h": 425,
+                "r": 235
+              },
+              {
+                "type": "noise",
+                "amp": 5,
+                "scale": 480,
+                "seed": 24,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "lakes": [
+            {
+              "id": "A",
+              "depth": 28,
+              "at": [
+                680,
+                480
+              ]
+            },
+            {
+              "id": "B",
+              "depth": 28,
+              "at": [
+                2720,
+                1740
+              ]
+            },
+            {
+              "id": "C",
+              "depth": 28,
+              "at": [
+                2900,
+                500
+              ]
+            },
+            {
+              "id": "D",
+              "depth": 28,
+              "at": [
+                620,
+                1750
+              ]
+            }
+          ],
+          "marks": {
+            "points": [
+              {
+                "id": "R",
+                "kind": "drop",
+                "x": 1880,
+                "y": 1620,
+                "dir": [
+                  1,
+                  0.8
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "y2",
+        "prompt": "Stretches a–d are each 400 m long. Which has the largest height change?",
+        "options": [
+          "Stretch a",
+          "Stretch b",
+          "Stretch c",
+          "Stretch d"
+        ],
+        "answer": "A",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 200,
+            "tilt": [
+              0.015,
+              0.06
+            ],
+            "features": [
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    -200,
+                    600
+                  ],
+                  [
+                    1800,
+                    450
+                  ],
+                  [
+                    3800,
+                    650
+                  ]
+                ],
+                "h": [
+                  300,
+                  330,
+                  300
+                ],
+                "w": 330
+              },
+              {
+                "type": "valley",
+                "path": [
+                  [
+                    -200,
+                    1050
+                  ],
+                  [
+                    1800,
+                    1000
+                  ],
+                  [
+                    3800,
+                    1100
+                  ]
+                ],
+                "h": [
+                  90,
+                  110,
+                  120
+                ],
+                "w": 260
+              },
+              {
+                "type": "noise",
+                "amp": 9,
+                "scale": 480,
+                "seed": 21,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "marks": {
+            "segments": [
+              {
+                "id": "a",
+                "from": [
+                  1457,
+                  585
+                ],
+                "to": [
+                  1388,
+                  979
+                ],
+                "side": -1
+              },
+              {
+                "id": "b",
+                "from": [
+                  3109,
+                  252
+                ],
+                "to": [
+                  2852,
+                  558
+                ],
+                "side": -1
+              },
+              {
+                "id": "c",
+                "from": [
+                  2389,
+                  1016
+                ],
+                "to": [
+                  2735,
+                  816
+                ],
+                "side": 1
+              },
+              {
+                "id": "d",
+                "from": [
+                  3031,
+                  1798
+                ],
+                "to": [
+                  3337,
+                  1541
+                ],
+                "side": 1
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "y3",
+        "prompt": "From S to F: stay below 550 m with least counted climbing (+50 m/uphill line).",
+        "options": [
+          "Route A",
+          "Route B",
+          "Route C",
+          "Route D"
+        ],
+        "answer": "D",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 425,
+            "features": [
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    1050,
+                    1100
+                  ],
+                  [
+                    1450,
+                    1100
+                  ],
+                  [
+                    1820,
+                    1100
+                  ]
+                ],
+                "h": [
+                  165,
+                  158,
+                  154
+                ],
+                "w": 245
+              },
+              {
+                "type": "basin",
+                "at": [
+                  1200,
+                  560
+                ],
+                "h": 65,
+                "r": 210
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2420,
+                  700
+                ],
+                "h": 158,
+                "r": 240
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2420,
+                  1380
+                ],
+                "h": 98,
+                "r": 230
+              },
+              {
+                "type": "basin",
+                "at": [
+                  640,
+                  480
+                ],
+                "h": 108,
+                "r": 190
+              },
+              {
+                "type": "hill",
+                "at": [
+                  420,
+                  820
+                ],
+                "h": 68,
+                "r": 180
+              },
+              {
+                "type": "basin",
+                "at": [
+                  360,
+                  1150
+                ],
+                "h": 122,
+                "r": 190
+              },
+              {
+                "type": "hill",
+                "at": [
+                  480,
+                  1480
+                ],
+                "h": 68,
+                "r": 180
+              },
+              {
+                "type": "basin",
+                "at": [
+                  860,
+                  1780
+                ],
+                "h": 108,
+                "r": 190
+              },
+              {
+                "type": "noise",
+                "amp": 5,
+                "scale": 480,
+                "seed": 61,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "marks": {
+            "points": [
+              {
+                "id": "S",
+                "kind": "start",
+                "x": 1800,
+                "y": 220,
+                "dir": [
+                  1.1,
+                  -0.5
+                ]
+              },
+              {
+                "id": "F",
+                "x": 1800,
+                "y": 1980,
+                "dir": [
+                  1.1,
+                  0.5
+                ]
+              }
+            ],
+            "routes": [
+              {
+                "id": "A",
+                "style": 1,
+                "via": [
+                  [
+                    1800,
+                    220
+                  ],
+                  [
+                    1440,
+                    380
+                  ],
+                  [
+                    1200,
+                    560
+                  ],
+                  [
+                    1160,
+                    880
+                  ],
+                  [
+                    1200,
+                    1120
+                  ],
+                  [
+                    1440,
+                    1620
+                  ],
+                  [
+                    1800,
+                    1980
+                  ]
+                ],
+                "labelAt": 0.44
+              },
+              {
+                "id": "B",
+                "style": 2,
+                "via": [
+                  [
+                    1800,
+                    220
+                  ],
+                  [
+                    1810,
+                    700
+                  ],
+                  [
+                    1820,
+                    1100
+                  ],
+                  [
+                    1810,
+                    1540
+                  ],
+                  [
+                    1800,
+                    1980
+                  ]
+                ],
+                "labelAt": 0.34
+              },
+              {
+                "id": "C",
+                "style": 3,
+                "via": [
+                  [
+                    1800,
+                    220
+                  ],
+                  [
+                    1100,
+                    280
+                  ],
+                  [
+                    640,
+                    480
+                  ],
+                  [
+                    420,
+                    820
+                  ],
+                  [
+                    360,
+                    1150
+                  ],
+                  [
+                    480,
+                    1480
+                  ],
+                  [
+                    860,
+                    1780
+                  ],
+                  [
+                    1800,
+                    1980
+                  ]
+                ],
+                "labelAt": 0.5
+              },
+              {
+                "id": "D",
+                "style": 4,
+                "via": [
+                  [
+                    1800,
+                    220
+                  ],
+                  [
+                    2180,
+                    420
+                  ],
+                  [
+                    2420,
+                    700
+                  ],
+                  [
+                    2460,
+                    1040
+                  ],
+                  [
+                    2420,
+                    1380
+                  ],
+                  [
+                    2180,
+                    1740
+                  ],
+                  [
+                    1800,
+                    1980
+                  ]
+                ],
+                "labelAt": 0.48
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "y4",
+        "prompt": "Which elevation profile matches the path from S to F?",
+        "options": [
+          {
+            "text": "",
+            "visual": {
+              "kind": "terrain",
+              "view": "profile",
+              "interval": 50,
+              "profile": {
+                "ymin": 200,
+                "ymax": 600,
+                "startLabel": "S",
+                "endLabel": "F",
+                "samples": [
+                  [
+                    0,
+                    445.3
+                  ],
+                  [
+                    0.016,
+                    444.2
+                  ],
+                  [
+                    0.034,
+                    442.2
+                  ],
+                  [
+                    0.05,
+                    440.2
+                  ],
+                  [
+                    0.067,
+                    437.8
+                  ],
+                  [
+                    0.083,
+                    434
+                  ],
+                  [
+                    0.101,
+                    428.6
+                  ],
+                  [
+                    0.117,
+                    423.5
+                  ],
+                  [
+                    0.133,
+                    417.7
+                  ],
+                  [
+                    0.15,
+                    410.9
+                  ],
+                  [
+                    0.166,
+                    403.7
+                  ],
+                  [
+                    0.184,
+                    392.9
+                  ],
+                  [
+                    0.2,
+                    380.9
+                  ],
+                  [
+                    0.216,
+                    367.8
+                  ],
+                  [
+                    0.234,
+                    352.1
+                  ],
+                  [
+                    0.25,
+                    336.2
+                  ],
+                  [
+                    0.267,
+                    317.7
+                  ],
+                  [
+                    0.283,
+                    302.4
+                  ],
+                  [
+                    0.301,
+                    289.1
+                  ],
+                  [
+                    0.317,
+                    281.2
+                  ],
+                  [
+                    0.333,
+                    277.9
+                  ],
+                  [
+                    0.35,
+                    280.2
+                  ],
+                  [
+                    0.366,
+                    288
+                  ],
+                  [
+                    0.384,
+                    301.9
+                  ],
+                  [
+                    0.4,
+                    318
+                  ],
+                  [
+                    0.416,
+                    336.1
+                  ],
+                  [
+                    0.434,
+                    356.9
+                  ],
+                  [
+                    0.45,
+                    375.7
+                  ],
+                  [
+                    0.467,
+                    394.6
+                  ],
+                  [
+                    0.483,
+                    409.3
+                  ],
+                  [
+                    0.501,
+                    422.7
+                  ],
+                  [
+                    0.517,
+                    432.3
+                  ],
+                  [
+                    0.533,
+                    439.8
+                  ],
+                  [
+                    0.55,
+                    446.3
+                  ],
+                  [
+                    0.566,
+                    451.2
+                  ],
+                  [
+                    0.584,
+                    455.9
+                  ],
+                  [
+                    0.6,
+                    459.8
+                  ],
+                  [
+                    0.616,
+                    462.9
+                  ],
+                  [
+                    0.634,
+                    465.5
+                  ],
+                  [
+                    0.65,
+                    467.6
+                  ],
+                  [
+                    0.667,
+                    469.6
+                  ],
+                  [
+                    0.683,
+                    470.2
+                  ],
+                  [
+                    0.701,
+                    469.8
+                  ],
+                  [
+                    0.717,
+                    469
+                  ],
+                  [
+                    0.733,
+                    468
+                  ],
+                  [
+                    0.75,
+                    466.8
+                  ],
+                  [
+                    0.766,
+                    464.4
+                  ],
+                  [
+                    0.784,
+                    460.8
+                  ],
+                  [
+                    0.8,
+                    456.7
+                  ],
+                  [
+                    0.816,
+                    451.6
+                  ],
+                  [
+                    0.834,
+                    445
+                  ],
+                  [
+                    0.85,
+                    437.6
+                  ],
+                  [
+                    0.867,
+                    428.1
+                  ],
+                  [
+                    0.883,
+                    419.1
+                  ],
+                  [
+                    0.901,
+                    409.4
+                  ],
+                  [
+                    0.917,
+                    400.6
+                  ],
+                  [
+                    0.933,
+                    391.2
+                  ],
+                  [
+                    0.95,
+                    381.6
+                  ],
+                  [
+                    0.966,
+                    373.9
+                  ],
+                  [
+                    0.984,
+                    366.8
+                  ],
+                  [
+                    1,
+                    362.6
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "text": "",
+            "visual": {
+              "kind": "terrain",
+              "view": "profile",
+              "interval": 50,
+              "profile": {
+                "ymin": 200,
+                "ymax": 600,
+                "startLabel": "S",
+                "endLabel": "F",
+                "samples": [
+                  [
+                    0,
+                    445.3
+                  ],
+                  [
+                    0.018,
+                    443.6
+                  ],
+                  [
+                    0.033,
+                    441.2
+                  ],
+                  [
+                    0.051,
+                    437.5
+                  ],
+                  [
+                    0.067,
+                    433.3
+                  ],
+                  [
+                    0.084,
+                    427.1
+                  ],
+                  [
+                    0.1,
+                    419.6
+                  ],
+                  [
+                    0.117,
+                    409.4
+                  ],
+                  [
+                    0.133,
+                    398.1
+                  ],
+                  [
+                    0.151,
+                    382.2
+                  ],
+                  [
+                    0.166,
+                    365.7
+                  ],
+                  [
+                    0.184,
+                    346.8
+                  ],
+                  [
+                    0.2,
+                    330.2
+                  ],
+                  [
+                    0.217,
+                    312.3
+                  ],
+                  [
+                    0.233,
+                    296.9
+                  ],
+                  [
+                    0.25,
+                    282.4
+                  ],
+                  [
+                    0.266,
+                    273.2
+                  ],
+                  [
+                    0.284,
+                    268.1
+                  ],
+                  [
+                    0.299,
+                    269.1
+                  ],
+                  [
+                    0.317,
+                    276
+                  ],
+                  [
+                    0.333,
+                    287.2
+                  ],
+                  [
+                    0.35,
+                    304
+                  ],
+                  [
+                    0.366,
+                    321.9
+                  ],
+                  [
+                    0.384,
+                    343.9
+                  ],
+                  [
+                    0.399,
+                    364.4
+                  ],
+                  [
+                    0.417,
+                    386.2
+                  ],
+                  [
+                    0.433,
+                    403.8
+                  ],
+                  [
+                    0.45,
+                    421.7
+                  ],
+                  [
+                    0.466,
+                    436.4
+                  ],
+                  [
+                    0.483,
+                    451
+                  ],
+                  [
+                    0.501,
+                    463.9
+                  ],
+                  [
+                    0.517,
+                    474.5
+                  ],
+                  [
+                    0.534,
+                    485.3
+                  ],
+                  [
+                    0.55,
+                    494
+                  ],
+                  [
+                    0.567,
+                    502.9
+                  ],
+                  [
+                    0.583,
+                    510.4
+                  ],
+                  [
+                    0.601,
+                    517.6
+                  ],
+                  [
+                    0.616,
+                    523
+                  ],
+                  [
+                    0.634,
+                    527.7
+                  ],
+                  [
+                    0.65,
+                    531
+                  ],
+                  [
+                    0.667,
+                    533.6
+                  ],
+                  [
+                    0.683,
+                    534.8
+                  ],
+                  [
+                    0.701,
+                    534
+                  ],
+                  [
+                    0.716,
+                    531.3
+                  ],
+                  [
+                    0.734,
+                    526.8
+                  ],
+                  [
+                    0.75,
+                    521.4
+                  ],
+                  [
+                    0.767,
+                    514.1
+                  ],
+                  [
+                    0.783,
+                    506.7
+                  ],
+                  [
+                    0.8,
+                    497.5
+                  ],
+                  [
+                    0.816,
+                    487.7
+                  ],
+                  [
+                    0.834,
+                    475.1
+                  ],
+                  [
+                    0.849,
+                    462.4
+                  ],
+                  [
+                    0.867,
+                    447
+                  ],
+                  [
+                    0.883,
+                    432.8
+                  ],
+                  [
+                    0.9,
+                    418.3
+                  ],
+                  [
+                    0.916,
+                    406.7
+                  ],
+                  [
+                    0.933,
+                    395
+                  ],
+                  [
+                    0.949,
+                    384.8
+                  ],
+                  [
+                    0.967,
+                    374.8
+                  ],
+                  [
+                    0.982,
+                    367.9
+                  ],
+                  [
+                    1,
+                    362.6
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "text": "",
+            "visual": {
+              "kind": "terrain",
+              "view": "profile",
+              "interval": 50,
+              "profile": {
+                "ymin": 200,
+                "ymax": 600,
+                "startLabel": "S",
+                "endLabel": "F",
+                "samples": [
+                  [
+                    0,
+                    445.3
+                  ],
+                  [
+                    0.018,
+                    443.6
+                  ],
+                  [
+                    0.033,
+                    441.2
+                  ],
+                  [
+                    0.051,
+                    437.5
+                  ],
+                  [
+                    0.067,
+                    433.3
+                  ],
+                  [
+                    0.084,
+                    427.1
+                  ],
+                  [
+                    0.1,
+                    419.6
+                  ],
+                  [
+                    0.117,
+                    409.4
+                  ],
+                  [
+                    0.133,
+                    398.1
+                  ],
+                  [
+                    0.151,
+                    382.2
+                  ],
+                  [
+                    0.166,
+                    365.7
+                  ],
+                  [
+                    0.184,
+                    346.8
+                  ],
+                  [
+                    0.2,
+                    330.2
+                  ],
+                  [
+                    0.217,
+                    312.3
+                  ],
+                  [
+                    0.233,
+                    296.9
+                  ],
+                  [
+                    0.25,
+                    282.4
+                  ],
+                  [
+                    0.266,
+                    273.2
+                  ],
+                  [
+                    0.284,
+                    268.1
+                  ],
+                  [
+                    0.299,
+                    269.1
+                  ],
+                  [
+                    0.317,
+                    276.1
+                  ],
+                  [
+                    0.333,
+                    287.2
+                  ],
+                  [
+                    0.35,
+                    304.1
+                  ],
+                  [
+                    0.366,
+                    322.1
+                  ],
+                  [
+                    0.384,
+                    344.1
+                  ],
+                  [
+                    0.399,
+                    364.8
+                  ],
+                  [
+                    0.417,
+                    386.9
+                  ],
+                  [
+                    0.433,
+                    405
+                  ],
+                  [
+                    0.45,
+                    423.6
+                  ],
+                  [
+                    0.466,
+                    439.2
+                  ],
+                  [
+                    0.483,
+                    455.2
+                  ],
+                  [
+                    0.501,
+                    470
+                  ],
+                  [
+                    0.517,
+                    482.7
+                  ],
+                  [
+                    0.534,
+                    496.4
+                  ],
+                  [
+                    0.55,
+                    508.3
+                  ],
+                  [
+                    0.567,
+                    521.2
+                  ],
+                  [
+                    0.583,
+                    532.6
+                  ],
+                  [
+                    0.601,
+                    544.4
+                  ],
+                  [
+                    0.616,
+                    554
+                  ],
+                  [
+                    0.634,
+                    563.1
+                  ],
+                  [
+                    0.65,
+                    569.8
+                  ],
+                  [
+                    0.667,
+                    575.3
+                  ],
+                  [
+                    0.683,
+                    578.2
+                  ],
+                  [
+                    0.701,
+                    578
+                  ],
+                  [
+                    0.716,
+                    574.7
+                  ],
+                  [
+                    0.734,
+                    568.3
+                  ],
+                  [
+                    0.75,
+                    560.3
+                  ],
+                  [
+                    0.767,
+                    549.3
+                  ],
+                  [
+                    0.783,
+                    537.9
+                  ],
+                  [
+                    0.8,
+                    524.1
+                  ],
+                  [
+                    0.816,
+                    510.1
+                  ],
+                  [
+                    0.834,
+                    493.1
+                  ],
+                  [
+                    0.849,
+                    476.9
+                  ],
+                  [
+                    0.867,
+                    457.9
+                  ],
+                  [
+                    0.883,
+                    441.1
+                  ],
+                  [
+                    0.9,
+                    424.2
+                  ],
+                  [
+                    0.916,
+                    411
+                  ],
+                  [
+                    0.933,
+                    397.9
+                  ],
+                  [
+                    0.949,
+                    386.8
+                  ],
+                  [
+                    0.967,
+                    376.1
+                  ],
+                  [
+                    0.982,
+                    368.8
+                  ],
+                  [
+                    1,
+                    363.1
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "text": "",
+            "visual": {
+              "kind": "terrain",
+              "view": "profile",
+              "interval": 50,
+              "profile": {
+                "ymin": 200,
+                "ymax": 600,
+                "startLabel": "S",
+                "endLabel": "F",
+                "samples": [
+                  [
+                    0,
+                    362.6
+                  ],
+                  [
+                    0.018,
+                    367.9
+                  ],
+                  [
+                    0.033,
+                    374.8
+                  ],
+                  [
+                    0.051,
+                    384.8
+                  ],
+                  [
+                    0.067,
+                    395
+                  ],
+                  [
+                    0.084,
+                    406.7
+                  ],
+                  [
+                    0.1,
+                    418.3
+                  ],
+                  [
+                    0.117,
+                    432.8
+                  ],
+                  [
+                    0.133,
+                    447
+                  ],
+                  [
+                    0.151,
+                    462.4
+                  ],
+                  [
+                    0.166,
+                    475.1
+                  ],
+                  [
+                    0.184,
+                    487.7
+                  ],
+                  [
+                    0.2,
+                    497.5
+                  ],
+                  [
+                    0.217,
+                    506.7
+                  ],
+                  [
+                    0.233,
+                    514.1
+                  ],
+                  [
+                    0.25,
+                    521.4
+                  ],
+                  [
+                    0.266,
+                    526.8
+                  ],
+                  [
+                    0.284,
+                    531.3
+                  ],
+                  [
+                    0.299,
+                    534
+                  ],
+                  [
+                    0.317,
+                    534.8
+                  ],
+                  [
+                    0.333,
+                    533.6
+                  ],
+                  [
+                    0.35,
+                    531
+                  ],
+                  [
+                    0.366,
+                    527.7
+                  ],
+                  [
+                    0.384,
+                    523
+                  ],
+                  [
+                    0.399,
+                    517.6
+                  ],
+                  [
+                    0.417,
+                    510.4
+                  ],
+                  [
+                    0.433,
+                    502.9
+                  ],
+                  [
+                    0.45,
+                    494
+                  ],
+                  [
+                    0.466,
+                    485.3
+                  ],
+                  [
+                    0.483,
+                    474.5
+                  ],
+                  [
+                    0.501,
+                    462.7
+                  ],
+                  [
+                    0.517,
+                    451
+                  ],
+                  [
+                    0.534,
+                    436.4
+                  ],
+                  [
+                    0.55,
+                    421.7
+                  ],
+                  [
+                    0.567,
+                    403.8
+                  ],
+                  [
+                    0.583,
+                    386.2
+                  ],
+                  [
+                    0.601,
+                    364.4
+                  ],
+                  [
+                    0.616,
+                    343.9
+                  ],
+                  [
+                    0.634,
+                    321.9
+                  ],
+                  [
+                    0.65,
+                    304
+                  ],
+                  [
+                    0.667,
+                    287.2
+                  ],
+                  [
+                    0.683,
+                    276
+                  ],
+                  [
+                    0.701,
+                    269.1
+                  ],
+                  [
+                    0.716,
+                    268.1
+                  ],
+                  [
+                    0.734,
+                    273.2
+                  ],
+                  [
+                    0.75,
+                    282.4
+                  ],
+                  [
+                    0.767,
+                    296.9
+                  ],
+                  [
+                    0.783,
+                    312.3
+                  ],
+                  [
+                    0.8,
+                    330.2
+                  ],
+                  [
+                    0.816,
+                    346.8
+                  ],
+                  [
+                    0.834,
+                    365.7
+                  ],
+                  [
+                    0.849,
+                    382.2
+                  ],
+                  [
+                    0.867,
+                    398.1
+                  ],
+                  [
+                    0.883,
+                    409.4
+                  ],
+                  [
+                    0.9,
+                    419.6
+                  ],
+                  [
+                    0.916,
+                    427.1
+                  ],
+                  [
+                    0.933,
+                    433.3
+                  ],
+                  [
+                    0.949,
+                    437.5
+                  ],
+                  [
+                    0.967,
+                    441.2
+                  ],
+                  [
+                    0.982,
+                    443.6
+                  ],
+                  [
+                    1,
+                    445.3
+                  ]
+                ]
+              }
+            }
+          }
+        ],
+        "answer": "B",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 425,
+            "tilt": [
+              -0.015,
+              0
+            ],
+            "features": [
+              {
+                "type": "valley",
+                "path": [
+                  [
+                    1150,
+                    150
+                  ],
+                  [
+                    1200,
+                    1100
+                  ],
+                  [
+                    1300,
+                    2050
+                  ]
+                ],
+                "h": [
+                  140,
+                  170,
+                  150
+                ],
+                "w": 260
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2350,
+                  1050
+                ],
+                "h": 120,
+                "r": [
+                  420,
+                  420,
+                  560,
+                  560
+                ]
+              },
+              {
+                "type": "valley",
+                "path": [
+                  [
+                    3150,
+                    200
+                  ],
+                  [
+                    3200,
+                    1100
+                  ],
+                  [
+                    3250,
+                    2050
+                  ]
+                ],
+                "h": [
+                  50,
+                  55,
+                  50
+                ],
+                "w": 280
+              },
+              {
+                "type": "noise",
+                "amp": 6,
+                "scale": 460,
+                "seed": 23,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "marks": {
+            "points": [
+              {
+                "id": "S",
+                "kind": "start",
+                "x": 400,
+                "y": 1300,
+                "dir": [
+                  -0.9,
+                  0.9
+                ]
+              },
+              {
+                "id": "F",
+                "x": 3200,
+                "y": 1250,
+                "dir": [
+                  0.9,
+                  -0.9
+                ]
+              }
+            ],
+            "routes": [
+              {
+                "id": "S–F",
+                "style": 1,
+                "via": [
+                  [
+                    400,
+                    1300
+                  ],
+                  [
+                    850,
+                    1220
+                  ],
+                  [
+                    1200,
+                    1100
+                  ],
+                  [
+                    1750,
+                    1080
+                  ],
+                  [
+                    2350,
+                    1050
+                  ],
+                  [
+                    2850,
+                    1150
+                  ],
+                  [
+                    3200,
+                    1250
+                  ]
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "y5",
+        "prompt": "No height limit applies. Which route from S to F has the least counted climbing?",
+        "options": [
+          "Route A",
+          "Route B",
+          "Route C",
+          "Route D"
+        ],
+        "answer": "A",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 375,
+            "features": [
+              {
+                "type": "hill",
+                "at": [
+                  1450,
+                  550
+                ],
+                "h": 152,
+                "r": [
+                  420,
+                  420,
+                  270,
+                  270
+                ]
+              },
+              {
+                "type": "basin",
+                "at": [
+                  1520,
+                  1220
+                ],
+                "h": 158,
+                "r": 235
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2220,
+                  860
+                ],
+                "h": 84,
+                "r": 220
+              },
+              {
+                "type": "basin",
+                "at": [
+                  1300,
+                  1720
+                ],
+                "h": 95,
+                "r": 185
+              },
+              {
+                "type": "hill",
+                "at": [
+                  1840,
+                  1620
+                ],
+                "h": 52,
+                "r": 165
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2280,
+                  1460
+                ],
+                "h": 78,
+                "r": 185
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2620,
+                  1200
+                ],
+                "h": 52,
+                "r": 165
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2860,
+                  900
+                ],
+                "h": 95,
+                "r": 180
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2200,
+                  1940
+                ],
+                "h": 205,
+                "r": 245
+              },
+              {
+                "type": "hill",
+                "at": [
+                  3050,
+                  1420
+                ],
+                "h": 95,
+                "r": 225
+              },
+              {
+                "type": "noise",
+                "amp": 5,
+                "scale": 480,
+                "seed": 71,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "marks": {
+            "points": [
+              {
+                "id": "S",
+                "kind": "start",
+                "x": 420,
+                "y": 1820,
+                "dir": [
+                  -0.9,
+                  0.7
+                ]
+              },
+              {
+                "id": "F",
+                "x": 3180,
+                "y": 380,
+                "dir": [
+                  0.9,
+                  -0.7
+                ]
+              }
+            ],
+            "routes": [
+              {
+                "id": "A",
+                "style": 1,
+                "via": [
+                  [
+                    420,
+                    1820
+                  ],
+                  [
+                    720,
+                    1120
+                  ],
+                  [
+                    1050,
+                    740
+                  ],
+                  [
+                    1450,
+                    550
+                  ],
+                  [
+                    2100,
+                    440
+                  ],
+                  [
+                    2700,
+                    400
+                  ],
+                  [
+                    3180,
+                    380
+                  ]
+                ],
+                "labelAt": 0.46
+              },
+              {
+                "id": "B",
+                "style": 2,
+                "via": [
+                  [
+                    420,
+                    1820
+                  ],
+                  [
+                    980,
+                    1520
+                  ],
+                  [
+                    1520,
+                    1220
+                  ],
+                  [
+                    1880,
+                    1040
+                  ],
+                  [
+                    2220,
+                    860
+                  ],
+                  [
+                    2700,
+                    620
+                  ],
+                  [
+                    3180,
+                    380
+                  ]
+                ],
+                "labelAt": 0.48
+              },
+              {
+                "id": "C",
+                "style": 3,
+                "via": [
+                  [
+                    420,
+                    1820
+                  ],
+                  [
+                    880,
+                    1820
+                  ],
+                  [
+                    1300,
+                    1720
+                  ],
+                  [
+                    1840,
+                    1620
+                  ],
+                  [
+                    2280,
+                    1460
+                  ],
+                  [
+                    2620,
+                    1200
+                  ],
+                  [
+                    2860,
+                    900
+                  ],
+                  [
+                    3180,
+                    380
+                  ]
+                ],
+                "labelAt": 0.5
+              },
+              {
+                "id": "D",
+                "style": 4,
+                "via": [
+                  [
+                    420,
+                    1820
+                  ],
+                  [
+                    1020,
+                    2080
+                  ],
+                  [
+                    1650,
+                    2080
+                  ],
+                  [
+                    2200,
+                    1940
+                  ],
+                  [
+                    2780,
+                    1760
+                  ],
+                  [
+                    3050,
+                    1420
+                  ],
+                  [
+                    3220,
+                    900
+                  ],
+                  [
+                    3180,
+                    380
+                  ]
+                ],
+                "labelAt": 0.52
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "y6",
+        "prompt": "Which marked point sits on a ridge?",
+        "options": [
+          "Point A",
+          "Point B",
+          "Point C",
+          "Point D"
+        ],
+        "answer": "D",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 220,
+            "tilt": [
+              0,
+              0.04
+            ],
+            "features": [
+              {
+                "type": "hill",
+                "at": [
+                  1750,
+                  1450
+                ],
+                "h": 452,
+                "r": [
+                  880,
+                  820,
+                  780,
+                  560
+                ],
+                "p": 0.95
+              },
+              {
+                "type": "valley",
+                "path": [
+                  [
+                    1420,
+                    1220
+                  ],
+                  [
+                    1040,
+                    860
+                  ],
+                  [
+                    640,
+                    480
+                  ]
+                ],
+                "h": [
+                  165,
+                  165,
+                  120
+                ],
+                "w": 155
+              },
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    2040,
+                    1220
+                  ],
+                  [
+                    2500,
+                    860
+                  ],
+                  [
+                    2980,
+                    520
+                  ]
+                ],
+                "h": [
+                  165,
+                  155,
+                  115
+                ],
+                "w": 155
+              },
+              {
+                "type": "noise",
+                "amp": 5,
+                "scale": 480,
+                "seed": 66,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "marks": {
+            "points": [
+              {
+                "id": "A",
+                "x": 1820,
+                "y": 680,
+                "dir": [
+                  0.9,
+                  -0.7
+                ]
+              },
+              {
+                "id": "B",
+                "x": 1040,
+                "y": 860,
+                "dir": [
+                  -0.9,
+                  -0.7
+                ]
+              },
+              {
+                "id": "C",
+                "x": 2013,
+                "y": 1248,
+                "dir": [
+                  0.9,
+                  0.8
+                ]
+              },
+              {
+                "id": "D",
+                "x": 2500,
+                "y": 860,
+                "dir": [
+                  0.9,
+                  -0.7
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "y7",
+        "prompt": "This 3D model (seen from south) has one error against the map. What is it?",
+        "options": [
+          "Valley shown as ridge",
+          "Ridge shown as valley",
+          "Steep & gentle swapped",
+          "Lake on wrong side"
+        ],
+        "answer": "B",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 140,
+            "tilt": [
+              0.02,
+              0.02
+            ],
+            "features": [
+              {
+                "type": "hill",
+                "at": [
+                  1500,
+                  1050
+                ],
+                "h": 380,
+                "r": 600
+              },
+              {
+                "type": "hill",
+                "at": [
+                  2550,
+                  950
+                ],
+                "h": 420,
+                "r": [
+                  560,
+                  760,
+                  560,
+                  640
+                ]
+              },
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    2450,
+                    1150
+                  ],
+                  [
+                    2300,
+                    1600
+                  ],
+                  [
+                    2150,
+                    2250
+                  ]
+                ],
+                "h": [
+                  180,
+                  160,
+                  100
+                ],
+                "w": 160
+              },
+              {
+                "type": "basin",
+                "at": [
+                  500,
+                  450
+                ],
+                "h": 110,
+                "r": 240
+              },
+              {
+                "type": "noise",
+                "amp": 8,
+                "scale": 460,
+                "seed": 22,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "recon",
+          "lakes": [
+            {
+              "id": "L",
+              "name": "Lake",
+              "depth": 28,
+              "at": [
+                500,
+                450
+              ]
+            }
+          ],
+          "recon": {
+            "camera": {
+              "az": -18,
+              "tilt": 62,
+              "exag": 1.1
+            },
+            "model": {
+              "kind": "terrain",
+              "size": [
+                3600,
+                2200
+              ],
+              "interval": 50,
+              "relief": {
+                "base": 140,
+                "tilt": [
+                  0.02,
+                  0.02
+                ],
+                "features": [
+                  {
+                    "type": "hill",
+                    "at": [
+                      1500,
+                      1050
+                    ],
+                    "h": 380,
+                    "r": 600
+                  },
+                  {
+                    "type": "hill",
+                    "at": [
+                      2550,
+                      950
+                    ],
+                    "h": 420,
+                    "r": [
+                      560,
+                      760,
+                      560,
+                      640
+                    ]
+                  },
+                  {
+                    "type": "valley",
+                    "path": [
+                      [
+                        2450,
+                        1150
+                      ],
+                      [
+                        2300,
+                        1600
+                      ],
+                      [
+                        2150,
+                        2250
+                      ]
+                    ],
+                    "h": [
+                      180,
+                      160,
+                      100
+                    ],
+                    "w": 160
+                  },
+                  {
+                    "type": "basin",
+                    "at": [
+                      500,
+                      450
+                    ],
+                    "h": 110,
+                    "r": 240
+                  },
+                  {
+                    "type": "noise",
+                    "amp": 8,
+                    "scale": 460,
+                    "seed": 22,
+                    "oct": 3
+                  }
+                ]
+              },
+              "view": "relief",
+              "lakes": [
+                {
+                  "id": "L",
+                  "name": "Lake",
+                  "depth": 28,
+                  "at": [
+                    500,
+                    450
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "y8",
+        "prompt": "Rain from only one marked site flows into Lake L. Which site drains to Lake L?",
+        "options": [
+          "Site A",
+          "Site B",
+          "Site C",
+          "Site D"
+        ],
+        "answer": "C",
+        "visual": {
+          "kind": "terrain",
+          "size": [
+            3600,
+            2200
+          ],
+          "interval": 50,
+          "relief": {
+            "base": 380,
+            "tilt": [
+              0.055,
+              -0.02
+            ],
+            "features": [
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    550,
+                    820
+                  ],
+                  [
+                    1380,
+                    740
+                  ],
+                  [
+                    2180,
+                    620
+                  ]
+                ],
+                "h": [
+                  165,
+                  195,
+                  175
+                ],
+                "w": 220
+              },
+              {
+                "type": "ridge",
+                "path": [
+                  [
+                    920,
+                    1960
+                  ],
+                  [
+                    1850,
+                    1780
+                  ],
+                  [
+                    2950,
+                    1680
+                  ]
+                ],
+                "h": [
+                  165,
+                  190,
+                  165
+                ],
+                "w": 220
+              },
+              {
+                "type": "valley",
+                "path": [
+                  [
+                    2950,
+                    1080
+                  ],
+                  [
+                    2120,
+                    1180
+                  ],
+                  [
+                    1420,
+                    1340
+                  ],
+                  [
+                    760,
+                    1520
+                  ]
+                ],
+                "h": [
+                  45,
+                  90,
+                  105,
+                  100
+                ],
+                "w": 215
+              },
+              {
+                "type": "basin",
+                "at": [
+                  740,
+                  1540
+                ],
+                "h": 170,
+                "r": 230
+              },
+              {
+                "type": "basin",
+                "at": [
+                  2850,
+                  480
+                ],
+                "h": 175,
+                "r": 225
+              },
+              {
+                "type": "noise",
+                "amp": 5,
+                "scale": 480,
+                "seed": 88,
+                "oct": 3
+              }
+            ]
+          },
+          "view": "map",
+          "lakes": [
+            {
+              "id": "L",
+              "name": "Lake L",
+              "depth": 28,
+              "at": [
+                740,
+                1540
+              ]
+            },
+            {
+              "id": "M",
+              "name": "Lake M",
+              "depth": 28,
+              "at": [
+                2850,
+                480
+              ]
+            }
+          ],
+          "marks": {
+            "points": [
+              {
+                "id": "A",
+                "kind": "drop",
+                "x": 1480,
+                "y": 500,
+                "dir": [
+                  -0.9,
+                  -0.7
+                ]
+              },
+              {
+                "id": "B",
+                "kind": "drop",
+                "x": 1520,
+                "y": 2020,
+                "dir": [
+                  0.9,
+                  -0.8
+                ]
+              },
+              {
+                "id": "C",
+                "kind": "drop",
+                "x": 2620,
+                "y": 1140,
+                "dir": [
+                  0.9,
+                  -0.7
+                ]
+              },
+              {
+                "id": "D",
+                "kind": "drop",
+                "x": 2380,
+                "y": 450,
+                "dir": [
+                  -0.9,
+                  -0.7
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "training": [
+    {
+      "id": "p1",
+      "title": "Over the ridge",
+      "statement": "A walking group is going from the car park S to the hut H. Rule 1: never cross the 600 m line. Rule 2: of the routes keeping Rule 1, take the one with the least counted climbing (+50 m per contour line crossed going uphill; downhill crossings add nothing).",
+      "visual": {
+        "kind": "terrain",
+        "size": [
+          4000,
+          2500
+        ],
+        "interval": 50,
+        "relief": {
+          "base": 478,
+          "features": [
+            {
+              "type": "ridge",
+              "path": [
+                [
+                  2250,
+                  1250
+                ],
+                [
+                  2680,
+                  1220
+                ],
+                [
+                  3350,
+                  1180
+                ],
+                [
+                  3900,
+                  1200
+                ]
+              ],
+              "h": [
+                110,
+                142,
+                220,
+                180
+              ],
+              "w": 280
+            },
+            {
+              "type": "hill",
+              "at": [
+                3250,
+                1180
+              ],
+              "h": 110,
+              "r": 340
+            },
+            {
+              "type": "basin",
+              "at": [
+                1650,
+                1800
+              ],
+              "h": 155,
+              "r": 340
+            },
+            {
+              "type": "hill",
+              "at": [
+                1620,
+                1100
+              ],
+              "h": 92,
+              "r": 260
+            },
+            {
+              "type": "basin",
+              "at": [
+                1080,
+                2000
+              ],
+              "h": 108,
+              "r": 220
+            },
+            {
+              "type": "hill",
+              "at": [
+                620,
+                1700
+              ],
+              "h": 52,
+              "r": 210
+            },
+            {
+              "type": "basin",
+              "at": [
+                480,
+                1240
+              ],
+              "h": 108,
+              "r": 220
+            },
+            {
+              "type": "hill",
+              "at": [
+                680,
+                800
+              ],
+              "h": 52,
+              "r": 210
+            },
+            {
+              "type": "basin",
+              "at": [
+                1180,
+                450
+              ],
+              "h": 108,
+              "r": 220
+            },
+            {
+              "type": "hill",
+              "at": [
+                1760,
+                320
+              ],
+              "h": 52,
+              "r": 210
+            },
+            {
+              "type": "noise",
+              "amp": 6,
+              "scale": 520,
+              "seed": 31,
+              "oct": 3
+            }
+          ]
+        },
+        "view": "map",
+        "marks": {
+          "points": [
+            {
+              "id": "S",
+              "kind": "start",
+              "x": 2500,
+              "y": 2320,
+              "dir": [
+                1,
+                -0.3
+              ]
+            },
+            {
+              "id": "H",
+              "x": 2500,
+              "y": 180,
+              "dir": [
+                1,
+                0.5
+              ]
+            }
+          ],
+          "routes": [
+            {
+              "id": "A",
+              "style": 1,
+              "via": [
+                [
+                  2500,
+                  2320
+                ],
+                [
+                  2620,
+                  1750
+                ],
+                [
+                  2680,
+                  1220
+                ],
+                [
+                  2620,
+                  680
+                ],
+                [
+                  2500,
+                  180
+                ]
+              ],
+              "labelAt": 0.34
+            },
+            {
+              "id": "B",
+              "style": 2,
+              "via": [
+                [
+                  2500,
+                  2320
+                ],
+                [
+                  2020,
+                  2080
+                ],
+                [
+                  1650,
+                  1800
+                ],
+                [
+                  1580,
+                  1450
+                ],
+                [
+                  1620,
+                  1100
+                ],
+                [
+                  1900,
+                  640
+                ],
+                [
+                  2500,
+                  180
+                ]
+              ],
+              "labelAt": 0.44
+            },
+            {
+              "id": "C",
+              "style": 3,
+              "via": [
+                [
+                  2500,
+                  2320
+                ],
+                [
+                  1750,
+                  2240
+                ],
+                [
+                  1080,
+                  2000
+                ],
+                [
+                  620,
+                  1700
+                ],
+                [
+                  480,
+                  1240
+                ],
+                [
+                  680,
+                  800
+                ],
+                [
+                  1180,
+                  450
+                ],
+                [
+                  1760,
+                  320
+                ],
+                [
+                  2500,
+                  180
+                ]
+              ],
+              "labelAt": 0.5
+            }
+          ]
+        },
+        "limit": 600
+      },
+      "questions": [
+        {
+          "id": "p1q1",
+          "prompt": "Which routes keep Rule 1 (never cross the 600 m line)?",
+          "options": [
+            "A and B",
+            "B and C",
+            "A and C",
+            "All three"
+          ],
+          "answer": "B"
+        },
+        {
+          "id": "p1q2",
+          "prompt": "Which route should the group take, and why?",
+          "options": [
+            "Route A: it climbs the fewest lines overall",
+            "Route B: of the routes below 600 m, it climbs the fewest lines",
+            "Route C: of the routes below 600 m, it climbs the fewest lines",
+            "Route C: it stays lowest and never crosses the 550 m line"
+          ],
+          "answer": "B"
+        }
+      ],
+      "hints": {
+        "1": {
+          "text": "Start with Rule 1 and the 600 m contour, outlined on the map. Check which routes cross into the ground above 600 m before comparing how much each route climbs.",
+          "focus": [
+            "line:600"
+          ]
+        },
+        "2": {
+          "text": "Apply the two rules in order:\n1. Check the height limit first: eliminate any route that crosses the limit contour toward higher numbers.\n2. Trace each remaining route from start to finish in travel order.\n3. Count +50 m each time a route crosses a contour line toward a higher number (uphill). Crossings toward a lower number (downhill) add 0 m. If a route dips and climbs back across the same line, count the uphill crossing again.\n4. Among the routes that kept Rule 1, pick the smallest uphill total — even if another route has a lower highest point.\nGeneral diagram (not this exercise): the path stays below the 250 m limit, crosses 100, 150, and 200 going uphill (+50 m each = 150 m), then recrosses 200 going downhill (+0 m).",
+          "visual": {
+            "kind": "terrain",
+            "view": "method",
+            "method": "method-climb"
+          },
+          "play": "method-climb"
+        },
+        "3": {
+          "text": "On this different landscape, three paths (P, Q, R) run from X to Y under a 350 m limit, choosing the least counted climbing among routes below 350 m.\n1. Path P crosses the 350 m line and is ruled out first, even though it climbs only 2 lines (100 m) and is shortest.\n2. Paths Q and R both stay below 350 m.\n3. Path Q stays below 300 m, but dips three times and climbs 6 lines (300 m).\n4. Path R climbs 3 lines (150 m), so R wins even though it is the longest path.\nWorked example on a different terrain: yellow dots = uphill crossings (+50 m); grey dots = downhill crossings (+0 m); red dot = breaks 350 m limit.",
+          "visual": {
+            "kind": "terrain",
+            "size": [
+              3000,
+              2000
+            ],
+            "interval": 50,
+            "relief": {
+              "base": 275,
+              "features": [
+                {
+                  "type": "hill",
+                  "at": [
+                    1500,
+                    960
+                  ],
+                  "h": 112,
+                  "r": [
+                    400,
+                    400,
+                    290,
+                    290
+                  ]
+                },
+                {
+                  "type": "basin",
+                  "at": [
+                    860,
+                    1480
+                  ],
+                  "h": 105,
+                  "r": 180
+                },
+                {
+                  "type": "hill",
+                  "at": [
+                    1180,
+                    1520
+                  ],
+                  "h": 18,
+                  "r": 170
+                },
+                {
+                  "type": "basin",
+                  "at": [
+                    1500,
+                    1720
+                  ],
+                  "h": 105,
+                  "r": 180
+                },
+                {
+                  "type": "hill",
+                  "at": [
+                    1820,
+                    1520
+                  ],
+                  "h": 18,
+                  "r": 170
+                },
+                {
+                  "type": "basin",
+                  "at": [
+                    2140,
+                    1480
+                  ],
+                  "h": 105,
+                  "r": 180
+                },
+                {
+                  "type": "basin",
+                  "at": [
+                    950,
+                    400
+                  ],
+                  "h": 105,
+                  "r": 280
+                },
+                {
+                  "type": "hill",
+                  "at": [
+                    2000,
+                    350
+                  ],
+                  "h": 52,
+                  "r": 280
+                },
+                {
+                  "type": "noise",
+                  "amp": 5,
+                  "scale": 450,
+                  "seed": 41,
+                  "oct": 3
+                }
+              ]
+            },
+            "view": "map",
+            "marks": {
+              "points": [
+                {
+                  "id": "X",
+                  "kind": "start",
+                  "x": 320,
+                  "y": 1050,
+                  "dir": [
+                    -0.8,
+                    -0.9
+                  ]
+                },
+                {
+                  "id": "Y",
+                  "x": 2680,
+                  "y": 1050,
+                  "dir": [
+                    0.8,
+                    -0.9
+                  ]
+                }
+              ],
+              "routes": [
+                {
+                  "id": "P",
+                  "style": 1,
+                  "via": [
+                    [
+                      320,
+                      1050
+                    ],
+                    [
+                      1000,
+                      990
+                    ],
+                    [
+                      1500,
+                      960
+                    ],
+                    [
+                      2000,
+                      990
+                    ],
+                    [
+                      2680,
+                      1050
+                    ]
+                  ],
+                  "labelAt": 0.35
+                },
+                {
+                  "id": "Q",
+                  "style": 2,
+                  "via": [
+                    [
+                      320,
+                      1050
+                    ],
+                    [
+                      600,
+                      1340
+                    ],
+                    [
+                      860,
+                      1480
+                    ],
+                    [
+                      1180,
+                      1520
+                    ],
+                    [
+                      1500,
+                      1720
+                    ],
+                    [
+                      1820,
+                      1520
+                    ],
+                    [
+                      2140,
+                      1480
+                    ],
+                    [
+                      2420,
+                      1340
+                    ],
+                    [
+                      2680,
+                      1050
+                    ]
+                  ],
+                  "labelAt": 0.5
+                },
+                {
+                  "id": "R",
+                  "style": 3,
+                  "via": [
+                    [
+                      320,
+                      1050
+                    ],
+                    [
+                      520,
+                      560
+                    ],
+                    [
+                      950,
+                      400
+                    ],
+                    [
+                      1500,
+                      320
+                    ],
+                    [
+                      2000,
+                      380
+                    ],
+                    [
+                      2480,
+                      580
+                    ],
+                    [
+                      2680,
+                      1050
+                    ]
+                  ],
+                  "labelAt": 0.48
+                }
+              ]
+            },
+            "limit": 350
+          },
+          "play": "routes"
+        },
+        "4": {
+          "text": "Here is the complete working from S to H under the 600 m limit and counted-climbing rule:\n1. Rule 1: Route A crosses the 600 m line over the eastern ridge, so A is eliminated even though it climbs only 3 lines (150 m) and is shortest.\n2. Routes B and C stay below 600 m. First answer: B and C.\n3. Rule 2: Route B dips into the valley once and crosses 5 lines going uphill (250 m).\n4. Route C stays below 550 m, but dips and climbs repeatedly for 10 lines going uphill (500 m).\n5. Second answer: Route B, because of the routes below 600 m it climbs the fewest lines.\nPlaying on the exercise map: step through 1 (Route A), 2 (Route B), and 3 (Route C). Yellow dots = uphill (+50 m); grey dots = downhill (+0 m); red dot = breaks 600 m.",
+          "play": "routes"
+        }
+      }
+    },
+    {
+      "id": "p2",
+      "title": "Where the spring goes",
+      "statement": "A spring rises at W on the upper hillside. No stream is drawn on this map: follow the water as it runs downhill over the ground.",
+      "visual": {
+        "kind": "terrain",
+        "size": [
+          4000,
+          2500
+        ],
+        "interval": 50,
+        "relief": {
+          "base": 460,
+          "tilt": [
+            0,
+            -0.09
+          ],
+          "features": [
+            {
+              "type": "valley",
+              "path": [
+                [
+                  1100,
+                  -100
+                ],
+                [
+                  1300,
+                  700
+                ],
+                [
+                  1650,
+                  1350
+                ],
+                [
+                  1850,
+                  1800
+                ]
+              ],
+              "h": [
+                50,
+                95,
+                100,
+                70
+              ],
+              "w": 190
+            },
+            {
+              "type": "valley",
+              "path": [
+                [
+                  2900,
+                  -100
+                ],
+                [
+                  2600,
+                  700
+                ],
+                [
+                  2150,
+                  1350
+                ],
+                [
+                  1900,
+                  1800
+                ]
+              ],
+              "h": [
+                50,
+                95,
+                100,
+                70
+              ],
+              "w": 190
+            },
+            {
+              "type": "valley",
+              "path": [
+                [
+                  1850,
+                  1750
+                ],
+                [
+                  1900,
+                  2100
+                ],
+                [
+                  1950,
+                  2350
+                ]
+              ],
+              "h": [
+                70,
+                65,
+                45
+              ],
+              "w": 220
+            },
+            {
+              "type": "ridge",
+              "path": [
+                [
+                  3150,
+                  250
+                ],
+                [
+                  3200,
+                  1100
+                ],
+                [
+                  3120,
+                  1900
+                ],
+                [
+                  3050,
+                  2500
+                ]
+              ],
+              "h": [
+                140,
+                165,
+                150,
+                110
+              ],
+              "w": 230
+            },
+            {
+              "type": "ridge",
+              "path": [
+                [
+                  1050,
+                  250
+                ],
+                [
+                  1000,
+                  1100
+                ],
+                [
+                  1100,
+                  1900
+                ],
+                [
+                  1200,
+                  2500
+                ]
+              ],
+              "h": [
+                140,
+                175,
+                160,
+                120
+              ],
+              "w": 240
+            },
+            {
+              "type": "basin",
+              "at": [
+                1950,
+                2080
+              ],
+              "h": 60,
+              "r": 250
+            },
+            {
+              "type": "basin",
+              "at": [
+                3580,
+                1250
+              ],
+              "h": 100,
+              "r": 230
+            },
+            {
+              "type": "basin",
+              "at": [
+                460,
+                800
+              ],
+              "h": 420,
+              "r": 270
+            },
+            {
+              "type": "noise",
+              "amp": 7,
+              "scale": 500,
+              "seed": 32,
+              "oct": 3
+            }
+          ]
+        },
+        "view": "map",
+        "lakes": [
+          {
+            "id": "A",
+            "depth": 28,
+            "at": [
+              460,
+              800
+            ]
+          },
+          {
+            "id": "B",
+            "depth": 28,
+            "at": [
+              1950,
+              2080
+            ]
+          },
+          {
+            "id": "C",
+            "depth": 28,
+            "at": [
+              3580,
+              1250
+            ]
+          }
+        ],
+        "marks": {
+          "points": [
+            {
+              "id": "W",
+              "kind": "drop",
+              "x": 2880,
+              "y": 700,
+              "dir": [
+                0.9,
+                -0.9
+              ]
+            }
+          ]
+        },
+        "start": [
+          2880,
+          700
+        ]
+      },
+      "questions": [
+        {
+          "id": "p2q1",
+          "prompt": "In which direction does the water start to flow from W?",
+          "options": [
+            "North, towards the top of the map",
+            "East, towards the right",
+            "South, towards the bottom",
+            "West, towards the left"
+          ],
+          "answer": "D"
+        },
+        {
+          "id": "p2q2",
+          "prompt": "Where does the water end up?",
+          "options": [
+            "In Lake A",
+            "In Lake B",
+            "In Lake C",
+            "In none of them: it stops in a hollow on the way"
+          ],
+          "answer": "B"
+        }
+      ],
+      "hints": {
+        "1": {
+          "text": "Start right at W. The two contour lines on either side of W are outlined on the map — check which side drops to the lower number.",
+          "focus": [
+            "pt:W",
+            "line:500",
+            "line:550"
+          ]
+        },
+        "2": {
+          "text": "Follow downhill flow one contour line at a time:\n1. At the start, look at the neighbouring lines on both sides and head straight across the lower-numbered line (at a right angle).\n2. Turn as the contours curve, crossing each local line straight across toward lower numbers.\n3. Where contours form a V pointing uphill (toward higher numbers), you are in a valley: follow its floor downhill.\n4. Water never climbs over higher ground or a ridge (contours rising ahead or forming a V pointing downhill); it turns away rather than heading to a nearer or lower lake beyond the ridge.\nGeneral diagram (not this exercise): water crosses straight across each contour line (right-angle mark) toward lower numbers, follows the valley V downhill, and turns away from rising ground on a ridge.",
+          "visual": {
+            "kind": "terrain",
+            "view": "method",
+            "method": "method-flow"
+          },
+          "play": "method-flow"
+        },
+        "3": {
+          "text": "On this different landscape, rain falls at X with two lakes (M and N) nearby. Follow the water one contour line at a time:\n1. From X, the lower contour lies to the south-west, so the water starts in that direction.\n2. It crosses 8 lines, each straight across toward lower numbers, and turns into the valley.\n3. Following the valley floor brings the water to Lake M.\n4. Lake N is closer in a straight line, but a ridge lies between them so the water cannot cross into it.\nWorked example on a different terrain: blue path traces steepest downhill flow across 8 lines into Lake M.",
+          "visual": {
+            "kind": "terrain",
+            "size": [
+              3000,
+              2000
+            ],
+            "interval": 50,
+            "relief": {
+              "base": 200,
+              "tilt": [
+                0.05,
+                0
+              ],
+              "features": [
+                {
+                  "type": "hill",
+                  "at": [
+                    1900,
+                    900
+                  ],
+                  "h": 312,
+                  "r": 650
+                },
+                {
+                  "type": "ridge",
+                  "path": [
+                    [
+                      1750,
+                      780
+                    ],
+                    [
+                      1250,
+                      700
+                    ],
+                    [
+                      700,
+                      650
+                    ],
+                    [
+                      250,
+                      600
+                    ]
+                  ],
+                  "h": [
+                    130,
+                    110,
+                    70,
+                    30
+                  ],
+                  "w": 190
+                },
+                {
+                  "type": "valley",
+                  "path": [
+                    [
+                      1700,
+                      1050
+                    ],
+                    [
+                      1250,
+                      1400
+                    ],
+                    [
+                      680,
+                      1680
+                    ]
+                  ],
+                  "h": [
+                    60,
+                    90,
+                    60
+                  ],
+                  "w": 160
+                },
+                {
+                  "type": "basin",
+                  "at": [
+                    640,
+                    1700
+                  ],
+                  "h": 80,
+                  "r": 230
+                },
+                {
+                  "type": "basin",
+                  "at": [
+                    720,
+                    370
+                  ],
+                  "h": 80,
+                  "r": 220
+                },
+                {
+                  "type": "noise",
+                  "amp": 7,
+                  "scale": 420,
+                  "seed": 42,
+                  "oct": 3
+                }
+              ]
+            },
+            "view": "map",
+            "lakes": [
+              {
+                "id": "M",
+                "name": "Lake M",
+                "depth": 28,
+                "at": [
+                  640,
+                  1700
+                ]
+              },
+              {
+                "id": "N",
+                "name": "Lake N",
+                "depth": 28,
+                "at": [
+                  720,
+                  370
+                ]
+              }
+            ],
+            "marks": {
+              "points": [
+                {
+                  "id": "X",
+                  "kind": "drop",
+                  "x": 1400,
+                  "y": 900,
+                  "dir": [
+                    0.9,
+                    -0.9
+                  ]
+                }
+              ]
+            },
+            "start": [
+              1400,
+              900
+            ]
+          },
+          "play": "flowsolve"
+        },
+        "4": {
+          "text": "Here is the water's complete path from the spring at W:\n1. Just west of W, the contour number drops, so the water starts flowing west. First answer: West.\n2. Going straight west would point toward Lake A (which is also lower), but rising ground on the western ridge turns the valley floor south-west.\n3. The water crosses 7 lines straight across toward lower numbers and finishes in Lake B. Second answer: In Lake B.\n4. Lake C is nearer to W in a straight line, but the eastern ridge blocks flow in that direction.\nPlaying on the exercise map: blue path starts west from W, turns south-west along the valley floor, and ends in Lake B.",
+          "play": "flowsolve"
+        }
+      }
+    }
+  ]
+}

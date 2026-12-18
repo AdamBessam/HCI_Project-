@@ -47,10 +47,24 @@ if not math.isfinite(TIME_SCALE) or TIME_SCALE <= 0:
 
 PAPER_PROTOCOL = "paper-aligned-v1"
 MCQ_PROTOCOL = "dual-domain-mcq-v1"
+# 17 Dec 2026: visual lessons, count prediction and structured explanations (compression and transmissions).
+INTERACTIVE_PROTOCOL = "interactive-mcq-v2"
+# 17 Dec 2026: image-processing and topography with shared visual renderers and rules-only reference drawer.
+VISUAL_PROTOCOL = "visual-mcq-v3"
+INTERACTIVE_PROTOCOLS = frozenset({INTERACTIVE_PROTOCOL, VISUAL_PROTOCOL})
+MCQ_PROTOCOLS = frozenset({MCQ_PROTOCOL, INTERACTIVE_PROTOCOL, VISUAL_PROTOCOL})
+# The default stays the validated protocol. v2 and v3 are opt-in (STUDY_PROTOCOL=... with STUDY_CONTENT_DIR)
+# until their topics are approved: their banks are not in the repository.
 PROTOCOL_VERSION = os.environ.get("STUDY_PROTOCOL", MCQ_PROTOCOL)
-if PROTOCOL_VERSION not in {PAPER_PROTOCOL, MCQ_PROTOCOL}:
+if PROTOCOL_VERSION not in {PAPER_PROTOCOL, *MCQ_PROTOCOLS}:
     raise ValueError(f"Unknown study protocol: {PROTOCOL_VERSION}")
-STUDY_CONTENT_DIR = Path(os.environ.get("STUDY_CONTENT_DIR", CONTENT_DIR / "dual-domain"))
+INTERACTIVE = PROTOCOL_VERSION in INTERACTIVE_PROTOCOLS
+VISUAL = PROTOCOL_VERSION == VISUAL_PROTOCOL
+STUDY_CONTENT_DIR = Path(os.environ.get(
+    "STUDY_CONTENT_DIR", CONTENT_DIR / ("visual" if VISUAL else "interactive" if INTERACTIVE else "dual-domain")))
+STUDY_TEXTS_PATH = CONTENT_DIR / (
+    "visual-texts.json" if VISUAL else "interactive-texts.json" if INTERACTIVE else "dual-domain-texts.json"
+)
 ALLOCATION_SEED = int(os.environ["ALLOCATION_SEED"]) if "ALLOCATION_SEED" in os.environ else None
 SYNTHETIC_CONTENT = _flag("STUDY_SYNTHETIC", "false")
 

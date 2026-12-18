@@ -68,6 +68,8 @@ class QuizQuestion(BaseModel):
     answer: int
     id: str | None = None
     option_ids: list[str] | None = None
+    visual: dict | None = None  # interactive-mcq-v2 / visual-mcq-v3: the situation scene shown with this question
+    option_visuals: list[dict | None] | None = None  # visual-mcq-v3: picture options (e.g. elevation profiles)
 
     @property
     def allowed_answers(self):
@@ -75,7 +77,10 @@ class QuizQuestion(BaseModel):
 
     @model_validator(mode="after")
     def four_options(self):
-        if len(self.options) != 4 or len(set(self.options)) != 4 or self.answer not in range(4):
+        has_pictures = bool(self.option_visuals and len(self.option_visuals) == 4 and all(self.option_visuals))
+        if len(self.options) != 4 or self.answer not in range(4):
+            raise ValueError("a quiz question needs 4 options and an answer index from 0 to 3")
+        if not has_pictures and len(set(self.options)) != 4:
             raise ValueError("a quiz question needs 4 different options and an answer index from 0 to 3")
         return self
 
@@ -84,9 +89,9 @@ class Problem(BaseModel):
     model_config = ConfigDict(extra="forbid")  # a typo in a field name is an error
 
     id: str
-    # None for the tutorial; the last three are the topics of the earlier builds (kept to read their content).
+    # None for the tutorial; the last five include the MCQ and visual protocol topics.
     subtopic: Literal["loops", "lists", "strings", "two_pointers", "sliding_window", "prefix_sums",
-                      "genetics", "transmissions"] | None
+                      "genetics", "transmissions", "compression", "image-processing", "topography"] | None
     role: Literal["pre", "train", "post", "tutorial"]
     # "code": fill 4 blanks in a Python skeleton. "quiz": answer 4 multiple-choice questions (pilot amendment of
     # 16 Dec 2026, used for the prefix-sums pre-test and post-test). Each blank or question is worth 25 points; a
@@ -103,15 +108,19 @@ class Problem(BaseModel):
     example_note: str | None = None  # shown under the example: how its result is obtained
     tests: list[Example] = []  # hidden tests (used for scoring; code problems)
     hints: dict[str, str] | None  # {"1".."4"} for train problems, None otherwise
+    # interactive-mcq-v2 only. `visual`: the exercise's situation scene. `hint_media`: per level, the scene parts a
+    # hint points at ({"focus": [...]}) or its own example scene ({"visual": {...}}), sent only with that hint.
+    visual: dict | None = None
+    hint_media: dict[str, dict] | None = None
     round_decimals: int | None = None  # set when the statement says "round to N decimals"
     review_status: Literal["draft", "reviewed"]
 
     @model_validator(mode="after")
     def matches_its_kind(self):
         if self.kind == "quiz":
-            from backend.counterbalance import DOMAINS
+            from backend.counterbalance import ALL_MCQ_DOMAINS
 
-            objective = self.subtopic in DOMAINS
+            objective = self.subtopic in ALL_MCQ_DOMAINS
             questions = self.questions or []
             training = self.role == "train" and objective
             expected_hints = {"1", "2", "3", "4"} if training else set()

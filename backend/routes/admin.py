@@ -106,7 +106,7 @@ def session_summary(
         "order_letter": participant.order_letter,
         "rotation": participant.rotation,
         "blocks": participant.blocks,
-        **({"forms": assessment_forms(participant.plan)} if participant.protocol_version == config.MCQ_PROTOCOL else {}),
+        **({"forms": assessment_forms(participant.plan)} if participant.protocol_version in config.MCQ_PROTOCOLS else {}),
         "time_scale": participant.time_scale,
         "protocol_version": participant.protocol_version,
         "is_pilot": participant.is_pilot,
@@ -171,7 +171,7 @@ def next_session(
 ):
     """Preview of the next session, with the chosen override (or the default assignment)."""
     number = sessions.next_number(db)
-    mcq = config.PROTOCOL_VERSION == config.MCQ_PROTOCOL
+    mcq = config.PROTOCOL_VERSION in config.MCQ_PROTOCOLS
     default_order, default_rotation, _ = (assign_mcq if mcq else assign)(number)
     order_letter = order_letter or default_order
     rotation = default_rotation if rotation is None else rotation
@@ -205,13 +205,13 @@ def create_session(body: NewSessionRequest, request: Request, db: Session = Depe
     with sessions.creation_lock:
         begin_write(db)
         number = sessions.next_number(db)
-        assignment = assign_mcq if config.PROTOCOL_VERSION == config.MCQ_PROTOCOL else assign
+        assignment = assign_mcq if config.PROTOCOL_VERSION in config.MCQ_PROTOCOLS else assign
         default_order, default_rotation, _ = assignment(number)
         try:
             participant = sessions.create_participant(db, number, body.order_letter, body.rotation, is_pilot=body.is_pilot)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        scheduled = participant.protocol_version == config.MCQ_PROTOCOL and not participant.is_pilot
+        scheduled = participant.protocol_version in config.MCQ_PROTOCOLS and not participant.is_pilot
         if not scheduled and (participant.order_letter, participant.rotation) != (default_order, default_rotation):
             payload = {
                 "action": "set_assignment",
