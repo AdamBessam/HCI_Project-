@@ -8,6 +8,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useHighlight } from "../highlight";
+import Magnifier from "../Magnifier";
 import { PlayerControls, useMotion, useTimeline } from "../motion";
 import { wrap } from "../PixelScene";
 import type { FocusTarget, Play, SceneMode, TerrainPoint, TerrainScene as TerrainSceneData } from "../types";
@@ -141,6 +142,7 @@ interface ContourMapProps {
   extraRoutes?: { id: string; via: [number, number][]; style?: number; labelAt?: number }[];
   opacity?: number;
   alt?: string;
+  magnify?: boolean;
 }
 
 function ContourMap({
@@ -155,6 +157,7 @@ function ContourMap({
   extraRoutes,
   opacity,
   alt,
+  magnify = true,
 }: ContourMapProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const { highlight, onTarget } = useHighlight();
@@ -318,6 +321,15 @@ function ContourMap({
 
   return (
     <div className="tm-wrap" style={opacity !== undefined ? { opacity } : undefined}>
+      <Magnifier
+        zoom={3}
+        pixelated={false}
+        allowPin
+        showAffordance={magnify}
+        enabled={magnify}
+        contentKey={`${scene.alt ?? ""}:${L.W}x${L.H}:${L.cs.length}:${fx.length}:${focusList.join(",")}`}
+        label={alt ?? "contour map"}
+      >
       <svg
         ref={svgRef}
         className="tm-svg"
@@ -527,6 +539,7 @@ function ContourMap({
 
         <rect x={0} y={0} width={L.W} height={L.H} className="tm-frame" />
       </svg>
+      </Magnifier>
 
       {legend && (
         <div className="tm-footer" aria-hidden="true">
@@ -549,13 +562,14 @@ function ContourMap({
 
 // --- Oblique 3D Relief Canvas React wrapper ----------------------------------------------------------
 
-function ReliefView({ land, params, res = 84, opacity, className = "", alt = "3D terrain relief" }: {
+function ReliefView({ land, params, res = 84, opacity, className = "", alt = "3D terrain relief", magnify = false }: {
   land: Land;
   params: ReliefDrawParams;
   res?: number;
   opacity?: number;
   className?: string;
   alt?: string;
+  magnify?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -585,7 +599,9 @@ function ReliefView({ land, params, res = 84, opacity, className = "", alt = "3D
 
   return (
     <div ref={hostRef} className={`tm-relief ${className}`} style={opacity !== undefined ? { opacity } : undefined}>
-      <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block" }} role="img" aria-label={alt} />
+      <Magnifier zoom={3} pixelated={false} allowPin showAffordance={magnify} enabled={magnify} className="mag-fill" label={alt}>
+        <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block" }} role="img" aria-label={alt} />
+      </Magnifier>
     </div>
   );
 }
@@ -656,6 +672,15 @@ function ProfileView({
 
   return (
     <div className={`tm-profile${small ? " small" : ""}`}>
+      <Magnifier
+        zoom={3}
+        pixelated={false}
+        lensSize={small ? 172 : 196}
+        allowPin={!small}
+        showAffordance={!small}
+        contentKey={`${W}x${H}:${n}:${lineD}`}
+        label="elevation profile"
+      >
       <svg className="pf" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Elevation profile from ${startLabel ?? "start"} to ${endLabel ?? "end"}`}>
         {gridLevels.map((z) => (
           <g key={z}>
@@ -710,6 +735,7 @@ function ProfileView({
 
         {(progress < 1 || dot) && <circle cx={X(tip.d)} cy={Y(tip.z)} r={4.5} className="pf-dot" />}
       </svg>
+      </Magnifier>
     </div>
   );
 }
@@ -949,7 +975,7 @@ function AnimatedTerrain(props: Props) {
           <ReliefView land={L} params={params} alt="Landscape tilting down to plan view." />
         </div>
         <div className="tm-layer" style={{ opacity: fade }}>
-          <ContourMap land={L} scene={scene} tint shade focus={fade > 0.3 || hlOn(`line:${hi}`) ? [`line:${hi}`] : []} />
+          <ContourMap land={L} scene={scene} tint shade magnify={false} focus={fade > 0.3 || hlOn(`line:${hi}`) ? [`line:${hi}`] : []} />
         </div>
         {insetOpacity > 0.02 && (
           <div className="tm-inset" style={{ opacity: insetOpacity }}>
@@ -1209,6 +1235,7 @@ function StaticTerrain({ scene, mode, focus, size }: { scene: TerrainSceneData; 
             <ReliefView
               land={flippedLand}
               res={72}
+              magnify
               params={{
                 az: cam?.az ?? 0,
                 tilt: cam?.tilt ?? 54,

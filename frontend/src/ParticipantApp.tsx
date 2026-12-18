@@ -29,6 +29,7 @@ import Estimate from "./learn/Estimate";
 import TutorIntro from "./learn/TutorIntro";
 import Choices from "./learn/Choices";
 import { AssetProvider, domainAssetResolver } from "./visuals/assets";
+import { MagnifierProvider, type MagnifierLogEvent } from "./visuals/Magnifier";
 import type { SessionState, Texts } from "./types";
 
 const FALLBACK_CONNECTION_TEXT = "Connection problem. Retrying...";
@@ -192,9 +193,20 @@ export default function ParticipantApp({ token, logger }: Props) {
           onView={interactive ? setBackgroundView : undefined} />;
       case "reference_intro":
         if (interactive && currentState.lesson?.length) {
-          return <Lesson key={key} title={currentState.domain_title ?? currentState.reference!.title} domain={currentState.domain}
-            part={step.block_index ?? 1} lesson={currentState.lesson} reference={currentState.reference!} stepIndex={key}
-            logger={logger} transition={transition} onStart={(lessonMotion) => submitAnswers({ ready: true, lesson_motion: lessonMotion })} />;
+          const logLessonMag = (evt: MagnifierLogEvent) => {
+            if (!visualV3) return;
+            logger.log("magnifier_used", key, {
+              trigger: evt.trigger,
+              question_index: null,
+            });
+          };
+          return (
+            <MagnifierProvider onUse={logLessonMag} questionIndex={null}>
+              <Lesson key={key} title={currentState.domain_title ?? currentState.reference!.title} domain={currentState.domain}
+                part={step.block_index ?? 1} lesson={currentState.lesson} reference={currentState.reference!} stepIndex={key}
+                logger={logger} transition={transition} onStart={(lessonMotion) => submitAnswers({ ready: true, lesson_motion: lessonMotion })} />
+            </MagnifierProvider>
+          );
         }
         return <ReferenceIntro key={key} reference={currentState.reference!} stepIndex={key} logger={logger}
           onStart={() => submitAnswers({ ready: true })} />;
@@ -263,14 +275,22 @@ export default function ParticipantApp({ token, logger }: Props) {
             ui={ui}
             transition={transition}
             onSubmit={submitAnswers}
-            pause={step.block_index === 1 ? currentTexts.part_transition : undefined}
+            pause={step.block_index === 1 && !visualV3 ? currentTexts.part_transition : undefined}
             direct={interactive}
             part={step.block_index ?? undefined}
           />
         );
       case "break":
         return (
-          <BreakStep key={key} remainingMs={remainingMs ?? 0} texts={currentTexts.break} transition={transition} onSubmit={submitAnswers} />
+          <BreakStep
+            key={key}
+            remainingMs={remainingMs ?? 0}
+            totalMs={step.time_limit_s ? step.time_limit_s * 1000 : null}
+            interactive={interactive}
+            texts={currentTexts.break}
+            transition={transition}
+            onSubmit={submitAnswers}
+          />
         );
       case "debrief":
         return <DebriefStep mcq={mcq} key={key} token={token} stepIndex={key} texts={currentTexts.debrief}

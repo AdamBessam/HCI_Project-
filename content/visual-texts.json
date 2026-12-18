@@ -139,6 +139,12 @@
     "title": "About the tutor in this part",
     "intro": "For the part you just finished, how true is each statement for you?"
   },
+  "break": {
+    "title": "Halfway there",
+    "text": "You've completed the first part. Take a moment to relax before starting the next topic.",
+    "next": "Part 2 is a new topic, and the tutor opens its hints differently. It starts with an untimed lesson — nothing is timed until you start Part 2's first check.",
+    "over": "Ready when you are. Take a little longer if you need, or continue whenever you're ready."
+  },
   "part_transition": {
     "eyebrow": "Part 1 complete",
     "title": "Halfway there",

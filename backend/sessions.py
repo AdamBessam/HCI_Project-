@@ -39,9 +39,11 @@ CLIENT_EVENT_TYPES = {
     "copy_attempt", "paste_blocked", "focus_lost", "focus_back", "screenshot_key", "fullscreen_exit",
     "lesson_replay",  # interactive-mcq-v2 / visual-mcq-v3: an explicit Replay of a lesson scene
     "question_viewed",  # visual-mcq-v3: diagnostic navigation between questions inside a timed assessment group
+    "magnifier_used",  # visual-mcq-v3: coarse open/close viewing-aid telemetry (no pointer-move stream)
 }
 LESSON_REPLAY_CONTEXTS = ("lesson", "reference")
 QUESTION_VIEW_TRIGGERS = ("initial", "reload", "next", "prev", "jump", "review", "keyboard")
+MAGNIFIER_TRIGGERS = ("hover", "pin", "keyboard")
 
 # Event logged when each non-problem step is submitted.
 SUBMIT_EVENT_TYPES = {
@@ -207,7 +209,8 @@ def create_participant(
     if mcq:
         assignment = mcq_blocks(order_letter, rotation)
         blocks = [(tutor, domain) for tutor, domain, _, _ in assignment]
-        plan = build_mcq_plan(assignment, study_problems(), time_scale)
+        plan = build_mcq_plan(assignment, study_problems(), time_scale,
+                              include_break=(config.PROTOCOL_VERSION == config.VISUAL_PROTOCOL))
     else:
         blocks = blocks_for(order_letter, rotation)
         plan = build_plan(blocks, time_scale)
@@ -421,6 +424,8 @@ def submit_other_step(db: Session, participant: Participant, data: dict) -> None
     data = check_answers(step["type"], data, mcq=participant.protocol_version in config.MCQ_PROTOCOLS,
                          interactive=interactive, context=answer_context(db, participant, step) if interactive else None,
                          protocol=participant.protocol_version)
+    submitted_at = now_ms()
+    started_at = participant.step_started_at_ms
     db.add(
         StepResponse(
             participant_id=participant.id,
@@ -428,13 +433,22 @@ def submit_other_step(db: Session, participant: Participant, data: dict) -> None
             step_type=step["type"],
             block_index=step["block_index"],
             data=data,
-            started_at_ms=participant.step_started_at_ms,
-            submitted_at_ms=now_ms(),
+            started_at_ms=started_at,
+            submitted_at_ms=submitted_at,
         )
     )
     event_type = SUBMIT_EVENT_TYPES.get(step["type"])
     if event_type:
-        log_event(db, participant, event_type, data, step["index"])
+        event_payload = data
+        if step["type"] == "break":
+            deadline = deadline_ms(participant, db)
+            duration_s = round(max(0, submitted_at - started_at) / 1000, 3) if started_at is not None else None
+            event_payload = {
+                "duration_s": duration_s,
+                "suggested_s": step["time_limit_s"],
+                "exceeded_suggested": deadline is not None and submitted_at >= deadline,
+            }
+        log_event(db, participant, event_type, event_payload, step["index"])
     advance(db, participant)
 
 
@@ -694,6 +708,22 @@ def store_client_events(db: Session, participant: Participant, events: list[dict
                 "trigger": trigger,
                 "visit": visit,
                 "answered": answered,
+            }
+        if event["type"] == "magnifier_used":
+            if participant.protocol_version != config.VISUAL_PROTOCOL or step_index is None:
+                continue
+            observed = participant.plan[step_index]
+            trigger = payload.get("trigger")
+            q_index = payload.get("question_index")
+            qids = observed.get("question_ids") or []
+            if (not observed.get("block_index")
+                    or step_index > participant.current_step
+                    or trigger not in MAGNIFIER_TRIGGERS
+                    or (q_index is not None and (type(q_index) is not int or not 0 <= q_index < len(qids)))):
+                continue
+            payload = {
+                "trigger": trigger,
+                "question_index": q_index,
             }
         if event["type"] == "blank_changed":
             # Use server receipt time. Client timestamps are only for analysis.

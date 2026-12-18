@@ -24,6 +24,7 @@ import TutorPanel from "./TutorPanel";
 import Questions, { AnsweredMarks, SituationScene } from "../learn/Questions";
 import SingleQuestion, { type QuestionNavTrigger } from "../learn/SingleQuestion";
 import Tutor from "../learn/Tutor";
+import { MagnifierProvider, type MagnifierLogEvent } from "../visuals/Magnifier";
 
 const BLANK_LOG_DELAY_MS = 200;
 
@@ -329,6 +330,17 @@ export default function ProblemStep(props: Props) {
     </div>
   );
 
+  const logMagnifier = useCallback(
+    (evt: MagnifierLogEvent) => {
+      if (state.protocol_version !== "visual-mcq-v3") return;
+      logger.log("magnifier_used", step.index, {
+        trigger: evt.trigger,
+        question_index: evt.question_index,
+      });
+    },
+    [logger, state.protocol_version, step.index],
+  );
+
   if (quiz && (state.protocol_version === "interactive-mcq-v2" || state.protocol_version === "visual-mcq-v3")) {
     const assessment = step.type === "pre_test" || step.type === "post_test";
     const heading = texts.problem_headings[step.type];
@@ -336,12 +348,16 @@ export default function ProblemStep(props: Props) {
     const questions = problem.questions ?? [];
     const numberOffset = assessment && step.page === 2 ? answers.length : 0;
     const unansweredIndexes = answers.map((a, i) => (a ? -1 : i)).filter((i) => i >= 0);
+    const isLastQuestion = activeIndex >= questions.length - 1;
+    const allAnswered = unansweredIndexes.length === 0;
+    const firstUnanswered = unansweredIndexes[0];
+    const groupNumber = step.page ?? 1;
     const kicker = assessment
       ? [heading, step.page ? `Group ${step.page} of 2` : null, `${answers.length} questions`]
       : [heading, practiceNumber ? `Exercise ${practiceNumber} of 2` : null];
     const status = submissionStatus || (submitting ? texts.submitting : draftStatus);
     return (
-      <>
+      <MagnifierProvider onUse={logMagnifier} questionIndex={singleAssess ? activeIndex : null}>
         {fullscreenReminder}
         <div className={`work ${tutor ? "practice" : singleAssess ? "assess single" : "assess"} protected`} {...copyBlockers(logger, step.index)}>
           <section className="work-main problem" data-area="problem">
@@ -380,78 +396,154 @@ export default function ProblemStep(props: Props) {
             )}
             <footer className={`work-foot${singleAssess ? " sq-foot" : ""}`}>
               {singleAssess ? (
-                <div className="sq-foot-nav">
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={activeIndex === 0 || submitting}
-                    onClick={() => navigateQuestion(activeIndex - 1, "prev")}
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={activeIndex >= questions.length - 1 || submitting}
-                    onClick={() => navigateQuestion(activeIndex + 1, "next")}
-                  >
-                    Next question
-                  </button>
-                </div>
-              ) : (
-                <AnsweredMarks answers={answers} />
-              )}
-              <span className="work-status" role="status">{status}</span>
-              {offerExtension && (
-                <span className="extension-offer">
-                  <span>{texts.extension_note}</span>
-                  <button type="button" className="secondary" disabled={extending || submitting} aria-busy={extending}
-                    onClick={() => {
-                      setExtending(true);
-                      void onExtend(step.index).finally(() => setExtending(false));
-                    }}>
-                    {extending && <Spinner />}
-                    {texts.extension_button}
-                  </button>
-                </span>
-              )}
-              {confirming ? (
-                <div className="confirm" role="alertdialog" aria-labelledby="confirm-text">
-                  <p id="confirm-text" className="confirm-text">
-                    {emptyBlanks === 1 ? texts.quiz_confirm_one : texts.quiz_confirm_many.replace("{n}", String(emptyBlanks))}
-                  </p>
-                  {singleAssess && unansweredIndexes.length > 0 && (
-                    <div className="sq-review-jumps">
-                      {unansweredIndexes.map((idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          className="secondary sq-jump-btn"
-                          onClick={() => navigateQuestion(idx, "review")}
-                        >
-                          Review Q{numberOffset + idx + 1}
+                <>
+                  <div className="sq-foot-left">
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={activeIndex === 0 || submitting}
+                      onClick={() => navigateQuestion(activeIndex - 1, "prev")}
+                    >
+                      ← Previous
+                    </button>
+                    <span className="work-status" role="status">{status}</span>
+                  </div>
+                  {confirming ? (
+                    <div className="confirm" role="alertdialog" aria-labelledby="confirm-text">
+                      <p id="confirm-text" className="confirm-text">
+                        {emptyBlanks === 1 ? texts.quiz_confirm_one : texts.quiz_confirm_many.replace("{n}", String(emptyBlanks))}
+                      </p>
+                      {unansweredIndexes.length > 0 && (
+                        <div className="sq-review-jumps">
+                          {unansweredIndexes.map((idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              className="secondary sq-jump-btn"
+                              onClick={() => navigateQuestion(idx, "review")}
+                            >
+                              Review Q{numberOffset + idx + 1}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div className="confirm-buttons">
+                        <button type="button" className="secondary" autoFocus onClick={() => {
+                          restoreSubmitFocus.current = true;
+                          setConfirming(false);
+                        }}>
+                          {texts.confirm_cancel}
                         </button>
-                      ))}
+                        <button type="button" className="primary" onClick={() => submit("submit")}>{transition.label}</button>
+                      </div>
+                    </div>
+                  ) : !isLastQuestion ? (
+                    <div className="sq-foot-actions">
+                      <button
+                        ref={submitButton}
+                        type="button"
+                        className={`secondary${allAnswered ? " sq-ready-submit" : " sq-early-submit"}`}
+                        disabled={submitting}
+                        aria-busy={submitting}
+                        onClick={askToSubmit}
+                      >
+                        {submitting && <Spinner />}
+                        {allAnswered ? transition.label : `Finish group ${groupNumber} early`}
+                      </button>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={submitting}
+                        onClick={() => navigateQuestion(activeIndex + 1, "next")}
+                      >
+                        Next question →
+                      </button>
+                    </div>
+                  ) : allAnswered ? (
+                    <div className="sq-foot-actions">
+                      <button
+                        ref={submitButton}
+                        type="button"
+                        className="primary"
+                        onClick={askToSubmit}
+                        disabled={submitting}
+                        aria-busy={submitting}
+                        aria-describedby="problem-next"
+                      >
+                        {submitting && <Spinner />}
+                        {submitting ? texts.submitting : transition.label}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="sq-foot-actions">
+                      <button
+                        ref={submitButton}
+                        type="button"
+                        className="secondary sq-early-submit"
+                        disabled={submitting}
+                        aria-busy={submitting}
+                        onClick={askToSubmit}
+                      >
+                        Submit group anyway
+                      </button>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={submitting}
+                        onClick={() => navigateQuestion(firstUnanswered, "review")}
+                      >
+                        Review question {numberOffset + firstUnanswered + 1} →
+                      </button>
                     </div>
                   )}
-                  <div className="confirm-buttons">
-                    <button type="button" className="secondary" autoFocus onClick={() => {
-                      restoreSubmitFocus.current = true;
-                      setConfirming(false);
-                    }}>
-                      {texts.confirm_cancel}
-                    </button>
-                    <button type="button" className="primary" onClick={() => submit("submit")}>{transition.label}</button>
-                  </div>
-                </div>
+                  {(isLastQuestion || allAnswered) && !confirming && (
+                    <p id="problem-next" className="transition-detail">
+                      {allAnswered ? transition.detail : `${emptyBlanks} ${emptyBlanks === 1 ? "question is" : "questions are"} still unanswered in this group.`}
+                    </p>
+                  )}
+                </>
               ) : (
-                <button ref={submitButton} type="button" className="primary" onClick={askToSubmit} disabled={submitting}
-                  aria-busy={submitting} aria-describedby="problem-next">
-                  {submitting && <Spinner />}
-                  {submitting ? texts.submitting : transition.label}
-                </button>
+                <>
+                  <AnsweredMarks answers={answers} />
+                  <span className="work-status" role="status">{status}</span>
+                  {offerExtension && (
+                    <span className="extension-offer">
+                      <span>{texts.extension_note}</span>
+                      <button type="button" className="secondary" disabled={extending || submitting} aria-busy={extending}
+                        onClick={() => {
+                          setExtending(true);
+                          void onExtend(step.index).finally(() => setExtending(false));
+                        }}>
+                        {extending && <Spinner />}
+                        {texts.extension_button}
+                      </button>
+                    </span>
+                  )}
+                  {confirming ? (
+                    <div className="confirm" role="alertdialog" aria-labelledby="confirm-text">
+                      <p id="confirm-text" className="confirm-text">
+                        {emptyBlanks === 1 ? texts.quiz_confirm_one : texts.quiz_confirm_many.replace("{n}", String(emptyBlanks))}
+                      </p>
+                      <div className="confirm-buttons">
+                        <button type="button" className="secondary" autoFocus onClick={() => {
+                          restoreSubmitFocus.current = true;
+                          setConfirming(false);
+                        }}>
+                          {texts.confirm_cancel}
+                        </button>
+                        <button type="button" className="primary" onClick={() => submit("submit")}>{transition.label}</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button ref={submitButton} type="button" className="primary" onClick={askToSubmit} disabled={submitting}
+                      aria-busy={submitting} aria-describedby="problem-next">
+                      {submitting && <Spinner />}
+                      {submitting ? texts.submitting : transition.label}
+                    </button>
+                  )}
+                  <p id="problem-next" className="transition-detail">{transition.detail}</p>
+                </>
               )}
-              <p id="problem-next" className="transition-detail">{transition.detail}</p>
             </footer>
           </section>
           {tutor && (
@@ -465,7 +557,7 @@ export default function ProblemStep(props: Props) {
           <Watermark code={state.participant_code} />
         </div>
         {covers}
-      </>
+      </MagnifierProvider>
     );
   }
 

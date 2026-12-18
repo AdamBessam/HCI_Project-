@@ -103,7 +103,7 @@ export default function SingleQuestion({
       <article className={`sq-card ${layoutClass} quiz-question${answers[safeIndex] ? " answered" : ""}`}>
         {visual && (
           <div className="sq-stage">
-            <SceneView scene={visual} mode="situation" size="large" />
+            <SceneView key={question.id ?? safeIndex} scene={visual} mode="situation" size="large" />
           </div>
         )}
 
@@ -143,7 +143,7 @@ export default function SingleQuestion({
                   </span>
                   {pictures && question.option_visuals?.[optionIndex] && (
                     <span className="option-picture">
-                      <SceneView scene={question.option_visuals[optionIndex]!} mode="situation" size="small" />
+                      <SceneView key={`${question.id ?? safeIndex}-opt-${optionIndex}`} scene={question.option_visuals[optionIndex]!} mode="situation" size="small" />
                     </span>
                   )}
                   {option && <span className="option-text">{inline(option)}</span>}

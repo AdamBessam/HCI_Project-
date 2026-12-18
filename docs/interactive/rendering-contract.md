@@ -130,19 +130,38 @@ In `situation` mode (all assessment items, visual answer options, and practice e
    in `situation` mode: check and practice maps show contour lines only, with no relief tint, no hillshade, no streams,
    and no derived profile on map stems.
 
-## 5. Assessment presentation and navigation telemetry (`visual-mcq-v3`)
+## 5. Assessment presentation, magnifier, break, and telemetry (`visual-mcq-v3`)
 
-- Assessments keep the two timed groups of four questions (shared two-minute server-authoritative timer per group; no
-  per-question timers).
-- Within each group, `visual-mcq-v3` displays **one question at a time** (~55–65% visual stage on the left, ~35–45%
-  prompt and options on the right), with a 4-question group navigator (`1`–`4` or `5`–`8`), `Previous` / `Next question`
-  buttons, free skipping/revisiting, no auto-advance on selection, and an inline unanswered-question review confirmation
-  that never pauses the clock.
-- Checkmarks on question pills indicate answered status only, never correctness.
-- Diagnostic client event `question_viewed` is validated server-side for `visual-mcq-v3` assessment steps with payload
-  `{index, question_id, from_index, trigger, visit, answered}` (`index` local `0..3` within the group, `trigger` in
-  `initial`, `reload`, `next`, `prev`, `jump`, `review`, `keyboard`). It records UI display transitions only and must
-  not be interpreted as reading time or cognitive effort.
+- **One-question-at-a-time assessments:** keep the two timed groups of four questions (shared two-minute
+  server-authoritative timer per group; no per-question timers). Each screen allocates ~55–65% width to the primary
+  visual stage and ~35–45% to the prompt and options, with a discreet 4-question group navigator (`1`–`4` or `5`–`8`),
+  free skipping/revisiting, no auto-advance on selection, and checkmarks indicating answered status only.
+- **Navigation hierarchy:**
+  - Questions 1–3: `Next question →` is the primary bottom-right action, `← Previous` is secondary on the left, and
+    early group submission (`Finish group N early`, or secondary `Save group N & continue` once all four are answered)
+    remains available without competing primary emphasis.
+  - Question 4: when all four questions are answered, the primary bottom-right action submits the group directly; when
+    unanswered questions remain, the primary action is `Review question N →` alongside a secondary `Submit group anyway`
+    button that opens an inline confirmation without pausing the clock.
+- **Interactive 3× magnifier (`frontend/src/visuals/Magnifier.tsx`):**
+  - Pure viewing aid across static/sequence image exhibits (native resolution with nearest-neighbour `imageSmoothingEnabled = false`),
+    topographic contour maps and elevation profiles (native vector SVG scaling), and 3D clay relief models (DPR canvas
+    sampling). Never interferes with interactive comparison sliders, never reveals hidden data, and never pauses timers.
+  - Supports hover-to-zoom, click-to-pin (disabled on radio option pictures so clicking always selects the option),
+    keyboard toggle + Arrow movement + `Escape` dismissal, and viewport/edge boundary clamping.
+- **Suggested 2-minute halfway break:**
+  - `visual-mcq-v3` inserts a soft server-authoritative `break` step (`block_index = None`, `time_limit_s = 120 * time_scale`,
+    inheriting `TIME_LIMITS["break"]` without mutating historical `MCQ_TIME_LIMITS`) between Part 1's questionnaire and
+    Part 2's untimed lesson.
+  - Displays a calm `MM:SS` countdown that survives refresh, allows immediate continuation (`Begin Part 2`), never
+    auto-advances at `00:00`, records `break_started` / `break_ended` (`duration_s`, `suggested_s`, `exceeded_suggested`)
+    plus a `StepResponse(step_type="break", block_index=None)`, and is excluded from block learning/assessment timing.
+- **Diagnostic client events (`backend/sessions.py`, `visual-mcq-v3` only):**
+  - `question_viewed`: `{index, question_id, from_index, trigger, visit, answered}` (`index` local `0..3` within the
+    group, `trigger` in `initial`, `reload`, `next`, `prev`, `jump`, `review`, `keyboard`). Records display transitions
+    only; must not be interpreted as reading time or cognitive effort.
+  - `magnifier_used`: `{trigger, question_index}` (`trigger` in `hover`, `pin`, `keyboard`; emitted at most once on the
+    first qualifying activation per item/step; no pointer-move trajectories, coordinates, or dwell times).
 
 ## 6. Content preview (`/kit`) and validation
 

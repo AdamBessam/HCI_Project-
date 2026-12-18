@@ -68,9 +68,9 @@ export default function Header({ state, texts, ui, remainingMs, onOpenReference,
               )}
             </div>
           </details>
-          {remainingMs !== null
+          {remainingMs !== null && !(visual && step.type === "break")
             ? <Timer remainingMs={remainingMs} texts={ui} warn={step.type !== "break"} total={step.time_limit_s ? step.time_limit_s * 1000 : null} />
-            : <span className="untimed">Untimed</span>}
+            : <span className="untimed">{visual && step.type === "break" ? "Suggested break" : "Untimed"}</span>}
         </div>
       </div>
       <div

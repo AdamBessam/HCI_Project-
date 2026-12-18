@@ -70,11 +70,15 @@ def visual_server(tmp_path):
         process.wait(timeout=10)
 
 
-@pytest.mark.parametrize("order,size,reduced", [("A", (1280, 720), False), ("B", (1366, 768), True)])
-def test_visual_v3_journey(visual_server, browser, order, size, reduced):  # noqa: F811
+@pytest.mark.parametrize("order,size,reduced,dpr", [
+    ("A", (1280, 720), False, 1),
+    ("B", (1366, 768), True, 2),
+])
+def test_visual_v3_journey(visual_server, browser, order, size, reduced, dpr):  # noqa: F811
     origin, _ = visual_server
     with httpx.Client(base_url=origin, timeout=30) as api, browser.new_context(
         viewport={"width": size[0], "height": size[1]},
+        device_scale_factor=dpr,
         reduced_motion="reduce" if reduced else "no-preference",
     ) as context:
         context.set_default_timeout(8_000)
@@ -106,36 +110,55 @@ def test_visual_v3_journey(visual_server, browser, order, size, reduced):  # noq
             expect(page.locator(".sq-pill")).to_have_count(4)
             expect(page.locator(".quiz-question")).to_have_count(1)
             if exercise_nav:
+                # Q1: "Next question →" is primary blue; early finish is secondary
+                expect(page.locator(".sq-foot button.primary")).to_have_text("Next question →")
+                expect(page.get_by_role("button", name="Finish group 1 early", exact=True)).to_be_visible()
+                # Exercise magnifier on the visual: keyboard zoom + arrow movement + Escape dismiss
+                mag_btn = page.locator(".sq-stage .mag-toggle").first
+                if mag_btn.count() > 0:
+                    mag_btn.click()
+                    expect(page.locator(".mag-lens")).to_be_visible()
+                    page.keyboard.press("ArrowRight")
+                    page.keyboard.press("ArrowDown")
+                    page.keyboard.press("Escape")
+                    expect(page.locator(".mag-lens")).to_have_count(0)
                 # Select B on Q1; verify it does NOT auto-advance
                 page.locator('.sq-options label:has(input[value="B"])').click()
                 expect(page.locator('.sq-options input[value="B"]')).to_be_checked()
                 expect(page.locator(".sq-pill").nth(0)).to_have_attribute("aria-current", "step")
-                # Jump directly to Q3, skip Q2, then go Previous to Q2
+                # Jump directly to Q3, skip Q2, answer Q3, then go to Q4
                 page.locator(".sq-pill").nth(2).click()
                 expect(page.locator(".sq-pill").nth(2)).to_have_attribute("aria-current", "step")
                 page.locator('.sq-options label:has(input[value="B"])').click()
-                button("Previous").click()
-                expect(page.locator(".sq-pill").nth(1)).to_have_attribute("aria-current", "step")
-                # Trigger unanswered confirmation while on unanswered Q2; Review Q2 dismisses it cleanly
-                page.locator(".work-foot button.primary").click()
+                button("Next question →").click()
+                expect(page.locator(".sq-pill").nth(3)).to_have_attribute("aria-current", "step")
+                page.locator('.sq-options label:has(input[value="B"])').click()
+                # On Q4 with Q2 unanswered: primary button is "Review question 2 →"; secondary is "Submit group anyway"
+                expect(page.locator(".sq-foot button.primary")).to_have_text("Review question 2 →")
+                button("Submit group anyway").click()
                 expect(page.get_by_role("alertdialog")).to_be_visible()
                 page.get_by_role("button", name="Review Q2", exact=True).click()
                 expect(page.get_by_role("alertdialog")).to_have_count(0)
+                expect(page.locator(".sq-pill").nth(1)).to_have_attribute("aria-current", "step")
                 page.locator('.sq-options label:has(input[value="B"])').click()
-                # Refresh mid-group: restores active question (Q2) and saved selections across Q1-Q3
+                # Refresh mid-group: restores active question (Q2) and all 4 saved answers
                 page.reload()
                 expect(page.locator(".sq-pill").nth(1)).to_have_attribute("aria-current", "step")
                 expect(page.locator('.sq-options input[value="B"]')).to_be_checked()
-                # Change Q1 from B to C, then jump to Q4 and answer
+                expect(page.locator(".sq-pill.answered")).to_have_count(4)
+                # When all 4 are answered on Q2: primary is still "Next question →" and secondary submit is offered
+                expect(page.locator(".sq-foot button.primary")).to_have_text("Next question →")
+                expect(page.locator(".sq-foot button.secondary.sq-ready-submit")).to_be_visible()
+                # Revise Q1 B->C, jump to Q4 where primary button becomes final group submit
                 page.locator(".sq-pill").nth(0).click()
                 page.locator('.sq-options label:has(input[value="C"])').click()
                 expect(page.locator('.sq-options input[value="C"]')).to_be_checked()
                 page.locator(".sq-pill").nth(3).click()
-                page.locator('.sq-options label:has(input[value="B"])').click()
-                expect(page.locator(".sq-pill.answered")).to_have_count(4)
+                expect(page.locator(".sq-foot button.primary")).to_have_text("Save group 1 & continue")
                 return
             for i in range(4):
-                page.locator(".sq-pill").nth(i).click()
+                if i > 0:
+                    page.locator(".sq-pill").nth(i).click()
                 page.locator('.sq-options label:has(input[value="B"])').click()
                 expect(page.locator('.sq-options input[value="B"]')).to_be_checked()
 
@@ -231,7 +254,12 @@ def test_visual_v3_journey(visual_server, browser, order, size, reduced):  # noq
             for group in ratings.all():
                 group.get_by_role("radio", name=re.compile(r": 4$")).check()
             if part == 1:
-                button("Continue").click()
+                button("Save ratings & take a break").click()
+                expect(page.get_by_role("heading", name="Halfway there", exact=True)).to_be_visible()
+                expect(page.locator(".break-clock")).to_be_visible()
+                # Reload on the break step keeps the break screen and never resets to ratings
+                page.reload()
+                expect(page.get_by_role("heading", name="Halfway there", exact=True)).to_be_visible()
                 button("Begin Part 2").click()
             else:
                 button("Save & continue").click()
@@ -324,6 +352,38 @@ def test_v3_navigation_expiry_preserves_unviewed_and_edited_answers(tmp_path_fac
 
             changes = [e for e in dump["events"] if e["step_index"] == pre1_step and e["type"] == "blank_changed"]
             assert [(e["payload"]["index"], e["payload"]["value"]) for e in changes] == [(0, "B"), (0, "C")]
+
+            # Advance to halfway break and verify countdown hits 00:00 WITHOUT auto-advancing
+            st = api.get(f"/api/session/{tok}/state").raise_for_status().json()
+            while st["step"]["type"] != "break":
+                t = st["step"]["type"]
+                if st.get("problem"):
+                    body = {"step_index": st["step"]["index"], "answers": ["A"] * len(st["problem"]["questions"])}
+                else:
+                    data = {
+                        "reference_intro": {"ready": True, "lesson_motion": {}},
+                        "prediction": {"predicted_correct": 5},
+                        "questionnaire": {**{f"imi_pc_{i}": 4 for i in range(1, 8)}, "manip_check": 4},
+                    }.get(t, {})
+                    body = {"step_index": st["step"]["index"], "data": data}
+                st = api.post(f"/api/session/{tok}/submit", json=body).raise_for_status().json()
+
+            page.goto(f"{origin}/s/{tok}")
+            expect(page.get_by_role("heading", name="Halfway there", exact=True)).to_be_visible()
+            # Wait for 4.8s break countdown to reach 00:00 and display neutral readiness message
+            expect(page.locator(".break-clock")).to_have_text("00:00", timeout=12_000)
+            expect(page.locator(".break-caption")).to_contain_text("Ready when you are")
+            # Stay 1.5s past zero to prove NO automatic advancement happens
+            page.wait_for_timeout(1500)
+            expect(page.get_by_role("heading", name="Halfway there", exact=True)).to_be_visible()
+            page.get_by_role("button", name="Begin Part 2", exact=True).click()
+            expect(page.locator(".lesson-text")).to_be_visible()
+            # Confirm break_ended recorded duration and exceeded_suggested=True
+            dump2 = api.get("/api/admin/export/dump.json").raise_for_status().json()
+            ended = [e for e in dump2["events"] if e["type"] == "break_ended"]
+            assert len(ended) == 1
+            assert ended[0]["payload"]["exceeded_suggested"] is True
+            assert ended[0]["payload"]["duration_s"] >= 4.0
     finally:
         process.terminate()
         process.wait(timeout=10)

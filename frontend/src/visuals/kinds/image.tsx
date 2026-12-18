@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useAssetUrl, useAssetUrl as resolveSingleAsset } from "../assets";
 import { useHighlight } from "../highlight";
+import Magnifier from "../Magnifier";
 import { PlayerControls, useMotion, useTimeline } from "../motion";
 import { wrap } from "../PixelScene";
 import type { FocusTarget, ImageScene as ImageSceneData, Play, SceneMode } from "../types";
@@ -329,7 +330,9 @@ function StaticImage({ scene, focus, size, pulse }: { scene: ImageSceneData; foc
       <figure className={`scene image static ${size}${pulse ? " pulse-focus" : ""}`} role="img" aria-label={describeImage(scene, "situation")}>
         <div className="img-exhibit">
           {assetUrl && !failed ? (
-            <img src={assetUrl} alt={describeImage(scene, "situation")} className="img-bitmap" onError={() => setFailed(true)} />
+            <Magnifier zoom={3} pixelated allowPin showAffordance contentKey={assetUrl} label={scene.alt ?? "photograph"}>
+              <img src={assetUrl} alt={describeImage(scene, "situation")} className="img-bitmap" onError={() => setFailed(true)} />
+            </Magnifier>
           ) : (
             <div className="img-missing-asset">
               <span>Asset <code>{scene.asset}</code> not loaded</span>
@@ -757,12 +760,14 @@ function SequencePlay({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, 
     <figure className={`scene image explain sequence ${size}`} aria-label={describeImage(scene, "explain")}>
       <div className="img-exhibit">
         {url && !failed ? (
-          <img
-            src={url}
-            alt={`${describeImage(scene, "explain")} (Step ${frameIndex + 1} of ${frames.length})`}
-            className="img-bitmap"
-            onError={() => setFailed(true)}
-          />
+          <Magnifier zoom={3} pixelated allowPin showAffordance={size !== "small"} lensSize={size === "small" ? 172 : 196} contentKey={url} label={scene.alt ?? "image step"}>
+            <img
+              src={url}
+              alt={`${describeImage(scene, "explain")} (Step ${frameIndex + 1} of ${frames.length})`}
+              className="img-bitmap"
+              onError={() => setFailed(true)}
+            />
+          </Magnifier>
         ) : (
           <div className="img-missing-asset">
             <span>Frame <code>{currentAsset ?? "none"}</code> not loaded</span>

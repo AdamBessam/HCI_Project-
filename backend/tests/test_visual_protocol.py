@@ -321,8 +321,35 @@ def test_v3_rules_only_reference_and_rejects_reference_replay(client, visual_v3)
         {"type": "question_viewed", "step_index": pre_idx, "payload": {
             "index": 0, "question_id": q0_id, "from_index": 2, "trigger": "bogus", "visit": 2, "answered": True,
         }},
+        {"type": "magnifier_used", "step_index": pre_idx, "payload": {
+            "trigger": "pin", "question_index": 0,
+        }},
+        {"type": "magnifier_used", "step_index": pre_idx, "payload": {
+            "trigger": "bogus", "question_index": 0,
+        }},
+        {"type": "magnifier_used", "step_index": pre_idx, "payload": {
+            "trigger": "hover", "question_index": 99,
+        }},
     ]}).raise_for_status().json()["stored"]
-    assert q_stored == 2
+    assert q_stored == 3
+
+    # Halfway break step sits cleanly between Block 1 questionnaire and Block 2 lesson with authoritative 120 s limit
+    brk = advance_to(client, token, "break")
+    assert brk["step"]["block_index"] is None
+    assert brk["step"]["time_limit_s"] == pytest.approx(120 * config.TIME_SCALE)
+    assert brk["remaining_ms"] is not None and brk["remaining_ms"] > 0
+    # Refreshing state on break preserves the step and does not auto-advance
+    assert state(client, token)["step"]["type"] == "break"
+    # Submitting break moves directly to Part 2's untimed lesson (never a timed check)
+    after_brk = submit(client, token, brk["step"]["index"], data={}).raise_for_status().json()
+    assert after_brk["step"]["type"] == "reference_intro"
+    assert after_brk["step"]["block_index"] == 2
+    assert after_brk["remaining_ms"] is None
+    dump = client.get("/api/admin/export/dump.json").raise_for_status().json()
+    brk_events = [e for e in dump["events"] if e["type"] in ("break_started", "break_ended")]
+    assert [e["type"] for e in brk_events] == ["break_started", "break_ended"]
+    assert brk_events[1]["payload"]["duration_s"] >= 0
+    assert brk_events[1]["payload"]["suggested_s"] == pytest.approx(120 * config.TIME_SCALE)
 
     train_state = advance_to(client, token, "training")
     assert "lesson" not in train_state

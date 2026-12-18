@@ -294,14 +294,25 @@ function Kit() {
                 )}
                 <footer className={`work-foot${bank.schemaVersion === 3 ? " sq-foot" : ""}`}>
                   {bank.schemaVersion === 3 ? (
-                    <div className="sq-foot-nav">
-                      <button type="button" className="secondary" disabled={checkIdx === 0} onClick={() => setCheckIdx((i) => Math.max(0, i - 1))}>Previous</button>
-                      <button type="button" className="secondary" disabled={checkIdx >= shown.length - 1} onClick={() => setCheckIdx((i) => Math.min(shown.length - 1, i + 1))}>Next question</button>
-                    </div>
+                    <>
+                      <div className="sq-foot-left">
+                        <button type="button" className="secondary" disabled={checkIdx === 0} onClick={() => setCheckIdx((i) => Math.max(0, i - 1))}>← Previous</button>
+                        <span className="work-status">No timer and no saving in the preview.</span>
+                      </div>
+                      <div className="sq-foot-actions">
+                        {checkIdx < shown.length - 1 ? (
+                          <button type="button" className="primary" onClick={() => setCheckIdx((i) => Math.min(shown.length - 1, i + 1))}>Next question →</button>
+                        ) : (
+                          <span className="work-status">End of Group {page}</span>
+                        )}
+                      </div>
+                    </>
                   ) : (
-                    <AnsweredMarks answers={shown.map((item) => answers[item.id] ?? "")} />
+                    <>
+                      <AnsweredMarks answers={shown.map((item) => answers[item.id] ?? "")} />
+                      <span className="work-status">No timer and no saving in the preview.</span>
+                    </>
                   )}
-                  <span className="work-status">No timer and no saving in the preview.</span>
                 </footer>
               </section>
             </div>

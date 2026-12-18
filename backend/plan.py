@@ -89,9 +89,12 @@ def build_plan(blocks, time_scale=1.0):
 MCQ_TIME_LIMITS = {"pre_test": 120, "post_test": 120, "training": 180}
 
 
-def build_mcq_plan(blocks, problems, time_scale=1.0, *, original=False):
+def build_mcq_plan(blocks, problems, time_scale=1.0, *, original=False, include_break=False):
     steps = [make_step("consent", time_scale), make_step("background", time_scale)]
     for index, (version, domain, pre_form, post_form) in enumerate(blocks, start=1):
+        if include_break and index == 2:
+            # Inherit TIME_LIMITS["break"] (120 s * time_scale) without mutating historical MCQ_TIME_LIMITS.
+            steps.append(make_step("break", time_scale))
         block = []
 
         def add(kind, problem_id=None, **metadata):

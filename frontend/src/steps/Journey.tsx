@@ -97,8 +97,11 @@ function interactiveStep(step: Step, problemId?: string, visual = false): Transi
     case "prediction": return { label: "Save & start the final check", detail: `${Unit} 1's two-minute timer starts when you continue.` };
     case "questionnaire":
       return step.block_index === 1
-        ? { label: "Continue", detail: "Your ratings are saved on the next screen." }
+        ? (visual
+          ? { label: "Save ratings & take a break", detail: "Next is a suggested two-minute break before Part 2." }
+          : { label: "Continue", detail: "Your ratings are saved on the next screen." })
         : { label: "Save & continue", detail: "Next are a few optional choices about both parts." };
+    case "break": return { label: "Begin Part 2", detail: "Part 2 starts with an untimed lesson." };
     case "explanations": return { label: "Continue", detail: "Everything on this page is optional." };
     case "debrief": return { label: "Finish the session", detail: "You'll see a confirmation once it's saved." };
     default: return null;
