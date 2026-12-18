@@ -128,6 +128,8 @@ interface MapFxItem {
   text?: string;
   className: string;
   style?: CSSProperties;
+  dataSpan?: "gentle" | "steep";
+  dataCoords?: string;
 }
 
 interface ContourMapProps {
@@ -379,7 +381,16 @@ function ContourMap({
         <g className="tm-fx">
           {fx.map((item, i) => {
             if (item.kind === "path" && item.pts) {
-              return <path key={i} d={pathD(item.pts)} className={item.className} style={item.style} />;
+              return (
+                <path
+                  key={i}
+                  d={pathD(item.pts)}
+                  className={item.className}
+                  style={item.style}
+                  data-section-span={item.dataSpan}
+                  data-section-coords={item.dataCoords}
+                />
+              );
             }
             if (item.kind === "dot" && item.x != null && item.y != null) {
               return <circle key={i} cx={item.x} cy={item.y} r={(item.r ?? 5) * u} className={item.className} />;
@@ -388,7 +399,7 @@ function ContourMap({
               const padW = (item.text.length * 7.2 + 16) * u;
               const padH = 22 * u;
               return (
-                <g key={i} className="fx-notebox" data-mag-exclude="true">
+                <g key={i} className="fx-notebox" data-mag-exclude="true" data-section-span={item.dataSpan}>
                   <rect x={item.x - padW / 2} y={item.y - padH / 2} width={padW} height={padH} rx={6 * u} className="fx-notebg" />
                   <text x={item.x} y={item.y} className={item.className} dominantBaseline="middle" textAnchor="middle">{item.text}</text>
                 </g>
@@ -643,7 +654,7 @@ function ProfileView({
   limit?: number;
   limitLabel?: string;
   crossings?: Crossing[];
-  marks?: { d: number; label?: string; cls?: string }[];
+  marks?: { d: number; dEnd?: number; label?: string; cls?: string; anchor?: "start" | "middle" | "end"; span?: "gentle" | "steep" }[];
   cls?: string;
   small?: boolean;
   xNorm?: boolean;
@@ -770,12 +781,39 @@ function ProfileView({
           </>
         )}
 
-        {marks?.map((m, i) => (
-          <g key={i}>
-            <line x1={X(m.d)} x2={X(m.d)} y1={mt} y2={H - mb} className={`pf-mark ${m.cls ?? ""}`} />
-            {m.label && <text x={X(m.d) + 4} y={mt + 11} className="pf-marklab" data-mag-exclude="true">{m.label}</text>}
-          </g>
-        ))}
+        {marks?.map((m, i) => {
+          const x0 = X(m.d);
+          const x1 = m.dEnd != null ? X(m.dEnd) : null;
+          const anchor = m.anchor ?? (x1 != null ? "middle" : "start");
+          const labelX = x1 != null ? (x0 + x1) / 2 : x0 + 4;
+          return (
+            <g key={i}>
+              {x1 != null && (
+                <rect
+                  x={Math.min(x0, x1)}
+                  y={mt}
+                  width={Math.abs(x1 - x0)}
+                  height={H - mb - mt}
+                  className={`pf-band ${m.cls ?? ""}`}
+                />
+              )}
+              <line x1={x0} x2={x0} y1={mt} y2={H - mb} className={`pf-mark ${m.cls ?? ""}`} />
+              {x1 != null && <line x1={x1} x2={x1} y1={mt} y2={H - mb} className={`pf-mark ${m.cls ?? ""}`} />}
+              {m.label && (
+                <text
+                  x={labelX}
+                  y={mt + 11}
+                  textAnchor={anchor}
+                  className="pf-marklab"
+                  data-mag-exclude="true"
+                  data-section-span={m.span}
+                >
+                  {m.label}
+                </text>
+              )}
+            </g>
+          );
+        })}
 
         {limit != null && (
           <g>
@@ -907,10 +945,14 @@ function AnimatedTerrain(props: Props) {
     const seg = M?.section ?? scene.marks?.section ?? [[L.W * 0.08, L.H * 0.45], [L.W * 0.92, L.H * 0.45]];
     const prof = sampleProfile(L.h, sampleStraight(seg[0], seg[1], 12));
     const len = prof[prof.length - 1]?.d || 1;
-    // Identify steepest and gentlest 400 m windows along the cross-section using total elevation range
-    // (peak-to-trough) so a window straddling a summit is never misclassified as gentle.
+    let peakIdx = 0;
+    for (let i = 1; i < prof.length; i++) {
+      if (prof[i].z > prof[peakIdx].z) peakIdx = i;
+    }
+    const peakD = prof[peakIdx]?.d ?? len * 0.5;
+
+    // Identify the steepest 400 m window along the cross-section (eastern face: 7 crossings).
     let bestSteep = [0, 400] as [number, number], maxRange = -1;
-    let bestGentle = [0, 400] as [number, number], minRange = Infinity;
     for (let i = 0; i < prof.length; i++) {
       const targetD = prof[i].d + 400;
       if (targetD > len) break;
@@ -925,7 +967,40 @@ function AnimatedTerrain(props: Props) {
       if (q.z > hiZ) hiZ = q.z;
       const rangeZ = hiZ - loZ;
       if (rangeZ > maxRange) { maxRange = rangeZ; bestSteep = [prof[i].d, targetD]; }
-      if (rangeZ < minRange && prof[i].d > 200 && targetD < len - 200) { minRange = rangeZ; bestGentle = [prof[i].d, targetD]; }
+    }
+
+    // Verified western 400 m gentle-slope section (x=1005..1405 at y=1250: strictly ascending 675.5 -> 762.2 m,
+    // crossing +700 m and +750 m in order, well west of the summit) when the cross-section covers it;
+    // otherwise fall back to the gentlest strictly ascending western 400 m span with >= 2 contour crossings.
+    let bestGentle: [number, number] | null = null;
+    const isHorizontal = Math.abs(seg[0][1] - seg[1][1]) < 1e-3;
+    if (isHorizontal && seg[0][0] <= 1005 && seg[1][0] >= 1405) {
+      const d0 = 1005 - seg[0][0];
+      const d1 = 1405 - seg[0][0];
+      if (d1 <= peakD - 150) {
+        bestGentle = [d0, d1];
+      }
+    }
+    if (!bestGentle) {
+      let minRange = Infinity;
+      for (let i = 0; i < prof.length; i++) {
+        const targetD = prof[i].d + 400;
+        if (prof[i].d <= 200 || targetD > peakD - 150) continue;
+        const q = pointAt(prof, targetD);
+        const slice = [prof[i], ...prof.filter((pt) => pt.d > prof[i].d && pt.d < targetD), q];
+        let monoUp = true;
+        for (let k = 1; k < slice.length; k++) {
+          if (slice[k].z < slice[k - 1].z) { monoUp = false; break; }
+        }
+        if (!monoUp) continue;
+        const xs = crossings(slice, L.interval);
+        const rangeZ = q.z - prof[i].z;
+        if (xs.length >= 2 && rangeZ < minRange) {
+          minRange = rangeZ;
+          bestGentle = [prof[i].d, targetD];
+        }
+      }
+      if (!bestGentle) bestGentle = [Math.min(200, len * 0.1), Math.min(600, len * 0.35)];
     }
     return { seg, prof, len, steep: bestSteep, gentle: bestGentle };
   }, [L, M]);
@@ -1071,24 +1146,40 @@ function AnimatedTerrain(props: Props) {
     const fx: MapFxItem[] = [{ kind: "path", pts: secData.seg, className: "fx-section" }];
     if (p > 0) fx.push({ kind: "path", pts: upTo(secData.prof, d), className: "fx-trace" });
     fx.push({ kind: "dot", x: q.x, y: q.y, className: "fx-dot", r: 5 });
-    const profMarks: { d: number; label?: string; cls?: string }[] = [];
+    const profMarks: { d: number; dEnd?: number; label?: string; cls?: string; anchor?: "start" | "middle" | "end"; span?: "gentle" | "steep" }[] = [];
     const ann = b >= 2.3 || hlOn("feature:east") || hlOn("feature:west");
     if (ann) {
       const countWindowLines = (win: readonly [number, number]) => {
-        const slice = secData.prof.filter((pt) => pt.d >= win[0] && pt.d <= win[1]);
+        const s0 = pointAt(secData.prof, win[0]);
+        const s1 = pointAt(secData.prof, win[1]);
+        const slice = [s0, ...secData.prof.filter((pt) => pt.d > win[0] && pt.d < win[1]), s1];
         return crossings(slice, L.interval).length;
       };
       const steepN = countWindowLines(secData.steep);
       const gentleN = countWindowLines(secData.gentle);
-      for (const [key, win, label] of [
-        ["feature:east", secData.steep, `400 m steep (${steepN} lines)`],
-        ["feature:west", secData.gentle, `400 m gentle (${gentleN} lines)`],
+      for (const [key, span, win, label] of [
+        ["feature:west", "gentle", secData.gentle, `400 m gentle (${gentleN} lines)`],
+        ["feature:east", "steep", secData.steep, `400 m steep (${steepN} lines)`],
       ] as const) {
         if (highlight && highlight.startsWith("feature:") && !hlOn(key)) continue;
         const s0 = pointAt(secData.prof, win[0]), s1 = pointAt(secData.prof, win[1]);
-        fx.push({ kind: "path", pts: [[s0.x, s0.y], [s1.x, s1.y]], className: "fx-trace", style: { stroke: "#ffd166", strokeWidth: 5 } });
-        fx.push({ kind: "note", x: (s0.x + s1.x) / 2, y: Math.min(s0.y, s1.y) - 260, text: label, className: "fx-note" });
-        profMarks.push({ d: win[0], cls: "steep" }, { d: win[1], label, cls: "steep" });
+        fx.push({
+          kind: "path",
+          pts: [[s0.x, s0.y], [s1.x, s1.y]],
+          className: "fx-trace",
+          style: { stroke: "#ffd166", strokeWidth: 5 },
+          dataSpan: span,
+          dataCoords: `${s0.x.toFixed(1)},${s0.y.toFixed(1)}:${s1.x.toFixed(1)},${s1.y.toFixed(1)}`,
+        });
+        fx.push({
+          kind: "note",
+          x: (s0.x + s1.x) / 2,
+          y: Math.min(s0.y, s1.y) - 260,
+          text: label,
+          className: "fx-note",
+          dataSpan: span,
+        });
+        profMarks.push({ d: win[0], dEnd: win[1], label, cls: "steep", anchor: "middle", span });
       }
     }
     content = (

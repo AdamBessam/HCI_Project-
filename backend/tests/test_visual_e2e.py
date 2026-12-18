@@ -891,6 +891,96 @@ def test_topography_drainage_drop_marks_and_tallies(tmp_path_factory, browser): 
             page.get_by_role("button", name="Next route", exact=True).click()
             expect(page.locator(".tm-profile.compare")).to_be_visible()
             page.close()
+
+            # Verify Topography Lesson 4 (spacing): western gentle span x=1005..1405 at y=1250,
+            # strict monotonic ascent crossing +700 and +750 in order, steep east 7 crossings,
+            # and non-overlapping map + profile labels across 1280x720, 1366x768, and 1440x900.
+            tmath_bundle = root / "terrainMath.cjs"
+            subprocess.run(
+                [
+                    str(ROOT / "frontend" / "node_modules" / ".bin" / "esbuild"),
+                    str(ROOT / "frontend" / "src" / "visuals" / "kinds" / "terrainMath.ts"),
+                    "--bundle",
+                    "--platform=node",
+                    f"--outfile={tmath_bundle}",
+                ],
+                check=True,
+                capture_output=True,
+            )
+
+            for vw, vh in ((1280, 720), (1366, 768), (1440, 900)):
+                with browser.new_context(viewport={"width": vw, "height": vh}, reduced_motion="reduce") as vctx:
+                    vctx.set_default_timeout(10_000)
+                    vpage = vctx.new_page()
+                    vpage.goto(origin + "/kit")
+                    vpage.locator('input[type="file"][accept*="json"]').set_input_files(str(banks / "topography.json"))
+                    for _ in range(3):
+                        vpage.get_by_role("button", name="Next step", exact=True).click()
+                    expect(vpage.locator('.tm-svg path[data-section-span="gentle"]')).to_have_count(1)
+                    expect(vpage.locator('.tm-svg path[data-section-span="steep"]')).to_have_count(1)
+
+                    g_coords = vpage.locator('.tm-svg path[data-section-span="gentle"]').get_attribute("data-section-coords")
+                    s_coords = vpage.locator('.tm-svg path[data-section-span="steep"]').get_attribute("data-section-coords")
+                    assert g_coords is not None and s_coords is not None
+                    gx0, gy0 = (float(v) for v in g_coords.split(":")[0].split(","))
+                    gx1, gy1 = (float(v) for v in g_coords.split(":")[1].split(","))
+                    sx0, sy0 = (float(v) for v in s_coords.split(":")[0].split(","))
+                    sx1, sy1 = (float(v) for v in s_coords.split(":")[1].split(","))
+                    assert abs(gx0 - 1005.0) <= 5.0 and abs(gx1 - 1405.0) <= 5.0
+                    assert abs(gy0 - 1250.0) < 1.0 and abs(gy1 - 1250.0) < 1.0
+                    assert abs((gx1 - gx0) - 400.0) <= 1.0
+                    assert gx1 < 1800.0 < sx0 < sx1  # strictly on western slope, never crossing summit
+
+                    if vw == 1366:
+                        # Independently evaluate elevation progression & contour crossings via terrainMath.ts
+                        node_script = f"""
+const fs = require("fs");
+const tm = require({json.dumps(str(tmath_bundle))});
+const topo = JSON.parse(fs.readFileSync({json.dumps(str(banks / "topography.json"))}, "utf8"));
+const step4 = topo.lesson.find((s) => s.id === "spacing");
+const L = tm.buildLand(step4.visual);
+const seg = step4.visual.lessonMarks.section;
+const full = tm.sampleProfile(L.h, tm.sampleStraight(seg[0], seg[1], 12));
+const peak = full.reduce((a, b) => (b.z > a.z ? b : a), full[0]);
+const evalSpan = (x0, x1, y) => {{
+  const prof = tm.sampleProfile(L.h, tm.sampleStraight([x0, y], [x1, y], 10));
+  const monoUp = prof.every((p, i) => i === 0 || p.z > prof[i - 1].z);
+  const xs = tm.crossings(prof, L.interval).map((c) => (c.dir > 0 ? "+" : "-") + c.level);
+  return {{ z0: prof[0].z, z1: prof[prof.length - 1].z, monoUp, xs }};
+}};
+console.log(JSON.stringify({{
+  peakX: peak.x,
+  gentle: evalSpan({gx0}, {gx1}, {gy0}),
+  steep: evalSpan({sx0}, {sx1}, {sy0}),
+}}));
+"""
+                        out = subprocess.run(["node", "-e", node_script], check=True, capture_output=True, text=True)
+                        metrics = json.loads(out.stdout)
+                        assert gx1 < metrics["peakX"] - 500.0
+                        assert metrics["gentle"]["monoUp"] is True
+                        assert 670.0 < metrics["gentle"]["z0"] < 685.0
+                        assert 755.0 < metrics["gentle"]["z1"] < 770.0
+                        assert metrics["gentle"]["xs"] == ["+700", "+750"]
+                        assert len(metrics["steep"]["xs"]) == 7
+
+                    # Verify labels show 2 lines vs 7 lines and have clear non-overlapping boxes on map & profile
+                    vpage.wait_for_timeout(150)
+                    g_prof = vpage.locator('.pf text.pf-marklab[data-section-span="gentle"]')
+                    s_prof = vpage.locator('.pf text.pf-marklab[data-section-span="steep"]')
+                    expect(g_prof).to_have_text("400 m gentle (2 lines)")
+                    expect(s_prof).to_have_text("400 m steep (7 lines)")
+                    gp_box = g_prof.bounding_box()
+                    sp_box = s_prof.bounding_box()
+                    pf_box = vpage.locator(".pf").bounding_box()
+                    assert gp_box and sp_box and pf_box
+                    assert gp_box["x"] + gp_box["width"] + 8 < sp_box["x"], f"Profile labels overlap at {vw}x{vh}: {gp_box} vs {sp_box}"
+                    assert sp_box["x"] + sp_box["width"] <= pf_box["x"] + pf_box["width"] + 1, f"Steep label clipped at {vw}x{vh}"
+
+                    gm_box = vpage.locator('.tm-svg g.fx-notebox[data-section-span="gentle"]').bounding_box()
+                    sm_box = vpage.locator('.tm-svg g.fx-notebox[data-section-span="steep"]').bounding_box()
+                    assert gm_box and sm_box
+                    assert gm_box["x"] + gm_box["width"] + 8 < sm_box["x"], f"Map labels overlap at {vw}x{vh}: {gm_box} vs {sm_box}"
+                    vpage.close()
     finally:
         process.terminate()
         process.wait(timeout=10)

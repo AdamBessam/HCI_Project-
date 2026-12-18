@@ -3809,8 +3809,9 @@ button.large {
 .tm-swatch.r3 { background: var(--route-3); }
 .pf-limit { stroke: #ff6b5c; stroke-width: 1.6; stroke-dasharray: 6 4; }
 .pf-limitlab { font: 600 12px var(--font-text); fill: #ff8f84; }
+.pf-band { fill: rgba(255, 209, 102, 0.08); }
 .pf-mark { stroke: rgba(255, 255, 255, 0.5); stroke-dasharray: 3 3; }
-.pf-marklab { font: 600 12px var(--font-text); fill: var(--color-text); }
+.pf-marklab { font: 600 11.5px var(--font-text); fill: var(--color-text); }
 
 .tm-tally {
   margin: 0;
