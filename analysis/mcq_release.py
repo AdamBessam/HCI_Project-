@@ -9,7 +9,6 @@ from backend.plan import build_mcq_plan, make_step
 
 # Pin the study clocks independently of the installed application's global table.
 MCQ_TIME_LIMITS = {"pre_test": 120, "post_test": 120, "training": 180}
-WITH_SUGGESTION = {**MCQ_TIME_LIMITS, "break": 120}
 
 PROTOCOL = "dual-domain-mcq-v1"
 V1_DOMAINS = ("genetics", "transmissions")
@@ -50,7 +49,7 @@ def invariants(provenance, measurement):
         additional = {"reference_intro": None, "explanations": None}
     if v3 and "break" in runtime["effective_time_limits_s"] and additional:
         additional["break"] = 120 * scale
-    if (visual and not additional or runtime["base_time_limits_s"] not in (MCQ_TIME_LIMITS, WITH_SUGGESTION)
+    if (visual and not additional or runtime["base_time_limits_s"] != MCQ_TIME_LIMITS
             or runtime["effective_time_limits_s"] != {
                 **additional,
                 **{step: limit * scale for step, limit in MCQ_TIME_LIMITS.items()},

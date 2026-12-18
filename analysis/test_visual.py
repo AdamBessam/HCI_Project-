@@ -170,6 +170,15 @@ def test_replay(rehearsal, tmp_path):
     else:
         assert all(r["break_status"] == "embedded" and r["break_s"] is None for r in flow)
     assert len({(b["order_letter"], b["rotation"]) for b in rows}) == 16
+    for row in rows:
+        first = row["block_index"] == 1
+        letter = row["order_letter"]
+        image = (letter in "AB") == first
+        sequential = (letter in "AC") == first
+        assert row["subtopic"] == ("image-processing" if image else "topography")
+        assert row["version"] == ("system" if sequential else "learner")
+        y_first = row["rotation"] in ((1, 3) if image else (2, 3))
+        assert (row["pre_form"], row["post_form"]) == (("Y", "X") if y_first else ("X", "Y"))
     assert sum(b["help_requests"] == 0 for b in rows) == 30
     assert analyze.answered_timing(rows)["n"] == 15
     assert mcq_diagnostics.allocation_check(rows)["n"] == 16
@@ -436,11 +445,9 @@ def test_break_plan_versions(rehearsal):
     assert verify()["runtime"]["effective_time_limits_s"]["break"] == limits["break"]
     assert len(plan) == 26 and old["protocol_version"] == session["protocol_version"]
     base["break"] = 120
-    assert verify()["runtime"]["base_time_limits_s"]["break"] == 120
-    base["break"] = 119
     with pytest.raises(ValueError, match="timers"):
         verify()
-    base["break"] = 120
+    base.pop("break")
     plan[12], plan[13] = plan[13], plan[12]
     with pytest.raises(ValueError, match="allocation"):
         verify()
