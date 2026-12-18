@@ -115,7 +115,11 @@ def play(client, clock, token, j):
                         ]
                     },
                 ).raise_for_status()
-        clock.advance(5 if kind == "pre_test" else 3)
+        if kind == "break":
+            clock.advance((0, 120, 196)[j % 3])
+            assert state(client, token)["step"]["index"] == index
+        else:
+            clock.advance(5 if kind == "pre_test" else 3)
         if s["problem"]:
             body = {
                 "answers": ["B" if j % 3 != 2 else "C"] * len(s["problem"]["questions"])
@@ -160,6 +164,11 @@ def test_replay(rehearsal, tmp_path):
         tmp_path, "synthetic", manifest=manifest, exercises=exercises
     )
     assert len(rows) == 32 and len(flow) == 17
+    if "break" in manifest["experiment"]["runtime"]["effective_time_limits_s"]:
+        assert {r["break_s"] for r in flow if r["paired_gains"]} == {0, 120, 196}
+        assert sum(r["break_status"] == "unobserved" for r in flow) == 1
+    else:
+        assert all(r["break_status"] == "embedded" and r["break_s"] is None for r in flow)
     assert len({(b["order_letter"], b["rotation"]) for b in rows}) == 16
     assert sum(b["help_requests"] == 0 for b in rows) == 30
     assert analyze.answered_timing(rows)["n"] == 15
@@ -411,6 +420,8 @@ def test_break_plan_versions(rehearsal):
     limits = provenance["runtime"]["effective_time_limits_s"]
     plan[:] = [s for s in plan if s["type"] != "break"]
     limits.pop("break", None)
+    base = provenance["runtime"]["base_time_limits_s"]
+    base.pop("break", None)
 
     def verify():
         for i, step in enumerate(plan):
@@ -424,6 +435,12 @@ def test_break_plan_versions(rehearsal):
     plan.insert(12, dict(plan[0], type="break", time_limit_s=limits["break"]))
     assert verify()["runtime"]["effective_time_limits_s"]["break"] == limits["break"]
     assert len(plan) == 26 and old["protocol_version"] == session["protocol_version"]
+    base["break"] = 120
+    assert verify()["runtime"]["base_time_limits_s"]["break"] == 120
+    base["break"] = 119
+    with pytest.raises(ValueError, match="timers"):
+        verify()
+    base["break"] = 120
     plan[12], plan[13] = plan[13], plan[12]
     with pytest.raises(ValueError, match="allocation"):
         verify()
