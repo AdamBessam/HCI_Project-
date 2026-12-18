@@ -409,14 +409,39 @@ button.large {
   color: var(--color-bg);
 }
 
-/* Only the current step keeps its title when the row gets tight. */
-@media (max-width: 1500px) {
-  .lesson-nav button:not([aria-current="step"]) .nav-title {
+/* The lesson is capped at 1240px even on wide screens. Keep the active
+   title and reference on one line, and wrap whole buttons on small screens. */
+.lesson-nav {
+  max-width: 100%;
+  flex: none;
+}
+
+.lesson-nav ol {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.lesson-nav .nav-title {
+  white-space: nowrap;
+}
+
+.lesson-nav button:not([aria-current="step"]):not(.summary) .nav-title {
+  display: none;
+}
+
+.lesson-nav button:not([aria-current="step"]):not(.summary) {
+  width: 36px;
+  padding: 0;
+}
+
+@media (max-width: 1300px) {
+  .lesson-nav button:not(.summary) .nav-title {
     display: none;
   }
 
-  .lesson-nav button:not([aria-current="step"]) {
-    padding: 0 var(--space-2);
+  .lesson-nav button:not(.summary) {
+    width: 36px;
+    padding: 0;
   }
 }
 
