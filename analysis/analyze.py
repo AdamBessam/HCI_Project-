@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 if __package__ in (None, ""):
     sys.path.insert(0, str(HERE.parent))
 
-from analysis import mcq_release, release  # noqa: E402
+from analysis import interactive, mcq_diagnostics, mcq_release, release  # noqa: E402
 from analysis.adjudicate import reviewed_attempts  # noqa: E402
 
 PAPER_PROTOCOL = release.PAPER_PROTOCOL
@@ -182,7 +182,7 @@ def score_block(row, attempts, judgments=None):
 
 
 def load_data(data_dir, origin="real", completeness="complete", *, manifest=None, exclude_other_releases=False,
-              score_mode="automatic", judgments_file=None):
+              score_mode="automatic", judgments_file=None, exercises=None, positions=None):
     if score_mode not in ("automatic", "adjudicated"):
         raise ValueError("Unknown unaided scoring mode")
     if score_mode == "adjudicated" and judgments_file is None:
@@ -196,10 +196,17 @@ def load_data(data_dir, origin="real", completeness="complete", *, manifest=None
     source = data_dir / "dump.json"
     dump = release.read_json(source)
     selected, release_flow = release.validate_cohort(dump, manifest, origin, exclude_other_releases=exclude_other_releases)
-    if manifest["experiment"]["protocol_version"] == mcq_release.PROTOCOL:
+    if manifest["experiment"]["protocol_version"] in mcq_release.PROTOCOLS:
         if judgments_file or score_mode != "automatic":
             raise ValueError("The multiple-choice study uses objective scoring without adjudication.")
-        return load_mcq_data(dump, selected, release_flow, completeness)
+        blocks, flow = load_mcq_data(dump, selected, release_flow, completeness)
+        rows = mcq_diagnostics.add_diagnostics(dump, blocks)
+        if exercises is not None:
+            exercises.extend(rows)
+        if positions is not None and manifest["experiment"]["protocol_version"] == interactive.V3:
+            from analysis.navigation import item_rows
+            positions.extend(item_rows(dump, blocks))
+        return blocks, flow
     review = (reviewed_attempts(judgments_file, source, manifest, origin, dump["attempts"], selected)
               if judgments_file else None)
     release_rows = {row["session_key"]: row for row in release_flow}
@@ -322,7 +329,7 @@ def mcq_tests(blocks):
         if n < 2:
             row["note"] = "Fewer than two pairs"
         elif np.ptp(differences) == 0:
-            row.update(paired_sd=0, ci_low=estimate, ci_high=estimate, note="Constant paired difference, t test skipped")
+            row.update(paired_sd=0, note="Constant paired difference, t test skipped")
         else:
             error = sd / math.sqrt(n)
             margin = stats.t.ppf(.975, n - 1) * error
@@ -347,10 +354,33 @@ def mcq_tests(blocks):
     return [*rows, sign]
 
 
-def write_mcq_analysis(blocks, destination):
+def answered_timing(blocks):
+    answered = [b for b in blocks if b["pre_omissions"] == b["post_omissions"] == 0]
+    timing = by_participant(answered, "time_gain_s", CENTRAL_PAIR)
+    return dict(n=len(timing), mean_difference=float(np.mean(timing[:, 0] - timing[:, 1])) if len(timing) else None)
+
+
+def display_sensitivity(blocks, positions):
+    """Descriptive only. Reaching every question may itself depend on assignment."""
+    reached = Counter(r["session_key"] for r in positions
+                      if r["group_trace"] == "linked" and r["display_evidence"] == "recorded")
+    full = [b for b in blocks if reached[b["session_key"]] == 32]
+    for name, sample in (("primary", blocks), ("all_displays_logged", full)):
+        for measure in ("learning_gain", "time_gain_s"):
+            table = by_participant(sample, measure, CENTRAL_PAIR)
+            yield {"subset": name, "measure": measure, "n": len(table),
+                   "mean_difference": float(np.mean(table[:, 0] - table[:, 1])) if len(table) else None}
+
+
+def write_mcq_analysis(blocks, destination, cohort):
     write_csv(destination / "descriptives.csv", describe(blocks, MCQ_MEASURES, CENTRAL_PAIR))
     pairs = paired_rows(blocks, MCQ_PAIRED, CENTRAL_PAIR)
     write_csv(destination / "participant_pairs.csv", pairs)
+    write_csv(destination / "answered_timing.csv", [answered_timing(blocks)])
+    write_csv(destination / "allocation_sensitivity.csv", [mcq_diagnostics.allocation_check(blocks)])
+    write_csv(destination / "period_summary.csv", list(mcq_diagnostics.period_summary(blocks)))
+    if blocks[0]["protocol_version"] in interactive.COUNT_PROTOCOLS:
+        write_csv(destination / "explanation_counts.csv", list(interactive.explanation_counts(blocks)))
     results = mcq_tests(blocks)
     write_csv(destination / "tests.csv", results)
     exposure = [spearman_test([row for row in blocks if row["version"] == version
@@ -364,8 +394,9 @@ def write_mcq_analysis(blocks, destination):
               [{"domain": d, "phase": p, "form": f, "complete": c, "timeout_pages": t, "blocks": n}
                for (d, p, f, c, t), n in quality.items()])
     (destination / "report.md").write_text(
-        "# Two-domain tutor study\n\n"
-        "Scores are percentages of items correct. Learning gain is post minus pre, in percentage points. "
+        f"# Two-domain tutor study ({cohort})\n\n"
+        + ("" if cohort == "real" else "Pipeline check only. Do not interpret these tests as study findings.\n\n")
+        + "Scores are percentages of items correct. Learning gain is post minus pre, in percentage points. "
         "Time gain is pre minus post, in seconds, summed over the two submitted pages. "
         "It includes pages submitted at the time limit. See form_quality.csv for timeout counts. "
         "Signed calibration is predicted minus actual post-test percentage.\n\n"
@@ -373,6 +404,9 @@ def write_mcq_analysis(blocks, destination):
         "The exact sign test excludes ties. The three secondary tests use Holm adjustment with a placeholder "
         "of 1 for skipped tests. All confidence intervals are unadjusted 95% intervals. "
         "See tests.csv for the paired estimates, sample sizes and test results. "
+        "answered_timing.csv uses pairs with all 32 answers, including filled timeouts. "
+        "allocation_sensitivity.csv estimates the balanced gain contrast when the design supports it. "
+        "exercise_help.csv records accepted reveals. Sequential access requires extra requests to reach level 4. "
         "Reference opening and closing events indicate visibility. They cannot establish reading time. "
         "Full-solution exposure is participant-selected, so its association with gain is descriptive.\n",
         encoding="utf-8",
@@ -720,9 +754,10 @@ def main(argv=None):
     try:
         manifest = release.load_manifest(args.release or release.CANDIDATE)
         args.out.mkdir(mode=0o700, parents=True)
+        exercises, positions = [], []
         blocks, flow = load_data(args.data, args.cohort, args.completeness, manifest=manifest,
                                  exclude_other_releases=args.exclude_other_releases, score_mode=args.score_mode,
-                                 judgments_file=args.judgments)
+                                 judgments_file=args.judgments, exercises=exercises, positions=positions)
     except release.ReleaseError as error:
         write_csv(args.out / "session_flow.csv", error.flow)
         print(f"Cannot analyse export. {error}", file=sys.stderr)
@@ -735,7 +770,7 @@ def main(argv=None):
     if not blocks:
         print("No eligible blocks. See session_flow.csv for exclusions.", file=sys.stderr)
         return 1
-    mcq = manifest["experiment"]["protocol_version"] == mcq_release.PROTOCOL
+    mcq = manifest["experiment"]["protocol_version"] in mcq_release.PROTOCOLS
     if mcq and args.primary_gain != "mean_post":
         parser.error("The multiple-choice study uses the full eight-item post-test.")
     run = {"release_id": release.canonical_hash(manifest), "source_sha256": release.digest(args.data / "dump.json"),
@@ -744,11 +779,18 @@ def main(argv=None):
            "unaided_score_source": args.score_mode, "training_score_source": "automatic",
            "primary_learning_gain": args.primary_gain,
            "scorer_version": manifest["experiment"]["build"]["scoring_implementation"], "rubric": manifest["rubric"],
-           "analysis_files_sha256": {name: release.digest(HERE / name) for name in ("analyze.py", "release.py", "adjudicate.py")}}
+           "analysis_files_sha256": {name: release.digest(HERE / name) for name in (
+               "analyze.py", "release.py", "adjudicate.py", "mcq_release.py", "mcq_diagnostics.py", "interactive.py", "visual.py", "navigation.py")}}
     (args.out / "run.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
     if mcq:
+        if positions:
+            write_csv(args.out / "assessment_positions.csv", positions)
+            if args.completeness == "complete":
+                write_csv(args.out / "display_sensitivity.csv", list(display_sensitivity(blocks, positions)))
+        write_csv(args.out / "exercise_help.csv", exercises)
         write_csv(args.out / "participant_blocks.csv", blocks)
-        write_mcq_analysis(blocks, args.out)
+        if args.completeness == "complete":
+            write_mcq_analysis(blocks, args.out, args.cohort)
         print(f"Analysed {len({b['session_key'] for b in blocks})} multiple-choice sessions. Output in {args.out}")
         return 0
     descriptives = describe(blocks)
