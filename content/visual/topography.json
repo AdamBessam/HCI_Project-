@@ -8,35 +8,35 @@
     "sections": [
       {
         "title": "Contour lines",
-        "body": "Every point on a line has the same height. Lines are 50 m apart; the number on a line is its height in metres."
+        "body": "Every point on a line has the same height. Consecutive contour levels differ by 50 m vertically. Bold lines are labelled every 100 m; an unlabelled line halfway between 400 and 500 is 450 m. Larger numbers are uphill; smaller numbers are downhill."
       },
       {
         "title": "Steepness",
-        "body": "Lines close together mean steep ground; lines far apart mean gentle ground. Compare stretches of equal length."
+        "body": "Over equal map distances, more contour lines crossed (closer spacing) means a larger height change and steeper ground; wider spacing means gentler ground."
       },
       {
         "title": "Valleys & ridges",
-        "body": "A V pointing uphill (toward higher numbers) is a valley. A V pointing downhill (toward lower numbers) is a ridge."
+        "body": "Where contours form a V, check the numbers: a V pointing uphill (toward higher numbers) is a valley; a V pointing downhill (toward lower numbers) is a ridge."
       },
       {
         "title": "Profiles",
-        "body": "Crossing a line toward a higher number puts a path above it; toward a lower number, below it. A path can cross the same line again without crossing the next contour."
+        "body": "An elevation profile plots height along a path in travel order from start to finish. Crossing a line toward a higher number puts the path above that level; toward a lower number, below it. Recrossing the same line does not mean crossing the next line above it."
       },
       {
         "title": "Climbing & limits",
-        "body": "A route breaks a height limit if it crosses that contour toward higher ground. For counted climbing, add 50 m for each contour line crossed going uphill (toward a higher number); downhill crossings add nothing."
+        "body": "A route breaks a height limit if it crosses that contour toward higher ground. For counted climbing, add 50 m for each contour line crossed going uphill (toward a higher number); downhill crossings add 0 m. Staying lower at the peak can still mean more total climbing if a route dips and climbs repeatedly."
       },
       {
         "title": "Water flow",
-        "body": "Water crosses contour lines at right angles toward lower numbers, turns with valley floors, and never climbs over a ridge."
+        "body": "Water crosses straight across each local contour line (at a right angle) toward lower numbers, turns as the lines bend into valleys, and never climbs over a ridge. Assume water that leaves the map edge exits the mapped area and does not return."
       }
     ]
   },
   "lesson": [
     {
       "id": "land",
-      "title": "A landscape, seen at an angle",
-      "text": "This block of land is 4 km wide. Its [[pt:summit|summit]] is about 1,020 m high and the [[lake:L|lake]] lies near 60 m. The [[feature:east|east face]] drops steeply; the [[feature:west|west side]] slopes gently. A map has to show all of this on flat paper.",
+      "title": "A 3D landscape on flat paper",
+      "text": "This block of land is 4 km across. Its [[pt:summit|summit]] rises to about 1,020 m and the [[lake:L|lake]] sits low near 60 m. Notice how the [[feature:east|east face]] drops steeply while the [[feature:west|west side]] slopes gently. A contour map turns this 3D shape into a flat top-down drawing.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -160,14 +160,96 @@
               2660
             ]
           }
-        ]
+        ],
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3300,
+              2420
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        }
       },
       "play": "turn"
     },
     {
       "id": "rise",
-      "title": "Every line is one height",
-      "text": "Imagine water rising up the hill, 50 m at a time. Each time it stops, its shoreline is level: every point on it is at the same height. Those shorelines are [[line:500|contour lines]]. Each one is 50 m above the one below it.",
+      "title": "Horizontal slices make contour lines",
+      "text": "Imagine flat horizontal planes slicing the hill every 50 m upward in height. Wherever a plane cuts the hillside, it traces a level ring: every point along that line is at the exact same elevation. Those rings are [[line:500|contour lines]]. Consecutive lines differ by 50 m vertically, not horizontally.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -291,14 +373,96 @@
               2660
             ]
           }
-        ]
+        ],
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3300,
+              2420
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        }
       },
       "play": "rise"
     },
     {
       "id": "flatten",
-      "title": "From the side to straight down",
-      "text": "Now look straight down. The shorelines stay where they are and become the map. The number on a line is its height in metres. [[line:500|The 500 m line]] on the map is the same line on the land.",
+      "title": "3D hill to 2D map, uphill and downhill",
+      "text": "Now look straight down from above. The horizontal rings stay in place and become the contour map. [[line:500|The 500 m line]] on the map is the exact same ring on the 3D hill. Bold lines are labelled every 100 m; each unlabelled line halfway between them is a 50 m step (for example, 450 m lies between 400 and 500). Moving toward larger numbers goes uphill; moving toward smaller numbers goes downhill.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -422,14 +586,96 @@
               2660
             ]
           }
-        ]
+        ],
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3300,
+              2420
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        }
       },
       "play": "flatten"
     },
     {
       "id": "spacing",
-      "title": "Close lines, steep ground",
-      "text": "Cut straight across the hill along the [[path:section|dashed line]] and look at the cut from the side. Where lines crowd together, the ground climbs fast: the [[feature:east|east face]]. Where they spread out, the ground is [[feature:west|gentle]].",
+      "title": "Why close lines mean steep ground",
+      "text": "Slice straight across the hill along the [[path:section|dashed line]] and view the cut from the side. Every contour line is the same 50 m vertical step. On the [[feature:east|steep east face]], the ground drops fast over 400 m, packing 7 lines close together. On the [[feature:west|gentle west side]], the same 400 m crosses only 2 lines, spread far apart.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -565,14 +811,96 @@
               1250
             ]
           ]
+        },
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3300,
+              2420
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
         }
       },
       "play": "section"
     },
     {
       "id": "route",
-      "title": "A route and its profile",
-      "text": "Follow the [[route:walk|path]] up from the lake. Neighbouring lines are 50 m apart, so each line crossed places the path above or below that height. To compare counted climbing between routes, add 50 m for each line crossed going uphill; downhill crossings add nothing.",
+      "title": "Reading a path as an elevation profile",
+      "text": "An elevation profile plots height along a path in travel order, from left (start) to right (finish). Follow the [[route:walk|path]] leaving the lake: each time it crosses a contour line toward a higher number, the profile climbs above that height; toward a lower number, it drops below it. A path can cross the same contour line again without crossing the next line above it.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -730,14 +1058,259 @@
               ]
             }
           ]
+        },
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3300,
+              2420
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
         }
       },
       "play": "trace"
     },
     {
+      "id": "climb",
+      "title": "Highest point vs total climbing",
+      "text": "A route with a lower highest point does not always require less total climbing. Compare [[route:High|High]] and [[route:Low|Low]] from S to E. To count total climbing, add 50 m for each contour line crossed going uphill (toward a higher number); downhill crossings add 0 m. [[route:High|High]] rises smoothly over a higher hill (3 lines uphill = 150 m), while [[route:Low|Low]] stays lower everywhere yet dips and climbs back up for 6 lines uphill (300 m).",
+      "visual": {
+        "kind": "terrain",
+        "size": [
+          3600,
+          2200
+        ],
+        "interval": 50,
+        "relief": {
+          "base": 326,
+          "features": [
+            {
+              "type": "hill",
+              "at": [
+                1800,
+                580
+              ],
+              "h": 152,
+              "r": [
+                560,
+                560,
+                320,
+                320
+              ]
+            },
+            {
+              "type": "basin",
+              "at": [
+                1120,
+                1520
+              ],
+              "h": 102,
+              "r": 230
+            },
+            {
+              "type": "hill",
+              "at": [
+                1800,
+                1640
+              ],
+              "h": 100,
+              "r": 230
+            },
+            {
+              "type": "basin",
+              "at": [
+                2480,
+                1520
+              ],
+              "h": 102,
+              "r": 230
+            },
+            {
+              "type": "noise",
+              "amp": 4,
+              "scale": 480,
+              "seed": 91,
+              "oct": 3
+            }
+          ]
+        },
+        "view": "map+profile",
+        "marks": {
+          "routes": [
+            {
+              "id": "High",
+              "style": 1,
+              "via": [
+                [
+                  380,
+                  1100
+                ],
+                [
+                  950,
+                  740
+                ],
+                [
+                  1800,
+                  580
+                ],
+                [
+                  2650,
+                  740
+                ],
+                [
+                  3220,
+                  1100
+                ]
+              ],
+              "labelAt": 0.5
+            },
+            {
+              "id": "Low",
+              "style": 2,
+              "via": [
+                [
+                  380,
+                  1100
+                ],
+                [
+                  740,
+                  1380
+                ],
+                [
+                  1120,
+                  1520
+                ],
+                [
+                  1460,
+                  1600
+                ],
+                [
+                  1800,
+                  1640
+                ],
+                [
+                  2140,
+                  1600
+                ],
+                [
+                  2480,
+                  1520
+                ],
+                [
+                  2860,
+                  1380
+                ],
+                [
+                  3220,
+                  1100
+                ]
+              ],
+              "labelAt": 0.5
+            }
+          ],
+          "points": [
+            {
+              "id": "S",
+              "kind": "start",
+              "x": 380,
+              "y": 1100,
+              "dir": [
+                -0.9,
+                -0.7
+              ]
+            },
+            {
+              "id": "E",
+              "x": 3220,
+              "y": 1100,
+              "dir": [
+                0.9,
+                -0.7
+              ]
+            }
+          ]
+        }
+      },
+      "play": "routes"
+    },
+    {
       "id": "landforms",
-      "title": "Valleys and ridges",
-      "text": "Where the lines bend into a V that points uphill, the ground dips in: a [[feature:valley|valley]]. Where the V points downhill, the ground sticks out: a [[feature:ridge|ridge]]. The map and the land light up together.",
+      "title": "Telling valleys from ridges",
+      "text": "Where contour lines bend into a V, check which way the sharp tip points relative to the numbers. Where the V tip points uphill (toward higher numbers), the ground dips inward: a [[feature:valley|valley]]. Where the V tip points downhill (toward lower numbers), the ground sticks outward: a [[feature:ridge|ridge]]. Watch both views light up together.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -891,14 +1464,96 @@
               2300
             ]
           ]
+        },
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3300,
+              2420
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
         }
       },
       "play": "sync"
     },
     {
       "id": "water",
-      "title": "Where water goes",
-      "text": "Water takes the steepest way down. It crosses each line at a right angle, toward lower numbers, and gathers in [[feature:valley|valleys]] until it reaches the lowest ground, here the [[lake:L|lake]].",
+      "title": "How water follows the land",
+      "text": "Water always runs downhill along the steepest local drop. On a map, it crosses straight across each contour line (at a right angle) toward lower numbers and turns as the lines bend. It gathers along [[feature:valley|valley]] floors, never climbs over a ridge, and flows down into the [[lake:L|lake]]. Any water that reaches the edge of the map flows out of the mapped area and does not return.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -1028,11 +1683,102 @@
             {
               "id": "drop",
               "kind": "drop",
-              "x": 2700,
-              "y": 1400
+              "label": "Rain",
+              "x": 2540,
+              "y": 1820,
+              "dir": [
+                -0.9,
+                -0.9
+              ]
             }
           ]
-        }
+        },
+        "lessonMarks": {
+          "section": [
+            [
+              250,
+              1250
+            ],
+            [
+              3750,
+              1250
+            ]
+          ],
+          "walk": [
+            [
+              3300,
+              2420
+            ],
+            [
+              2950,
+              2050
+            ],
+            [
+              2600,
+              1750
+            ],
+            [
+              2150,
+              1700
+            ],
+            [
+              1700,
+              1900
+            ],
+            [
+              1300,
+              2200
+            ]
+          ],
+          "drop": [
+            2540,
+            1820
+          ],
+          "east": [
+            2900,
+            1250
+          ],
+          "west": [
+            1250,
+            1150
+          ],
+          "westLabel": [
+            650,
+            1350
+          ],
+          "valley": [
+            [
+              2650,
+              1560
+            ],
+            [
+              2950,
+              1950
+            ],
+            [
+              3250,
+              2350
+            ]
+          ],
+          "ridge": [
+            [
+              2120,
+              1430
+            ],
+            [
+              1650,
+              1850
+            ],
+            [
+              1100,
+              2300
+            ]
+          ]
+        },
+        "start": [
+          2540,
+          1820
+        ]
       },
       "play": "flow"
     }
@@ -6594,7 +7340,8 @@
               "labelAt": 0.5
             }
           ]
-        }
+        },
+        "limit": 600
       },
       "questions": [
         {
@@ -6622,13 +7369,13 @@
       ],
       "hints": {
         "1": {
-          "text": "Start with Rule 1 and the 600 m line, outlined on the map. Trace which routes stay outside the ground above 600 m before comparing how much they climb.",
+          "text": "Start with Rule 1 and the 600 m contour, outlined on the map. Check which routes cross into the ground above 600 m before comparing how much each route climbs.",
           "focus": [
             "line:600"
           ]
         },
         "2": {
-          "text": "Apply the two rules in order:\n1. Check the height limit first: eliminate any route that crosses the limit contour toward higher ground.\n2. Trace each remaining route from start to finish.\n3. Count every contour line crossed going uphill (toward a higher number) as +50 m. Downhill crossings add 0 m. If a route dips and climbs back across the same line, count the uphill crossing again.\n4. Compare totals among the routes that kept Rule 1: the smallest uphill total wins, even if another route stays lower at its highest point.",
+          "text": "Apply the two rules in order:\n1. Check the height limit first: eliminate any route that crosses the limit contour toward higher numbers.\n2. Trace each remaining route from start to finish in travel order.\n3. Count +50 m each time a route crosses a contour line toward a higher number (uphill). Crossings toward a lower number (downhill) add 0 m. If a route dips and climbs back across the same line, count the uphill crossing again.\n4. Among the routes that kept Rule 1, pick the smallest uphill total — even if another route has a lower highest point.\nGeneral diagram (not this exercise): the path stays below the 250 m limit, crosses 100, 150, and 200 going uphill (+50 m each = 150 m), then recrosses 200 going downhill (+0 m).",
           "visual": {
             "kind": "terrain",
             "view": "method",
@@ -6637,7 +7384,7 @@
           "play": "method-climb"
         },
         "3": {
-          "text": "On this different landscape, three paths (P, Q, R) run from X to Y under a 350 m limit, choosing the least counted climbing among routes below 350 m. Yellow dots mark uphill crossings (+50 m); grey dots mark downhill crossings (+0 m).\n1. Path P crosses the 350 m line and is ruled out first, even though it climbs only 2 lines (100 m) and is the shortest path.\n2. Paths Q and R both stay below 350 m.\n3. Path Q stays below 300 m, but dips three times and climbs 6 lines (300 m).\n4. Path R climbs 3 lines (150 m), so R wins even though it is the longest path.",
+          "text": "On this different landscape, three paths (P, Q, R) run from X to Y under a 350 m limit, choosing the least counted climbing among routes below 350 m.\n1. Path P crosses the 350 m line and is ruled out first, even though it climbs only 2 lines (100 m) and is shortest.\n2. Paths Q and R both stay below 350 m.\n3. Path Q stays below 300 m, but dips three times and climbs 6 lines (300 m).\n4. Path R climbs 3 lines (150 m), so R wins even though it is the longest path.\nWorked example on a different terrain: yellow dots = uphill crossings (+50 m); grey dots = downhill crossings (+0 m); red dot = breaks 350 m limit.",
           "visual": {
             "kind": "terrain",
             "size": [
@@ -6837,24 +7584,24 @@
                       1050
                     ],
                     [
-                      500,
-                      520
+                      520,
+                      560
                     ],
                     [
                       950,
-                      360
+                      400
                     ],
                     [
                       1500,
-                      220
+                      320
                     ],
                     [
                       2000,
-                      340
+                      380
                     ],
                     [
                       2480,
-                      550
+                      580
                     ],
                     [
                       2680,
@@ -6870,7 +7617,7 @@
           "play": "routes"
         },
         "4": {
-          "text": "Here is the complete working from S to H under the 600 m limit and counted-climbing rule:\n1. Rule 1: Route A crosses the 600 m line over the eastern ridge, so A is eliminated even though it climbs only 3 lines (150 m) and is shortest.\n2. Routes B and C stay below 600 m. First answer: B and C.\n3. Rule 2: Route B dips into the valley once and crosses 5 lines going uphill (250 m).\n4. Route C stays below 550 m, but climbs and drops repeatedly for 10 lines going uphill (500 m).\n5. Second answer: Route B, because of the routes below 600 m it climbs the fewest lines.",
+          "text": "Here is the complete working from S to H under the 600 m limit and counted-climbing rule:\n1. Rule 1: Route A crosses the 600 m line over the eastern ridge, so A is eliminated even though it climbs only 3 lines (150 m) and is shortest.\n2. Routes B and C stay below 600 m. First answer: B and C.\n3. Rule 2: Route B dips into the valley once and crosses 5 lines going uphill (250 m).\n4. Route C stays below 550 m, but dips and climbs repeatedly for 10 lines going uphill (500 m).\n5. Second answer: Route B, because of the routes below 600 m it climbs the fewest lines.\nPlaying on the exercise map: step through 1 (Route A), 2 (Route B), and 3 (Route C). Yellow dots = uphill (+50 m); grey dots = downhill (+0 m); red dot = breaks 600 m.",
           "play": "routes"
         }
       }
@@ -7104,7 +7851,11 @@
               ]
             }
           ]
-        }
+        },
+        "start": [
+          2880,
+          700
+        ]
       },
       "questions": [
         {
@@ -7140,7 +7891,7 @@
           ]
         },
         "2": {
-          "text": "Follow downhill flow one contour line at a time:\n1. At the starting point, find the neighbouring line with the lower number and cross it at a right angle.\n2. Turn as the contours curve, crossing each new line at a right angle toward lower ground.\n3. Where contours form a V pointing uphill, you are in a valley: follow its floor downhill.\n4. Never cross a ridge (contours rising ahead or forming a V pointing downhill); the water turns away from it rather than heading to a nearer or lower lake beyond the ridge.",
+          "text": "Follow downhill flow one contour line at a time:\n1. At the start, look at the neighbouring lines on both sides and head straight across the lower-numbered line (at a right angle).\n2. Turn as the contours curve, crossing each local line straight across toward lower numbers.\n3. Where contours form a V pointing uphill (toward higher numbers), you are in a valley: follow its floor downhill.\n4. Water never climbs over higher ground or a ridge (contours rising ahead or forming a V pointing downhill); it turns away rather than heading to a nearer or lower lake beyond the ridge.\nGeneral diagram (not this exercise): water crosses straight across each contour line (right-angle mark) toward lower numbers, follows the valley V downhill, and turns away from rising ground on a ridge.",
           "visual": {
             "kind": "terrain",
             "view": "method",
@@ -7149,7 +7900,7 @@
           "play": "method-flow"
         },
         "3": {
-          "text": "On this different landscape, rain falls at X with two lakes (M and N) nearby. Follow the water one contour line at a time:\n1. From X, the lower contour lies to the south-west, so the water starts in that direction.\n2. It crosses 8 lines, each at a right angle, and enters the valley.\n3. Following the valley floor brings the water to Lake M.\n4. Lake N is closer in a straight line, but a ridge lies between them so the water cannot cross into it.",
+          "text": "On this different landscape, rain falls at X with two lakes (M and N) nearby. Follow the water one contour line at a time:\n1. From X, the lower contour lies to the south-west, so the water starts in that direction.\n2. It crosses 8 lines, each straight across toward lower numbers, and turns into the valley.\n3. Following the valley floor brings the water to Lake M.\n4. Lake N is closer in a straight line, but a ridge lies between them so the water cannot cross into it.\nWorked example on a different terrain: blue path traces steepest downhill flow across 8 lines into Lake M.",
           "visual": {
             "kind": "terrain",
             "size": [
@@ -7285,12 +8036,16 @@
                   ]
                 }
               ]
-            }
+            },
+            "start": [
+              1400,
+              900
+            ]
           },
           "play": "flowsolve"
         },
         "4": {
-          "text": "Here is the water's complete path from the spring at W:\n1. Just west of W, the contour number drops, so the water starts flowing west. First answer: West.\n2. Heading straight west would point toward Lake A (which is also lower), but the western ridge turns the valley floor south-west.\n3. The water crosses 7 lines at right angles and finishes in Lake B. Second answer: In Lake B.\n4. Lake C is nearer to W in a straight line, but the eastern ridge blocks flow in that direction.",
+          "text": "Here is the water's complete path from the spring at W:\n1. Just west of W, the contour number drops, so the water starts flowing west. First answer: West.\n2. Going straight west would point toward Lake A (which is also lower), but rising ground on the western ridge turns the valley floor south-west.\n3. The water crosses 7 lines straight across toward lower numbers and finishes in Lake B. Second answer: In Lake B.\n4. Lake C is nearer to W in a straight line, but the eastern ridge blocks flow in that direction.\nPlaying on the exercise map: blue path starts west from W, turns south-west along the valley floor, and ends in Lake B.",
           "play": "flowsolve"
         }
       }

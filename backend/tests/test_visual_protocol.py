@@ -448,3 +448,60 @@ def test_real_stage2_visual_banks_all_allocations_and_form_directions(client, mo
         dual_domain.study_problems.cache_clear()
         dual_domain.study_copy.cache_clear()
         provenance.mcq_snapshot.cache_clear()
+
+
+def test_v3_magnify_regions_and_sequence_options_validation():
+    # Valid magnify regions, per-frame captions, per-frame magnify, and frameRegions on lessons and hints
+    bank = make_image_bank()
+    bank["lesson"][2]["visual"]["regions"] = [{"id": "photo", "label": "Photo", "x": 0.0, "y": 0.0, "w": 0.6, "h": 0.7}]
+    bank["lesson"][2]["visual"]["magnify"] = [{"x": 0.0, "y": 0.0, "w": 0.6, "h": 0.7, "label": "Photo"}]
+    bank["lesson"][2]["options"] = {
+        "captions": ["Look at [[region:photo|the photo]].", "Compare after filtering."],
+        "magnify": [[{"x": 0.0, "y": 0.0, "w": 0.6, "h": 0.7}], False],
+        "frameRegions": [["photo"], []],
+    }
+    bank["forms"]["X"][0]["visual"]["magnify"] = [{"x": 0.0, "y": 0.0, "w": 0.45, "h": 1.0}]
+    bank["training"][0]["hints"]["2"]["visual"] = {
+        "kind": "image", "asset": "sample.png", "frames": ["sample.png", "step2.png"], "magnify": False,
+    }
+    bank["training"][0]["hints"]["2"]["play"] = "sequence"
+    bank["training"][0]["hints"]["2"]["options"] = {"captions": ["First method step.", "Second method step."]}
+    parsed = Domain3.model_validate(bank)
+    assert parsed.lesson[2].options["captions"][0].startswith("Look at")
+    assert parsed.training[0].normalized_hints()[1].options["captions"] == ["First method step.", "Second method step."]
+
+    # Reject magnify rect extending outside [0, 1]
+    bad_rect = make_image_bank()
+    bad_rect["forms"]["X"][0]["visual"]["magnify"] = [{"x": 0.7, "y": 0.0, "w": 0.4, "h": 0.5}]
+    with pytest.raises(ValueError, match="outside \\[0, 1\\]"):
+        Domain3.model_validate(bad_rect)
+
+    # Reject mismatched options.captions length on sequence lesson
+    bad_caps = make_image_bank()
+    bad_caps["lesson"][2]["options"] = {"captions": ["Only one caption for two frames."]}
+    with pytest.raises(ValueError, match="options.captions length"):
+        Domain3.model_validate(bad_caps)
+
+    # Reject mismatched options.captions length on sequence hint
+    bad_hint_caps = make_image_bank()
+    bad_hint_caps["training"][0]["hints"]["4"]["options"] = {"captions": ["Too few."]}
+    with pytest.raises(ValueError, match="options.captions length"):
+        Domain3.model_validate(bad_hint_caps)
+
+    # Reject unknown link target inside options.captions
+    bad_link = make_image_bank()
+    bad_link["lesson"][2]["options"] = {"captions": ["Check [[region:missing|missing]].", "Done."]}
+    with pytest.raises(ValueError, match="options.captions links"):
+        Domain3.model_validate(bad_link)
+
+    # Reject unknown region ID in options.frameRegions
+    bad_fr = make_image_bank()
+    bad_fr["lesson"][2]["options"] = {"frameRegions": [["missing"], []]}
+    with pytest.raises(ValueError, match="unknown regions"):
+        Domain3.model_validate(bad_fr)
+
+    # Reject invalid per-frame options.magnify rect
+    bad_fm = make_image_bank()
+    bad_fm["lesson"][2]["options"] = {"magnify": [[{"x": 0.8, "y": 0.2, "w": 0.5, "h": 0.5}], True]}
+    with pytest.raises(ValueError, match="outside \\[0, 1\\]"):
+        Domain3.model_validate(bad_fm)

@@ -37,6 +37,14 @@ export interface ImageRegion {
   h: number;
 }
 
+export interface MagnifyRect {
+  x: number; // normalized 0..1
+  y: number;
+  w: number;
+  h: number;
+  label?: string;
+}
+
 export interface ImageScene {
   kind: "image";
   values?: number[]; // row-major grayscale values 0..255
@@ -51,6 +59,8 @@ export interface ImageScene {
   dust?: ImageDust;
   frames?: string[]; // ordered filenames for "sequence" play (explain mode only)
   regions?: ImageRegion[];
+  /** Explicit magnifiable visual regions (normalized 0..1) or false to disable magnification. */
+  magnify?: boolean | MagnifyRect[];
   alt?: string;
 }
 

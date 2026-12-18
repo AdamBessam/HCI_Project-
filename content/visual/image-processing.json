@@ -35,123 +35,260 @@
   "lesson": [
     {
       "id": "sample",
-      "title": "Look closer",
-      "text": "A photograph is a grid of tiny squares called pixels. Each one stores a brightness value.",
+      "title": "Dust or snow?",
+      "text": "A bright dot on a mountain could be either. A photograph is made of tiny squares called pixels. Each has a brightness from 0 (black) to 255 (white). Compare the dot with its neighbours.",
+      "play": "sequence",
       "visual": {
         "kind": "image",
-        "asset": "tetons.jpg",
-        "crop": [
-          0,
-          110,
-          1500,
-          964
+        "asset": "sample-0.png",
+        "frames": [
+          "sample-0.png",
+          "sample-1.png",
+          "sample-2.png"
         ],
-        "size": [
-          504,
-          324
-        ],
-        "dust": {
-          "seed": 341,
-          "rate": 0.06
-        }
+        "alt": "Mountain scan and an enlarged speck on the slope."
       },
-      "play": "zoom"
+      "options": {
+        "magnify": [
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ]
+        ],
+        "captions": [
+          "Follow the gold line to the enlarged patch. The white speck on the dark mountain is just one tiny square.",
+          "Each square is a pixel. Its number tells you how bright it is. Black is 0 and white is 255.",
+          "The centre reads 255. Its eight neighbours are all between 11 and 14. That sudden jump makes the spot suspicious."
+        ]
+      }
     },
     {
       "id": "mean",
-      "title": "Share the brightness",
-      "text": "Use a 3 × 3 square including the centre. The mean replaces that centre with the average. One bright speck pulls it up.",
+      "title": "Soften a speck",
+      "text": "To smooth out small variations, a mean filter blends nearby shades. Average the nine pixels in a 3 × 3 square, including the centre. Round to the nearest whole number. That becomes the new centre.",
+      "play": "sequence",
       "visual": {
         "kind": "image",
-        "values": [
-          67,
-          62,
-          72,
-          57,
-          247,
-          67,
-          72,
-          62,
-          77
-        ]
+        "asset": "mean-0.png",
+        "frames": [
+          "mean-0.png",
+          "mean-1.png",
+          "mean-2.png"
+        ],
+        "alt": "Original square on the left and a copy on the right."
       },
-      "play": "pool"
+      "options": {
+        "magnify": [
+          true,
+          true,
+          true
+        ],
+        "captions": [
+          "Take a square three pixels wide and three high. Include the white centre when you average these nine brightness values.",
+          "The mean is the average, rounded to the nearest whole number. Here it gives 39. Replace just the centre in the copy.",
+          "Compare 39 with its neighbours, all between 11 and 14. Even after smoothing, the centre is still too light."
+        ]
+      }
     },
     {
       "id": "median",
-      "title": "Find the middle",
-      "text": "A median filter sorts the same nine values and takes the fifth. Even a very bright speck gets just one place in the row.",
+      "title": "Ignore an extreme",
+      "text": "Can we remove the speck without leaving a glow? A median filter sorts the same nine values from dark to bright, keeping repeats. The fifth value replaces the centre.",
+      "play": "sequence",
       "visual": {
         "kind": "image",
-        "values": [
-          67,
-          62,
-          72,
-          57,
-          247,
-          67,
-          72,
-          62,
-          77
-        ]
+        "asset": "median-0.png",
+        "frames": [
+          "median-0.png",
+          "median-1.png",
+          "median-2.png"
+        ],
+        "alt": "Mountain patch above a row of nine brightness values."
       },
-      "play": "sort"
+      "options": {
+        "magnify": [
+          true,
+          true,
+          true
+        ],
+        "captions": [
+          "Lay out the same nine pixels in reading order. Keep every repeat, even when several squares look identical.",
+          "Sort from dark to bright. The speck moves to the far right. The middle value has four pixels on each side.",
+          "The fifth value is 12. Put that shade into the centre. The speck disappears. The new centre matches its neighbours."
+        ]
+      }
     },
     {
       "id": "pass",
-      "title": "Move the window",
-      "text": "Read each square from the original. Write to a copy. A selection limits which centres you edit. With no edit, all centres stay unchanged.",
+      "title": "Clean the scan",
+      "text": "To clean many spots, move the square one pixel at a time. Always read the original and write to a copy. Skip the outer border. A selection limits which centres you edit.",
+      "play": "sequence",
       "visual": {
         "kind": "image",
-        "values": [
-          30,
-          60,
-          90,
-          90,
-          90,
-          30,
-          30,
-          240,
-          90,
-          90,
-          30,
-          60,
-          30,
-          90,
-          90
+        "asset": "pass-0.png",
+        "frames": [
+          "pass-0.png",
+          "pass-1.png",
+          "pass-2.png"
         ],
-        "width": 5
+        "alt": "Sliding square above a separate output row."
       },
-      "play": "slide"
+      "options": {
+        "magnify": [
+          true,
+          true,
+          true
+        ],
+        "captions": [
+          "Slide the gold square across the original. Write its median into the copy below. The speck becomes 12 there.",
+          "Move one pixel right. The original still contains 255, so it still takes part in the next decision.",
+          "All three medians are 12 here. Leave the outside border alone because a full square would run off the image."
+        ]
+      }
     },
     {
       "id": "compare",
-      "title": "See the difference",
-      "text": "Compare the noisy scan with each repair. A thin detail can vanish too. In a mixed black and white square the mean gives grey and the median takes the majority.",
+      "title": "Keep the river",
+      "text": "On a new black and white print, a narrow stretch of water looks like noise. Where the two shades mix, the mean gives grey and the median takes the majority. Both can damage real detail.",
+      "play": "sequence",
       "visual": {
         "kind": "image",
-        "asset": "tetons.jpg",
-        "crop": [
-          0,
-          110,
-          1500,
-          964
+        "asset": "compare-0.png",
+        "frames": [
+          "compare-0.png",
+          "compare-1.png",
+          "compare-2.png"
         ],
-        "size": [
-          504,
-          324
-        ],
-        "dust": {
-          "seed": 341,
-          "rate": 0.06
-        }
+        "alt": "Original river above the print, with the print detail enlarged."
       },
-      "play": "wipe"
+      "options": {
+        "magnify": [
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.025925925925925925,
+              "y": 0.5036496350364964,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Print"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.025925925925925925,
+              "y": 0.5036496350364964,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Print"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.025925925925925925,
+              "y": 0.5036496350364964,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Print"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ]
+        ],
+        "captions": [
+          "The photo above shows water at the gold box. In the print below, that same spot is one of just three white pixels in the square.",
+          "The mean mixes three whites and six blacks into grey. Look at the blurred banks below and the new centre, 85.",
+          "Six black pixels win the majority. The median erases a piece of river. Limit a repair to damaged centres to spare it."
+        ]
+      }
     },
     {
       "id": "split",
-      "title": "Separate light from dark",
-      "text": "Below the threshold a pixel turns black. At or above it, the pixel turns white. Watch the sky disappear as the cutoff rises. A shadow can hide a bright subject.",
+      "title": "Pick out water",
+      "text": "Make a black and white map of the bright river. Choose one brightness cutoff, called a threshold, for the whole photo. Pixels below it turn black. Those at or above it turn white. Different shades can become identical.",
+      "play": "sequence",
       "visual": {
         "kind": "image",
         "asset": "split-0.png",
@@ -161,14 +298,88 @@
           "split-2.png",
           "split-3.png"
         ],
-        "alt": "Original. Look for pale sky and dark land."
+        "alt": "River scan and four sampled pixels."
       },
-      "play": "sequence"
+      "options": {
+        "magnify": [
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ]
+        ],
+        "captions": [
+          "The river reflects light. To pick out the water, try turning bright pixels white and darker ones black.",
+          "Use 115 as the threshold across the photo. The second pixel is exactly 115, so it turns white too. Lower values turn black.",
+          "Lower the cutoff to 65. More river appears, but so do bright clouds and parts of the land.",
+          "Raise it to 190. All four pixels turn black. Even water disappears in shadow. Brightness alone cannot identify water."
+        ]
+      }
     },
     {
       "id": "edges",
-      "title": "Find the boundaries",
-      "text": "Our detector checks neighbours along one row. Mark a gap if brightness rises or falls by at least 60. A speck can look like two boundaries.",
+      "title": "Trace the bank",
+      "text": "To find an outline, look for a sudden change in brightness. Our edge detector marks the gap between neighbours in one row if brightness rises or falls by at least 60. A speck can fool it twice.",
+      "play": "sequence",
       "visual": {
         "kind": "image",
         "asset": "edges-0.png",
@@ -176,28 +387,193 @@
           "edges-0.png",
           "edges-1.png",
           "edges-2.png",
-          "edges-3.png"
+          "edges-3.png",
+          "edges-4.png",
+          "edges-5.png"
         ],
-        "alt": "Compare neighbours in one row."
+        "alt": "Four neighbouring pixels from a marked row of the photograph."
       },
-      "play": "sequence"
+      "options": {
+        "magnify": [
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ]
+        ],
+        "captions": [
+          "Find the riverbank. The gold box crosses from dark land to bright water. Look at those four pixels in order.",
+          "An edge is a sharp change between neighbours. Call the three gaps A, B and C. At A, 59 and 57 are almost the same.",
+          "We choose 60 as the smallest jump to count, so gentle changes drop out. At B, 57 rises to 160. Mark that gap in mint.",
+          "At C both pixels are bright but nearly identical. Only B is marked. See where the mint line falls in the enlarged riverbank.",
+          "Now look at a smooth patch of sky. All four pixels read 145, so there is no edge here.",
+          "One speck raises a pixel to 205. A rise of exactly 60 counts. So does the fall back to 145. One speck creates two false edges."
+        ]
+      }
     },
     {
       "id": "routes",
-      "title": "Which edges survive?",
-      "text": "Detect gaps directly, or turn the row black and white first. Thresholding can erase a strong change or turn a small change into an edge. Compare both sets of marks.",
+      "title": "A shifting outline",
+      "text": "Will a black and white map give the same outline? Compare direct detection on the original with detection after thresholding. In the second route the detector sees only 0 and 255. A boundary can vanish or appear.",
+      "play": "sequence",
       "visual": {
         "kind": "image",
         "asset": "routes-0.png",
         "frames": [
           "routes-0.png",
           "routes-1.png",
-          "routes-2.png",
-          "routes-3.png"
+          "routes-2.png"
         ],
-        "alt": "Follow the original row."
+        "alt": "Riverbank row with marks between adjacent pixels."
       },
-      "play": "sequence"
+      "options": {
+        "magnify": [
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ],
+          [
+            {
+              "x": 0.025925925925925925,
+              "y": 0.2518248175182482,
+              "w": 0.4444444444444444,
+              "h": 0.49635036496350365,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.5277777777777778,
+              "y": 0.029197080291970802,
+              "w": 0.4666666666666667,
+              "h": 0.9598540145985401,
+              "label": "Enlargement"
+            }
+          ]
+        ],
+        "captions": [
+          "On the original, A drops by 62, enough to count. B drops by 18 and C by 35. Only A gets a mark.",
+          "Start again from the same pixels. Apply threshold 115 first. Both sides of A turn white. The original boundary disappears.",
+          "Now run the detector on the bottom row. At B, 115 and 97 became white and black. The small change became a new edge."
+        ]
+      }
     }
   ],
   "forms": {
@@ -498,7 +874,7 @@
       ],
       "hints": {
         "1": {
-          "text": "Start with the ring at A. Look at its shade, then at the squares around it. Which of the other rings sits in a different kind of neighbourhood?",
+          "text": "Find A in the scan. What shade was its centre to begin with? Compare each gold centre with the eight squares around it.",
           "play": "sequence",
           "visual": {
             "kind": "image",
@@ -508,21 +884,42 @@
               "it1spot-1.png",
               "it1spot-2.png"
             ],
-            "alt": "Location A and its original neighbourhood."
+            "alt": "Three original patches from the scan."
+          },
+          "options": {
+            "magnify": [
+              true,
+              true,
+              true
+            ],
+            "captions": [
+              "Look at the centre of A before the edit.",
+              "Now look around each centre. Which surroundings differ?",
+              "Check C too. Compare the centre with its neighbours."
+            ]
           }
         },
         "2": {
-          "text": "1. Predict the centre for each setting.\n2. Cross out settings that contradict the log.\n3. Find a second site where the remaining predictions disagree.",
+          "text": "Imagine each setting in turn. What shade would it leave in the centre? Rule out any prediction that contradicts the record. Then look for a centre where the remaining settings disagree about a change.",
           "play": "sequence",
           "visual": {
             "kind": "image",
             "asset": "m1-0.png",
             "frames": [
               "m1-0.png",
-              "m1-1.png",
-              "m1-2.png"
+              "m1-1.png"
             ],
-            "alt": "No edit keeps the centre, mean blends, median takes the majority."
+            "alt": "Possible centre shades and a choice between predictions."
+          },
+          "options": {
+            "magnify": [
+              false,
+              false
+            ],
+            "captions": [
+              "Imagine three possible results for one centre. Compare each with the recorded shade.",
+              "If two settings still fit, look elsewhere. You need a site where they predict different results."
+            ]
           }
         },
         "3": {
@@ -534,10 +931,21 @@
             "frames": [
               "e1work-0.png",
               "e1work-1.png",
-              "e1work-2.png",
-              "e1work-3.png"
+              "e1work-2.png"
             ],
-            "alt": "A mixed patch stays black. A mean cannot fit."
+            "alt": "Cup print patches compared with possible edits."
+          },
+          "options": {
+            "magnify": [
+              true,
+              true,
+              true
+            ],
+            "captions": [
+              "At B on the cup print, the centre stayed black. A mean would have made it grey.",
+              "At C, most pixels are black. A median would have changed the white centre to black.",
+              "But C stayed white. That rules out the median too. The print was left alone."
+            ]
           }
         },
         "4": {
@@ -552,7 +960,21 @@
               "it1work-2.png",
               "it1work-3.png"
             ],
-            "alt": "A mixed patch stays black. A mean cannot fit."
+            "alt": "Scan patches with the original on the left and a prediction on the right."
+          },
+          "options": {
+            "magnify": [
+              true,
+              true,
+              true,
+              true
+            ],
+            "captions": [
+              "At A a mean would give grey. The record says black, so rule out the mean.",
+              "Five black pixels give a black median. Leaving A alone also gives black.",
+              "C stays white either way. Checking C cannot tell the two settings apart.",
+              "B starts black, but five white pixels give a white median. A change at B confirms the median."
+            ]
           }
         }
       }
@@ -601,21 +1023,40 @@
               "it2spot-0.png",
               "it2spot-1.png"
             ],
-            "alt": "Row 1. 255, 169, 62, 51. Find B between the middle pixels."
+            "alt": "Four original brightness values and the requested gap."
+          },
+          "options": {
+            "magnify": [
+              true,
+              true
+            ],
+            "captions": [
+              "Row 1. Find the requested gap, then look to its left and right.",
+              "Row 2. Find the requested gap, then look to its left and right."
+            ]
           }
         },
         "2": {
-          "text": "1. List every rise or fall of at least 60.\n2. Start again with the threshold. Only gaps between opposite shades get marked.\n3. Check each list for missing or extra marks.",
+          "text": "Check each row twice. First mark every rise or fall of at least 60. Then turn values below 120 black and the rest white. Mark each switch of shade. Which list has exactly the marks you need?",
           "play": "sequence",
           "visual": {
             "kind": "image",
             "asset": "m2-0.png",
             "frames": [
               "m2-0.png",
-              "m2-1.png",
-              "m2-2.png"
+              "m2-1.png"
             ],
-            "alt": "Original row. , , , . List every gap of 60 or more."
+            "alt": "Neighbour comparisons and the two possible threshold shades."
+          },
+          "options": {
+            "magnify": [
+              false,
+              false
+            ],
+            "captions": [
+              "On the original row, check each pair. A rise or fall of 60 or more counts.",
+              "For the other route, turn each pixel black or white first. Then look for switches between shades."
+            ]
           }
         },
         "3": {
@@ -626,10 +1067,19 @@
             "asset": "e2work-0.png",
             "frames": [
               "e2work-0.png",
-              "e2work-1.png",
-              "e2work-2.png"
+              "e2work-1.png"
             ],
-            "alt": "Cup scan. 8, 2, 94, 184. Goal · C alone"
+            "alt": "Cup sample with gaps between four pixels."
+          },
+          "options": {
+            "magnify": [
+              true,
+              true
+            ],
+            "captions": [
+              "On the cup we want C alone. The jumps from 2 to 94 and 94 to 184 mark both B and C.",
+              "At 120 only 184 turns white. B disappears and C remains, exactly as requested."
+            ]
           }
         },
         "4": {
@@ -644,7 +1094,21 @@
               "it2work-2.png",
               "it2work-3.png"
             ],
-            "alt": "Row 1 · direct. 255, 169, 62, 51. Marked gaps · A and B"
+            "alt": "Rows from the exercise with detected gaps in mint."
+          },
+          "options": {
+            "magnify": [
+              true,
+              true,
+              true,
+              true
+            ],
+            "captions": [
+              "Row 1 drops by 86 and 107, then by just 11. Direct detection marks A and B.",
+              "Row 1 at 120 starts with two whites. A disappears. Only B is left.",
+              "Row 2 already gives just B. The first rise is only 48.",
+              "Row 2 at 120 gains an unwanted A. Apply the threshold only to row 1."
+            ]
           }
         }
       }

@@ -96,7 +96,12 @@ PNG exhibits, and ordered multi-frame sequences:
   (zero-based marked cells), `change` (before/after demo value), `stages` (list of `"mean"` / `"median"` passes).
 - Photo / bitmap fields: `asset` (filename), `crop` (`[sx, sy, sw, sh]`), `size` (`[w, h]`), `dust` (`{ seed, rate }`),
   `frames` (ordered filenames for `play: "sequence"`, forbidden on situation scenes), `regions` (optional normalized
-  `{ id, label?, x, y, w, h }` boxes for highlight/focus overlays), `alt`.
+  `{ id, label?, x, y, w, h }` boxes for highlight/focus overlays), `magnify` (optional `false`, `true`, or explicit
+  normalized `{ x, y, w, h, label? }[]` magnifiable sub-regions strictly validated inside `[0, 1]`), `alt`.
+- Sequence options (`play: "sequence"` on lessons and hints): `options.captions` (`string[]` aligned with `frames`,
+  rendered as native HTML outside `<Magnifier>` with optional `[[target|words]]` links), `options.magnify` (optional
+  per-frame `bool | MagnifyRect[]` aligned with `frames`), `options.frameRegions` (optional per-frame `string[][]`
+  referencing `visual.regions` IDs).
 - Plays: `zoom`, `pool`, `sort`, `slide`, `wipe`, `spot`, `strategy`, `rank`, `compare`, `sequence`, `pipeline`.
 - Link / focus targets: `p:r,c` (one-based row and column), `r:N`, `col:N`, `patch:A`, `patch:B`, `patch:C`,
   `region:<id>`.
@@ -147,8 +152,15 @@ In `situation` mode (all assessment items, visual answer options, and practice e
   - Pure viewing aid across static/sequence image exhibits (native resolution with nearest-neighbour `imageSmoothingEnabled = false`),
     topographic contour maps and elevation profiles (native vector SVG scaling), and 3D clay relief models (DPR canvas
     sampling). Never interferes with interactive comparison sliders, never reveals hidden data, and never pauses timers.
+  - Operates exclusively on visual evidence: when `visual.magnify` / `options.magnify` specifies explicit normalized
+    regions, hover and click-to-pin activate only inside those regions, source sampling is strictly clipped to the active
+    region's exact pixel bounds (so adjacent explanatory text, headings, or margins can never enter the lens even at
+    region boundaries), and `magnify: false` / `[]` disables magnification cleanly. Explanatory SVG callouts tagged
+    `data-mag-exclude="true"` (e.g. lesson map/profile notes) neither activate the magnifier nor appear in the SVG lens
+    clone, while intrinsic labels (contour elevations, spot heights, pixel values, route/site markers) remain legible.
   - Supports hover-to-zoom, click-to-pin (disabled on radio option pictures so clicking always selects the option),
-    keyboard toggle + Arrow movement + `Escape` dismissal, and viewport/edge boundary clamping.
+    keyboard toggle (opening at region 0's center) + Arrow movement (clamped to valid regions with boundary crossing and
+    `[`/`]` region switching) + `Escape` dismissal, async image-load redraw, and viewport/edge boundary clamping.
 - **Suggested 2-minute halfway break:**
   - `visual-mcq-v3` inserts a soft server-authoritative `break` step (`block_index = None`, `time_limit_s = 120 * time_scale`,
     inheriting `TIME_LIMITS["break"]` without mutating historical `MCQ_TIME_LIMITS`) between Part 1's questionnaire and

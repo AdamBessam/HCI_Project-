@@ -118,6 +118,56 @@ function check(bank: Bank): [boolean, string][] {
   });
   results.push([leaks.length === 0, leaks.length ? leaks.join("; ") : "Situation scenes carry no solution frames or terrain tints"]);
 
+  const magIssues: string[] = [];
+  const checkRects = (spec: unknown, label: string) => {
+    if (spec === undefined || typeof spec === "boolean") return;
+    if (!Array.isArray(spec)) {
+      magIssues.push(`${label}: magnify must be a boolean or list of rects`);
+      return;
+    }
+    for (const r of spec) {
+      if (!r || typeof r !== "object") {
+        magIssues.push(`${label}: invalid magnify rect`);
+        continue;
+      }
+      const { x, y, w, h } = r as Record<string, number>;
+      if (
+        typeof x !== "number" || typeof y !== "number" || typeof w !== "number" || typeof h !== "number" ||
+        x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1.0001 || y + h > 1.0001
+      ) {
+        magIssues.push(`${label}: magnify rect out of [0, 1] bounds`);
+      }
+    }
+  };
+  const checkSeqOpts = (scene: Scene | undefined, play: string | undefined, opts: Record<string, unknown> | undefined, label: string) => {
+    if (scene?.kind === "image") checkRects(scene.magnify, label);
+    if (!opts) return;
+    const frames = scene?.kind === "image" ? scene.frames : undefined;
+    if ("captions" in opts) {
+      const caps = opts.captions;
+      if (!Array.isArray(caps) || !caps.every((c) => typeof c === "string" && c.trim().length > 0)) {
+        magIssues.push(`${label}: options.captions must be non-empty strings`);
+      } else if (play === "sequence" && (!frames || caps.length !== frames.length)) {
+        magIssues.push(`${label}: options.captions length must match visual.frames`);
+      }
+    }
+    if ("magnify" in opts) {
+      const per = opts.magnify;
+      if (play !== "sequence" || !frames || !Array.isArray(per) || per.length !== frames.length) {
+        magIssues.push(`${label}: options.magnify length must match visual.frames`);
+      } else {
+        per.forEach((entry, idx) => checkRects(entry, `${label} frame ${idx + 1}`));
+      }
+    }
+  };
+  bank.lesson.forEach((step) => checkSeqOpts(step.visual, step.play, step.options, `Lesson ${step.id}`));
+  Object.values(bank.forms).flat().forEach((item) => item.visual?.kind === "image" && checkRects(item.visual.magnify, `Item ${item.id}`));
+  bank.training.forEach((ex) => {
+    if (ex.visual?.kind === "image") checkRects(ex.visual.magnify, `Exercise ${ex.id}`);
+    hintsOf(ex).forEach((h) => checkSeqOpts(h.visual, h.play, h.options, `Exercise ${ex.id} hint ${h.level}`));
+  });
+  results.push([magIssues.length === 0, magIssues.length ? magIssues.join("; ") : "Magnifier regions and per-frame captions are valid"]);
+
   const kinds = new Set<string>();
   const visit = (scene?: Scene) => scene && kinds.add(scene.kind);
   bank.lesson.forEach((step) => visit(step.visual));

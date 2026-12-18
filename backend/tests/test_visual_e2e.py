@@ -484,8 +484,12 @@ def test_magnifier_updates_across_same_size_exhibits_and_frames(tmp_path_factory
             expect(img).to_be_visible()
             box = img.bounding_box()
             assert box is not None
-            page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
-            page.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
+            # Empty charcoal gap between photograph and enlargement (x=50%, y=50%) must NOT activate magnifier
+            page.mouse.move(box["x"] + box["width"] * 0.50, box["y"] + box["height"] * 0.50)
+            expect(page.locator(".mag-lens")).to_have_count(0)
+            # Pin inside the valid enlargement region (x=75%, y=50%) and step frame 1 -> frame 2
+            page.mouse.move(box["x"] + box["width"] * 0.75, box["y"] + box["height"] * 0.50)
+            page.mouse.click(box["x"] + box["width"] * 0.75, box["y"] + box["height"] * 0.50)
             expect(page.locator(".mag-lens")).to_be_visible()
             expect(page.get_by_role("region", name="Magnified view (3x)")).to_contain_text("Pinned")
             page.wait_for_timeout(150)
@@ -521,6 +525,339 @@ def test_magnifier_updates_across_same_size_exhibits_and_frames(tmp_path_factory
             s_q2 = sample_lens(page)
             assert s_q2 and s_q2["alpha"] == 255 and s_q2["hash"] != s_q1["hash"]
             assert not errors
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
+def _make_split_band_png(top_rgb: tuple[int, int, int], bottom_rgb: tuple[int, int, int], w: int = 300, h: int = 200, split_y: int = 120) -> bytes:
+    """Create an uncompressed-style valid RGB PNG with distinct top (visual) and bottom (text-zone) bands."""
+    import struct
+    import zlib
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    rows = []
+    top_row = b"\x00" + bytes(top_rgb) * w
+    bot_row = b"\x00" + bytes(bottom_rgb) * w
+    for y in range(h):
+        rows.append(top_row if y < split_y else bot_row)
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    idat = zlib.compress(b"".join(rows))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+
+
+@pytest.mark.parametrize("dpr,reduced", [(1, False), (2, True)])
+def test_magnifier_excludes_text_and_clips_boundaries(tmp_path_factory, browser, dpr, reduced):  # noqa: F811
+    """Regression: text/margins cannot activate magnifier, boundary sampling never leaks excluded band pixels,
+    valid visual regions remain magnifiable across DPR 1 and 2, native captions update across frames, keyboard and
+    reduced-motion work cleanly, and topography SVG lens excludes explanatory callouts while keeping contour labels.
+    """
+    if not INDEX_HTML.exists():
+        pytest.skip("frontend not built: run npm --prefix frontend run build")
+    root = tmp_path_factory.mktemp(f"mag_regions_dpr{dpr}_{int(reduced)}")
+    banks = root / "banks"
+    assets = banks / "assets" / "image-processing"
+    assets.mkdir(parents=True)
+
+    # Frame 0: top 60% bright teal (valid visual), bottom 40% bright red (excluded text zone)
+    # Frame 1: top 60% bright blue (valid visual), bottom 40% bright red (excluded text zone)
+    # Text-only hint card: magnify=False
+    (assets / "sample.png").write_bytes(_make_split_band_png((40, 210, 120), (245, 25, 25)))
+    (assets / "step2.png").write_bytes(_make_split_band_png((55, 130, 240), (245, 25, 25)))
+    (assets / "sol1.png").write_bytes(_make_split_band_png((220, 180, 45), (245, 25, 25)))
+    (assets / "sol2.png").write_bytes(_make_split_band_png((200, 90, 220), (245, 25, 25)))
+
+    img_bank = make_image_bank()
+    # Two-region static exhibit on Form X Q1: left-top + right-top valid, bottom 40% excluded
+    img_bank["forms"]["X"][0]["visual"]["magnify"] = [
+        {"x": 0.0, "y": 0.0, "w": 0.48, "h": 0.60, "label": "Left panel"},
+        {"x": 0.52, "y": 0.0, "w": 0.48, "h": 0.60, "label": "Right panel"},
+    ]
+    # Sequence lesson step (index 2): native captions + per-frame magnify (frame 0 top 60%, frame 1 top 60%)
+    img_bank["lesson"][2]["visual"]["regions"] = [{"id": "viz", "label": "Visual area", "x": 0.0, "y": 0.0, "w": 1.0, "h": 0.60}]
+    img_bank["lesson"][2]["visual"]["magnify"] = [{"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.60, "label": "Visual area"}]
+    img_bank["lesson"][2]["options"] = {
+        "captions": [
+            "Native caption 1: inspect [[region:viz|the visual band]] above.",
+            "Native caption 2: updated frame with clean visual evidence.",
+        ],
+        "frameRegions": [["viz"], []],
+    }
+    # Practice hint 2 disabled magnifier (text-only schematic card) + hint 4 native captions
+    img_bank["training"][0]["hints"]["2"]["visual"] = {
+        "kind": "image", "asset": "sample.png", "frames": ["sample.png", "step2.png"], "magnify": False,
+    }
+    img_bank["training"][0]["hints"]["2"]["play"] = "sequence"
+    img_bank["training"][0]["hints"]["2"]["options"] = {"captions": ["Method step 1.", "Method step 2."]}
+    img_bank["training"][0]["hints"]["4"]["visual"]["magnify"] = [{"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.60}]
+    img_bank["training"][0]["hints"]["4"]["options"] = {"captions": ["Solution frame 1.", "Solution frame 2."]}
+
+    (banks / "image-processing.json").write_text(json.dumps(img_bank), encoding="utf-8")
+    topo_bank = make_topo_bank()
+    topo_bank["lesson"][1]["play"] = "sync"
+    topo_bank["lesson"][1]["visual"]["view"] = "split"
+    (banks / "topography.json").write_text(json.dumps(topo_bank), encoding="utf-8")
+
+    port = free_port()
+    origin = f"http://127.0.0.1:{port}"
+    env = {
+        **os.environ,
+        "STUDY_PROTOCOL": "visual-mcq-v3",
+        "STUDY_CONTENT_DIR": str(banks),
+        "STUDY_SYNTHETIC": "true",
+        "DB_PATH": str(root / "mag_regions.db"),
+        "ADMIN_PIN": PIN,
+        "TIME_SCALE": "1",
+    }
+    process = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(100):
+            try:
+                httpx.get(f"{origin}/api/health").raise_for_status()
+                break
+            except httpx.TransportError:
+                time.sleep(0.1)
+        else:
+            pytest.fail("Magnifier region server did not start.")
+
+        def inspect_lens_pixels(page):
+            return page.evaluate(
+                """() => {
+                    const c = document.querySelector('.mag-lens canvas');
+                    if (!c || !c.width || !c.height) return null;
+                    const ctx = c.getContext('2d');
+                    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+                    let redCount = 0, tealCount = 0, blueCount = 0;
+                    for (let i = 0; i < d.length; i += 4) {
+                        const r = d[i], g = d[i + 1], b = d[i + 2];
+                        if (r > 180 && g < 80 && b < 80) redCount++;
+                        if (g > 170 && r < 90 && b < 160) tealCount++;
+                        if (b > 190 && r < 100) blueCount++;
+                    }
+                    return { width: c.width, height: c.height, redCount, tealCount, blueCount };
+                }"""
+            )
+
+        with browser.new_context(
+            viewport={"width": 1280, "height": 720},
+            device_scale_factor=dpr,
+            reduced_motion="reduce" if reduced else "no-preference",
+        ) as context:
+            context.set_default_timeout(10_000)
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda err: errors.append(str(err)))
+
+            # 1. Load image-processing bank in /kit
+            page.goto(origin + "/kit")
+            page.locator('input[type="file"][accept*="json"]').set_input_files(str(banks / "image-processing.json"))
+            expect(page.locator(".lesson-text")).to_be_visible()
+
+            # Navigate to lesson step 3 (sequence with native captions + region-bounded magnifier)
+            page.get_by_role("button", name="Next step", exact=True).click()
+            page.get_by_role("button", name="Next step", exact=True).click()
+            pause_btn = page.get_by_role("button", name="Pause", exact=True)
+            if pause_btn.count() > 0:
+                pause_btn.click()
+
+            # Under reduced motion, sequence starts at final frame (caption 2); otherwise frame 1 (caption 1).
+            caption_el = page.locator(".img-frame-caption")
+            expect(caption_el).to_be_visible()
+            if reduced:
+                expect(caption_el).to_contain_text("Native caption 2")
+                # Step from the start to get frame 1 cleanly
+                page.get_by_role("button", name="Step from the start", exact=True).click()
+                expect(caption_el).to_contain_text("Native caption 1")
+            else:
+                expect(caption_el).to_contain_text("Native caption 1")
+
+            # Hovering native caption text or heading MUST NOT activate magnifier
+            cap_box = caption_el.bounding_box()
+            assert cap_box is not None
+            page.mouse.move(cap_box["x"] + cap_box["width"] * 0.5, cap_box["y"] + cap_box["height"] * 0.5)
+            expect(page.locator(".mag-lens")).to_have_count(0)
+
+            img = page.locator(".scene.image.sequence img").first
+            expect(img).to_be_visible()
+            ibox = img.bounding_box()
+            assert ibox is not None
+
+            # Hovering the excluded bottom text band (y = 80%) MUST NOT activate magnifier
+            page.mouse.move(ibox["x"] + ibox["width"] * 0.5, ibox["y"] + ibox["height"] * 0.80)
+            expect(page.locator(".mag-lens")).to_have_count(0)
+            expect(page.locator(".mag-surface").first).to_have_attribute("data-in-region", "false")
+
+            # Hovering right near the bottom boundary of the valid region (y = 58.5%) activates lens
+            # AND MUST NEVER sample a single red pixel from the excluded band below y = 60%!
+            page.mouse.move(ibox["x"] + ibox["width"] * 0.5, ibox["y"] + ibox["height"] * 0.585)
+            expect(page.locator(".mag-lens")).to_be_visible()
+            expect(page.locator(".mag-surface").first).to_have_attribute("data-in-region", "true")
+            page.wait_for_timeout(120)
+            px = inspect_lens_pixels(page)
+            assert px is not None
+            assert px["redCount"] == 0, f"Excluded text-band red pixels leaked into lens at DPR={dpr}: {px}"
+            assert px["tealCount"] > 500, f"Valid visual pixels missing in lens at DPR={dpr}: {px}"
+            assert px["width"] == 196 * dpr
+
+            # Pin lens, step to frame 2, verify caption updates AND pinned lens updates from teal -> blue with 0 red!
+            page.mouse.click(ibox["x"] + ibox["width"] * 0.5, ibox["y"] + ibox["height"] * 0.55)
+            expect(page.get_by_role("region", name="Magnified view (3x)")).to_be_visible()
+            page.get_by_role("button", name="Next frame", exact=True).click()
+            expect(caption_el).to_contain_text("Native caption 2")
+            page.wait_for_timeout(200)
+            px2 = inspect_lens_pixels(page)
+            assert px2 is not None
+            assert px2["redCount"] == 0, f"Excluded band leaked after frame switch: {px2}"
+            assert px2["blueCount"] > 500, f"Pinned lens did not update to frame 2 blue pixels: {px2}"
+            page.keyboard.press("Escape")
+            expect(page.locator(".mag-lens")).to_have_count(0)
+
+            # 2. Assessment Check Q1: multi-region magnifier (left + right valid, middle gap & bottom excluded)
+            page.get_by_role("button", name="Check page").click()
+            expect(page.locator(".sq-pill")).to_have_count(4)
+            q1_img = page.locator(".sq-stage .scene.image img").first
+            expect(q1_img).to_be_visible()
+            qbox = q1_img.bounding_box()
+            assert qbox is not None
+            # Middle excluded gap (x = 50%, y = 30%) and bottom excluded band (x = 25%, y = 80%) must not activate
+            page.mouse.move(qbox["x"] + qbox["width"] * 0.50, qbox["y"] + qbox["height"] * 0.30)
+            expect(page.locator(".mag-lens")).to_have_count(0)
+            page.mouse.move(qbox["x"] + qbox["width"] * 0.25, qbox["y"] + qbox["height"] * 0.80)
+            expect(page.locator(".mag-lens")).to_have_count(0)
+
+            # Keyboard toggle opens inside region 0 ("Left panel"), ']' switches to "Right panel", never leaks red
+            page.locator(".sq-stage .mag-toggle").first.click()
+            region_dialog = page.get_by_role("region", name="Magnified view (3x)")
+            expect(region_dialog).to_be_visible()
+            expect(region_dialog).to_contain_text("Left panel")
+            page.keyboard.press("]")
+            expect(region_dialog).to_contain_text("Right panel")
+            for _ in range(12):
+                page.keyboard.press("ArrowDown")
+            page.wait_for_timeout(100)
+            px_kb = inspect_lens_pixels(page)
+            assert px_kb and px_kb["redCount"] == 0 and px_kb["tealCount"] > 500
+            page.keyboard.press("Escape")
+
+            # 3. Practice hints: Level 2 (magnify=False) has NO magnifier controls; Level 4 has native caption + magnifier
+            page.get_by_role("button", name="Practice").click()
+            page.get_by_role("radio", name="Any level").click()
+            page.get_by_role("button", name=re.compile(r"^Level 2: Show me the method")).click()
+            expect(page.locator(".tutor-active-hint .img-frame-caption")).to_be_visible()
+            expect(page.locator(".tutor-active-hint .mag-toggle")).to_have_count(0)
+            page.get_by_role("button", name=re.compile(r"^Level 4: Show me the solution")).click()
+            expect(page.locator(".tutor-active-hint .img-frame-caption")).to_be_visible()
+            expect(page.locator(".tutor-active-hint .mag-toggle")).to_have_count(1)
+
+            # 4. Content checks pass with zero failures
+            page.get_by_role("button", name="Content checks").click()
+            expect(page.locator(".kit-checks li.ok", has_text="Magnifier regions and per-frame captions are valid")).to_be_visible()
+            expect(page.locator(".kit-checks li.fail")).to_have_count(0)
+
+            # 5. Topography SVG lens strips explanatory [data-mag-exclude="true"] callouts while preserving contour labels
+            page.locator('input[type="file"][accept*="json"]').set_input_files(str(banks / "topography.json"))
+            page.get_by_role("button", name="Next step", exact=True).click()  # Step 2: play="sync" has valley/ridge fx-notebox
+            show_res = page.get_by_role("button", name="Show the result", exact=True)
+            if show_res.count() > 0:
+                show_res.click()
+            expect(page.locator(".tm-svg .fx-notebox")).not_to_have_count(0)
+            # Hovering an excluded SVG callout note MUST NOT activate the magnifier
+            note_box = page.locator(".tm-svg .fx-notebox").first.bounding_box()
+            assert note_box is not None
+            page.mouse.move(note_box["x"] + note_box["width"] * 0.5, note_box["y"] + note_box["height"] * 0.5)
+            expect(page.locator(".mag-lens")).to_have_count(0)
+            # Opening keyboard magnifier renders contour labels inside lens while stripping all excluded callouts
+            page.locator(".tm-wrap .mag-toggle").first.click()
+            expect(page.locator(".mag-svg-host svg")).to_be_visible()
+            expect(page.locator('.mag-svg-host [data-mag-exclude="true"]')).to_have_count(0)
+            expect(page.locator(".mag-svg-host .tm-clabel").first).to_be_attached()
+            page.keyboard.press("Escape")
+
+            assert not errors
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
+def test_topography_drainage_drop_marks_and_tallies(tmp_path_factory, browser):  # noqa: F811
+    """Verify terrain.tsx resolves marked drop points (X -> 8 of 8 Lake M, W -> 7 of 7 Lake B) in both tutor modes."""
+    if not INDEX_HTML.exists():
+        pytest.skip("frontend not built: run npm --prefix frontend run build")
+    root = tmp_path_factory.mktemp("topo_drop_tallies")
+    banks = ROOT / "content" / "visual"
+    port = free_port()
+    origin = f"http://127.0.0.1:{port}"
+    env = {
+        **os.environ,
+        "STUDY_PROTOCOL": "visual-mcq-v3",
+        "STUDY_CONTENT_DIR": str(banks),
+        "DB_PATH": str(root / "topo.db"),
+        "ADMIN_PIN": PIN,
+        "TIME_SCALE": "1",
+    }
+    process = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(100):
+            try:
+                httpx.get(f"{origin}/api/health").raise_for_status()
+                break
+            except httpx.TransportError:
+                time.sleep(0.1)
+        else:
+            pytest.fail("Topography tally server did not start.")
+
+        with httpx.Client(base_url=origin, timeout=30) as api, browser.new_context(
+            viewport={"width": 1366, "height": 768}, reduced_motion="reduce"
+        ) as context:
+            context.set_default_timeout(10_000)
+            api.post("/api/admin/login", json={"pin": PIN}).raise_for_status()
+            for order in ("C", "D"):
+                created = api.post("/api/admin/sessions", json={"order_letter": order, "rotation": 0, "is_pilot": True}).raise_for_status().json()
+                tok = created["url"].split("/s/")[1]
+                st = api.get(f"/api/session/{tok}/state").raise_for_status().json()
+                seen_train = 0
+                while not (st["step"]["type"] == "training" and seen_train == 2):
+                    t = st["step"]["type"]
+                    if st.get("problem"):
+                        body = {"step_index": st["step"]["index"], "answers": ["A"] * len(st["problem"]["questions"])}
+                    else:
+                        data = {
+                            "consent": {"agreed": True},
+                            "background": {"prior_exposure": "no", "know_image-processing": "heard", "know_topography": "heard"},
+                            "reference_intro": {"ready": True, "lesson_motion": {}},
+                        }.get(t, {})
+                        body = {"step_index": st["step"]["index"], "data": data}
+                    st = api.post(f"/api/session/{tok}/submit", json=body).raise_for_status().json()
+                    if st["step"]["type"] == "training":
+                        seen_train += 1
+
+                page = context.new_page()
+                page.goto(f"{origin}/s/{tok}")
+                levels = [1, 2, 3, 4] if order == "C" else [4, 3]
+                for level in levels:
+                    page.get_by_role("button", name=re.compile(rf"^Level {level}: .*Open$")).click()
+                    expect(page.locator(f"#hint-{level}.expanded")).to_be_visible()
+                    if level in (3, 4):
+                        panel = page.locator(".tutor-active-hint")
+                        tally = panel.locator(".tm-tally")
+                        expect(tally).to_be_visible()
+                        show_res = panel.get_by_role("button", name="Show the result", exact=True)
+                        if show_res.count() > 0:
+                            show_res.click()
+                        txt = tally.inner_text()
+                        if level == 3:
+                            assert "8 of 8" in txt and "Lake M" in txt, f"Order {order} L3 unexpected tally: {txt}"
+                        else:
+                            assert "7 of 7" in txt and "Lake B" in txt, f"Order {order} L4 unexpected tally: {txt}"
+                page.close()
     finally:
         process.terminate()
         process.wait(timeout=10)

@@ -48,6 +48,26 @@ class ImageRegion(ClosedModel):
     w: Annotated[float, Field(gt=0.0, le=1.0)]
     h: Annotated[float, Field(gt=0.0, le=1.0)]
 
+    @model_validator(mode="after")
+    def inside_unit_box(self):
+        if self.x + self.w > 1.0 + 1e-6 or self.y + self.h > 1.0 + 1e-6:
+            raise ValueError(f"region {self.id!r} extends outside [0, 1] image bounds")
+        return self
+
+
+class MagnifyRect(ClosedModel):
+    x: Annotated[float, Field(ge=0.0, le=1.0)]
+    y: Annotated[float, Field(ge=0.0, le=1.0)]
+    w: Annotated[float, Field(gt=0.0, le=1.0)]
+    h: Annotated[float, Field(gt=0.0, le=1.0)]
+    label: str | None = None
+
+    @model_validator(mode="after")
+    def inside_unit_box(self):
+        if self.x + self.w > 1.0 + 1e-6 or self.y + self.h > 1.0 + 1e-6:
+            raise ValueError("magnify region extends outside [0, 1] image bounds")
+        return self
+
 
 class ImageScene(ClosedModel):
     kind: Literal["image"]
@@ -63,6 +83,7 @@ class ImageScene(ClosedModel):
     dust: ImageDust | None = None
     frames: list[AssetName] | None = None
     regions: list[ImageRegion] | None = None
+    magnify: bool | list[MagnifyRect] | None = None
     alt: str | None = None
 
     @model_validator(mode="after")
@@ -434,6 +455,62 @@ class Item3(ClosedModel):
         )
 
 
+def _validate_sequence_options(
+    options: dict[str, Any] | None,
+    visual: ImageScene | TerrainScene | None,
+    play: str | None,
+    context: str,
+) -> None:
+    if not options:
+        return
+    frames = visual.frames if isinstance(visual, ImageScene) and visual.frames else None
+
+    if "captions" in options:
+        captions = options["captions"]
+        if not isinstance(captions, list) or not captions or not all(isinstance(c, str) and c.strip() for c in captions):
+            raise ValueError(f"{context}: options.captions must be a non-empty list of non-empty strings")
+        if play == "sequence":
+            if not frames:
+                raise ValueError(f"{context}: options.captions on sequence play requires visual.frames")
+            if len(captions) != len(frames):
+                raise ValueError(
+                    f"{context}: options.captions length ({len(captions)}) must match visual.frames length ({len(frames)})"
+                )
+        targets = link_targets_v3(visual)
+        for cap in captions:
+            unknown = {m.group(1).strip() for m in LINK_RE.finditer(cap)} - targets
+            if unknown:
+                raise ValueError(f"{context}: options.captions links to {sorted(unknown)}, which its picture does not have")
+
+    if "magnify" in options:
+        per_frame = options["magnify"]
+        if play != "sequence" or not frames:
+            raise ValueError(f"{context}: options.magnify requires play='sequence' with visual.frames")
+        if not isinstance(per_frame, list) or len(per_frame) != len(frames):
+            raise ValueError(f"{context}: options.magnify must be a list matching visual.frames length ({len(frames)})")
+        for idx, entry in enumerate(per_frame):
+            if isinstance(entry, bool):
+                continue
+            if not isinstance(entry, list):
+                raise ValueError(f"{context}: options.magnify[{idx}] must be a boolean or list of magnify rects")
+            for rect in entry:
+                MagnifyRect.model_validate(rect)
+
+    if "frameRegions" in options:
+        frame_regions = options["frameRegions"]
+        if play != "sequence" or not frames:
+            raise ValueError(f"{context}: options.frameRegions requires play='sequence' with visual.frames")
+        if not isinstance(frame_regions, list) or len(frame_regions) != len(frames):
+            raise ValueError(f"{context}: options.frameRegions must be a list matching visual.frames length ({len(frames)})")
+        valid_ids = {r.id for r in (visual.regions or [])} if isinstance(visual, ImageScene) else set()
+        for idx, ids in enumerate(frame_regions):
+            if not isinstance(ids, list) or not all(isinstance(rid, str) for rid in ids):
+                raise ValueError(f"{context}: options.frameRegions[{idx}] must be a list of region IDs")
+            missing = set(ids) - valid_ids
+            if missing:
+                raise ValueError(f"{context}: options.frameRegions[{idx}] references unknown regions {sorted(missing)}")
+
+
 class Hint3(ClosedModel):
     level: Literal[1, 2, 3, 4] | None = None
     title: str | None = None
@@ -447,6 +524,7 @@ class Hint3(ClosedModel):
     def valid_hint_play(self):
         if self.visual is not None and self.play is not None and self.play not in PLAYS_V3[self.visual.kind]:
             raise ValueError(f"hint play '{self.play}' is invalid for {self.visual.kind} scene")
+        _validate_sequence_options(self.options, self.visual, self.play, f"hint {self.level or ''}".strip())
         return self
 
 
@@ -501,6 +579,7 @@ class LessonStep3(ClosedModel):
         unknown = {m.group(1).strip() for m in LINK_RE.finditer(self.text)} - link_targets_v3(self.visual)
         if unknown:
             raise ValueError(f"lesson step {self.id}: links to {sorted(unknown)}, which its picture does not have")
+        _validate_sequence_options(self.options, self.visual, self.play, f"lesson step {self.id}")
         return self
 
 

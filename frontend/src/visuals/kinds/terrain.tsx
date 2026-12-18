@@ -388,7 +388,7 @@ function ContourMap({
               const padW = (item.text.length * 7.2 + 16) * u;
               const padH = 22 * u;
               return (
-                <g key={i} className="fx-notebox">
+                <g key={i} className="fx-notebox" data-mag-exclude="true">
                   <rect x={item.x - padW / 2} y={item.y - padH / 2} width={padW} height={padH} rx={6 * u} className="fx-notebg" />
                   <text x={item.x} y={item.y} className={item.className} dominantBaseline="middle" textAnchor="middle">{item.text}</text>
                 </g>
@@ -722,7 +722,7 @@ function ProfileView({
         {marks?.map((m, i) => (
           <g key={i}>
             <line x1={X(m.d)} x2={X(m.d)} y1={mt} y2={H - mb} className={`pf-mark ${m.cls ?? ""}`} />
-            {m.label && <text x={X(m.d) + 4} y={mt + 11} className="pf-marklab">{m.label}</text>}
+            {m.label && <text x={X(m.d) + 4} y={mt + 11} className="pf-marklab" data-mag-exclude="true">{m.label}</text>}
           </g>
         ))}
 
@@ -798,7 +798,6 @@ function MethodClimbPlay({ autoPlay, startAtEnd, onPlayedThrough, onReplay, onSk
             <text x={x + dx} y={y + dy} className={`md-tag${up ? " up" : ""}`} textAnchor="middle">{label}</text>
           </g>
         ))}
-        {b >= 3.6 && <text x={304} y={124} className="md-sum" textAnchor="end">climb counted: 150 m</text>}
       </svg>
       <PlayerControls timeline={wrap(timeline, onReplay, onSkip)} stepLabel="Next crossing" />
     </figure>
@@ -857,34 +856,54 @@ function AnimatedTerrain(props: Props) {
     const seg = M?.section ?? scene.marks?.section ?? [[L.W * 0.08, L.H * 0.45], [L.W * 0.92, L.H * 0.45]];
     const prof = sampleProfile(L.h, sampleStraight(seg[0], seg[1], 12));
     const len = prof[prof.length - 1]?.d || 1;
-    // Identify steepest and gentlest 400 m windows along the cross-section
-    let bestSteep = [0, 400] as [number, number], maxDz = -1;
-    let bestGentle = [0, 400] as [number, number], minDz = Infinity;
+    // Identify steepest and gentlest 400 m windows along the cross-section using total elevation range
+    // (peak-to-trough) so a window straddling a summit is never misclassified as gentle.
+    let bestSteep = [0, 400] as [number, number], maxRange = -1;
+    let bestGentle = [0, 400] as [number, number], minRange = Infinity;
     for (let i = 0; i < prof.length; i++) {
       const targetD = prof[i].d + 400;
       if (targetD > len) break;
+      let loZ = prof[i].z;
+      let hiZ = prof[i].z;
+      for (let k = i + 1; k < prof.length && prof[k].d <= targetD; k++) {
+        if (prof[k].z < loZ) loZ = prof[k].z;
+        if (prof[k].z > hiZ) hiZ = prof[k].z;
+      }
       const q = pointAt(prof, targetD);
-      const dz = Math.abs(q.z - prof[i].z);
-      if (dz > maxDz) { maxDz = dz; bestSteep = [prof[i].d, targetD]; }
-      if (dz < minDz && prof[i].d > 200 && targetD < len - 200) { minDz = dz; bestGentle = [prof[i].d, targetD]; }
+      if (q.z < loZ) loZ = q.z;
+      if (q.z > hiZ) hiZ = q.z;
+      const rangeZ = hiZ - loZ;
+      if (rangeZ > maxRange) { maxRange = rangeZ; bestSteep = [prof[i].d, targetD]; }
+      if (rangeZ < minRange && prof[i].d > 200 && targetD < len - 200) { minRange = rangeZ; bestGentle = [prof[i].d, targetD]; }
     }
     return { seg, prof, len, steep: bestSteep, gentle: bestGentle };
   }, [L, M]);
 
   const walkData = useMemo(() => {
     const via = M?.walk ?? scene.marks?.routes?.[0]?.via ?? [[L.W * 0.8, L.H * 0.8], [L.W * 0.3, L.H * 0.7]];
-    const prof = sampleProfile(L.h, sampleRoute(via, 8));
+    const rawProf = sampleProfile(L.h, sampleRoute(via, 8));
+    // Clamp points inside a lake polygon to the water surface so a walk starting at a lake never counts submerged contours.
+    const prof = rawProf.map((pt) => {
+      let z = pt.z;
+      for (const lk of L.lakes) {
+        if (lk.poly && z < lk.level && pointInPoly(pt.x, pt.y, lk.poly)) {
+          z = lk.level;
+        }
+      }
+      return z === pt.z ? pt : { ...pt, z };
+    });
     const xs = crossings(prof, L.interval);
     return { via, prof, xs, len: prof[prof.length - 1]?.d || 1 };
   }, [L, M, scene.marks?.routes]);
 
   const dropData = useMemo(() => {
-    const start = scene.start ?? M?.drop ?? [L.W * 0.65, L.H * 0.45];
+    const markedDrop = scene.marks?.points?.find((p) => p.kind === "drop");
+    const start: [number, number] = scene.start ?? M?.drop ?? (markedDrop ? [markedDrop.x, markedDrop.y] : [L.W * 0.65, L.H * 0.45]);
     const fl = flow(L.h, start, L.lakes, L.W, L.H);
     const prof = sampleProfile(L.h, resample(fl.pts, 8));
     const xs = crossings(prof, L.interval);
     return { start, prof, xs, end: fl.end, len: prof[prof.length - 1]?.d || 1 };
-  }, [L, M, scene.start]);
+  }, [L, M, scene.start, scene.marks?.points]);
 
   const routesData = useMemo(() => {
     const list = (scene.marks?.routes ?? []).map((r) => {
@@ -910,7 +929,7 @@ function AnimatedTerrain(props: Props) {
   const timeline = useTimeline({ end: beats, speed, autoPlay, startAtEnd, reduced, onPlayedThrough });
   const b = timeline.t;
 
-  const stepLabel = play === "rise" ? "Raise water 50 m"
+  const stepLabel = play === "rise" ? "Next contour level"
     : play === "trace" || play === "flow" || play === "flowsolve" ? "Next contour"
       : play === "routes" ? "Next route"
         : "Step";
@@ -923,7 +942,7 @@ function AnimatedTerrain(props: Props) {
     const mk = (on: boolean, mark: NonNullable<ReliefDrawParams["marks"]>[number], target: string) =>
       on ? [{ ...mark, border: hlOn(target) ? "#ffffff" : undefined, bg: hlOn(target) ? "rgba(255,255,255,.18)" : undefined }] : [];
     const params: ReliefDrawParams = {
-      az, tilt: 54, water: null, levels: reliefLevels(L, null), overlays: [],
+      az, tilt: 54, water: null, levels: [], overlays: [],
       marks: [
         ...(lk ? mk(true, { x: lk.x, y: lk.y, z: lk.z, label: "Lake", dot: false, dx: -18, dy: -11 }, `lake:${L.lakes[0].id}`) : []),
         ...mk(b >= 0.6 || hlOn("pt:summit"), { x: summit.x, y: summit.y, label: `Summit ${Math.round(summit.z / 10) * 10} m`, stem: true, lift: 120 }, "pt:summit"),
@@ -952,10 +971,17 @@ function AnimatedTerrain(props: Props) {
       halo: on(x) ? "rgba(12,12,14,.78)" : undefined,
     }));
     const front = cur != null ? frontPoint(L, cur) : null;
+    const endMarks = [200, 500, 800]
+      .filter((lv) => riseLevels.includes(lv))
+      .map((lv) => {
+        const pt = frontPoint(L, lv);
+        return pt ? { x: pt[0], y: pt[1], z: lv, label: `${lv} m`, dot: false, dx: 12, dy: -6 } : null;
+      })
+      .filter((m): m is NonNullable<typeof m> => m !== null);
     const marks = front && b <= n
-      ? [{ x: front[0], y: front[1], z: cur, label: `Shoreline at ${cur} m`, dot: false, dx: 12, dy: -6 }]
+      ? [{ x: front[0], y: front[1], z: cur, label: `Horizontal plane: ${cur} m`, dot: false, dx: 12, dy: -6 }]
       : b > n
-        ? [{ x: summit.x, y: summit.y, label: `Every line: one height, ${L.interval} m apart`, dot: false, lift: 150, dx: -110, dy: -36 }]
+        ? endMarks
         : [];
     content = <div className="tm-stage single"><ReliefView land={L} params={{ az: -14, tilt: 50, water, levels, marks }} alt="Rising water forming contour shorelines." /></div>;
   } else if (play === "flatten") {
@@ -994,14 +1020,20 @@ function AnimatedTerrain(props: Props) {
     const profMarks: { d: number; label?: string; cls?: string }[] = [];
     const ann = b >= 2.3 || hlOn("feature:east") || hlOn("feature:west");
     if (ann) {
-      for (const [key, win, label, off] of [
-        ["feature:east", secData.steep, "steep: lines close", 190],
-        ["feature:west", secData.gentle, "gentle: lines far apart", -160],
+      const countWindowLines = (win: readonly [number, number]) => {
+        const slice = secData.prof.filter((pt) => pt.d >= win[0] && pt.d <= win[1]);
+        return crossings(slice, L.interval).length;
+      };
+      const steepN = countWindowLines(secData.steep);
+      const gentleN = countWindowLines(secData.gentle);
+      for (const [key, win, label] of [
+        ["feature:east", secData.steep, `400 m steep (${steepN} lines)`],
+        ["feature:west", secData.gentle, `400 m gentle (${gentleN} lines)`],
       ] as const) {
         if (highlight && highlight.startsWith("feature:") && !hlOn(key)) continue;
         const s0 = pointAt(secData.prof, win[0]), s1 = pointAt(secData.prof, win[1]);
         fx.push({ kind: "path", pts: [[s0.x, s0.y], [s1.x, s1.y]], className: "fx-trace", style: { stroke: "#ffd166", strokeWidth: 5 } });
-        fx.push({ kind: "note", x: (s0.x + s1.x) / 2, y: s0.y + off, text: label, className: "fx-note" });
+        fx.push({ kind: "note", x: (s0.x + s1.x) / 2, y: Math.min(s0.y, s1.y) - 260, text: label, className: "fx-note" });
         profMarks.push({ d: win[0], cls: "steep" }, { d: win[1], label, cls: "steep" });
       }
     }
@@ -1049,7 +1081,7 @@ function AnimatedTerrain(props: Props) {
       }
       const sm = smoothPath(vPath, 12);
       fx.push({ kind: "path", pts: sm, className: "fx-arrow", style: { stroke: "#8ec5ff", strokeDasharray: "6 6", opacity: vt } });
-      fx.push({ kind: "note", x: vMid[0] + 220, y: vMid[1] - 420, text: "valley: V points uphill", className: "fx-note" });
+      fx.push({ kind: "note", x: Math.min(L.W - 760, vMid[0] + 60), y: vMid[1] - 420, text: "Valley: V points uphill ↑", className: "fx-note" });
       overlays.push({ pts: sm, color: "#8ec5ff", width: 3.4, progress: vt });
       marks.push({ x: vMid[0], y: vMid[1], label: "valley", dot: false, color: "#8ec5ff", dx: 8, dy: -12 });
     }
@@ -1061,7 +1093,7 @@ function AnimatedTerrain(props: Props) {
       }
       const sm = smoothPath(rPath, 12);
       fx.push({ kind: "path", pts: sm, className: "fx-arrow", style: { stroke: "#ff8a65", strokeDasharray: "6 6", opacity: rt } });
-      fx.push({ kind: "note", x: rMid[0] - 580, y: rMid[1] - 220, text: "ridge: V points downhill", className: "fx-note" });
+      fx.push({ kind: "note", x: Math.max(760, rMid[0] - 520), y: rMid[1] - 220, text: "Ridge: V points downhill ↓", className: "fx-note" });
       overlays.push({ pts: sm, color: "#ff8a65", width: 3.4, progress: rt });
       marks.push({ x: rMid[0], y: rMid[1], label: "ridge", dot: false, color: "#ff8a65", dx: -50, dy: -30 });
     }
@@ -1159,7 +1191,7 @@ function AnimatedTerrain(props: Props) {
           limit={limit}
           crossings={active.xs}
           cls={`r${(cur % 3) + 1}`}
-          small
+          small={size === "small"}
           startLabel={startPt}
           endLabel={`${endPt} · route ${active.id}`}
           dot

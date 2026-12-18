@@ -1,7 +1,9 @@
 // Interactive 3x viewing magnifier for photographs, pixel grids, contour maps, elevation profiles, and 3D terrain.
 //
-// Pure viewing aid: magnifies only what is already rendered in the DOM (original natural resolution for bitmaps
-// with nearest-neighbour crispness; native vector scaling for SVGs; DPR canvas sampling for 3D relief).
+// Pure viewing aid: magnifies only visual evidence already rendered in the DOM (original natural resolution for
+// bitmaps with nearest-neighbour crispness; native vector scaling for SVGs; DPR canvas sampling for 3D relief).
+// When explicit magnifiable regions are provided, pointer activation and source pixel sampling are strictly
+// bounded to those regions so surrounding explanatory text, headings, or margins can never enter the lens.
 // Never computes brightness values, never reveals hidden data, and never pauses or resets any timer.
 
 import {
@@ -10,6 +12,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -17,6 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import type { MagnifyRect } from "./types";
 
 export type MagnifierTrigger = "hover" | "pin" | "keyboard";
 
@@ -58,8 +62,10 @@ interface MagnifierProps {
   allowPin?: boolean;
   /** Show the discreet 3x inspect button & affordance cue. */
   showAffordance?: boolean;
-  /** Disable magnification (e.g. over interactive comparison sliders or tiny inset overlays). */
+  /** Disable magnification (e.g. over interactive comparison sliders or text-only diagrams). */
   enabled?: boolean;
+  /** Explicit normalized [0, 1] magnifiable sub-regions. Empty array disables magnification. */
+  regions?: MagnifyRect[];
   /** Optional class forwarded to the wrapper. */
   className?: string;
   /** Key that invalidates SVG/canvas lens snapshot when underlying content changes (e.g. frame or map switch). */
@@ -72,10 +78,13 @@ interface LensState {
   mode: "off" | "hover" | "pin" | "keyboard";
   u: number; // normalized [0, 1] across target media
   v: number;
+  regionIndex: number;
 }
 
-const OFF: LensState = { mode: "off", u: 0.5, v: 0.5 };
+const FULL_REGION: readonly MagnifyRect[] = [{ x: 0, y: 0, w: 1, h: 1 }];
+const OFF: LensState = { mode: "off", u: 0.5, v: 0.5, regionIndex: 0 };
 const MIN_HOVER_LOG_MS = 350;
+const EPS = 1e-6;
 
 function clamp(value: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, value));
@@ -84,6 +93,66 @@ function clamp(value: number, lo: number, hi: number): number {
 function findMedia(root: HTMLElement | null): HTMLImageElement | HTMLCanvasElement | SVGSVGElement | null {
   if (!root) return null;
   return root.querySelector("img, canvas, svg");
+}
+
+function inRect(u: number, v: number, r: MagnifyRect): boolean {
+  return u >= r.x - EPS && u <= r.x + r.w + EPS && v >= r.y - EPS && v <= r.y + r.h + EPS;
+}
+
+function findRegionAt(u: number, v: number, regions: readonly MagnifyRect[]): number {
+  for (let i = 0; i < regions.length; i++) {
+    if (inRect(u, v, regions[i])) return i;
+  }
+  return -1;
+}
+
+function regionCenter(r: MagnifyRect): { u: number; v: number } {
+  return { u: clamp(r.x + r.w / 2, 0, 1), v: clamp(r.y + r.h / 2, 0, 1) };
+}
+
+function clampToRect(u: number, v: number, r: MagnifyRect): { u: number; v: number } {
+  return {
+    u: clamp(u, r.x, r.x + r.w),
+    v: clamp(v, r.y, r.y + r.h),
+  };
+}
+
+function findAdjacentRegion(
+  currentIdx: number,
+  dx: number,
+  dy: number,
+  u: number,
+  v: number,
+  regions: readonly MagnifyRect[],
+): { regionIndex: number; u: number; v: number } | null {
+  if (regions.length <= 1) return null;
+  const cur = regions[currentIdx];
+  const curCx = cur.x + cur.w / 2;
+  const curCy = cur.y + cur.h / 2;
+  let bestIdx = -1;
+  let bestScore = Infinity;
+
+  for (let i = 0; i < regions.length; i++) {
+    if (i === currentIdx) continue;
+    const r = regions[i];
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    const primary = dx !== 0 ? (cx - curCx) * Math.sign(dx) : (cy - curCy) * Math.sign(dy);
+    if (primary <= 1e-4) continue;
+    const secondary = dx !== 0 ? Math.abs(cy - v) : Math.abs(cx - u);
+    const score = primary + secondary * 0.5;
+    if (score < bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  if (bestIdx < 0) return null;
+  const next = regions[bestIdx];
+  const padX = Math.min(0.02, next.w * 0.15);
+  const padY = Math.min(0.02, next.h * 0.15);
+  const nextU = dx > 0 ? next.x + padX : dx < 0 ? next.x + next.w - padX : clamp(u, next.x, next.x + next.w);
+  const nextV = dy > 0 ? next.y + padY : dy < 0 ? next.y + next.h - padY : clamp(v, next.y, next.y + next.h);
+  return { regionIndex: bestIdx, u: clamp(nextU, next.x, next.x + next.w), v: clamp(nextV, next.y, next.y + next.h) };
 }
 
 function placeLens(anchorX: number, anchorY: number, size: number, pinned: boolean) {
@@ -120,6 +189,7 @@ export default function Magnifier({
   allowPin = true,
   showAffordance = true,
   enabled = true,
+  regions,
   className = "",
   contentKey,
   label = "diagram",
@@ -127,12 +197,25 @@ export default function Magnifier({
   const { onUse, questionIndex = null } = useContext(MagnifierContext);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const portalRef = useRef<HTMLDivElement>(null);
+  const reticleRef = useRef<HTMLSpanElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const svgHostRef = useRef<HTMLDivElement>(null);
   const [lens, setLens] = useState<LensState>(OFF);
-  const [box, setBox] = useState<{ left: number; top: number } | null>(null);
-  const [mediaKind, setMediaKind] = useState<"raster" | "svg">("raster");
+  const [inRegion, setInRegion] = useState(false);
   const [layoutTick, setLayoutTick] = useState(0);
+
+  const hasExplicitRegions = regions !== undefined;
+  const isEnabled = enabled && (!hasExplicitRegions || regions.length > 0);
+  const regionsSig = useMemo(
+    () => (regions ? regions.map((r) => `${r.x.toFixed(4)},${r.y.toFixed(4)},${r.w.toFixed(4)},${r.h.toFixed(4)}`).join("|") : "full"),
+    [regions],
+  );
+  const effectiveRegions = useMemo<readonly MagnifyRect[]>(
+    () => (regions && regions.length > 0 ? regions : FULL_REGION),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [regionsSig],
+  );
 
   // Log only the first qualifying activation per step/item (no trajectory, dwell or coordinates).
   const loggedKeysRef = useRef<Set<string>>(new Set());
@@ -170,7 +253,6 @@ export default function Magnifier({
     (returnFocus = false) => {
       clearHoverTimer();
       setLens((old) => (old.mode === "off" ? old : OFF));
-      setBox((old) => (old === null ? old : null));
       if (returnFocus) {
         toggleRef.current?.focus({ preventScroll: true });
       }
@@ -180,8 +262,27 @@ export default function Magnifier({
 
   useEffect(() => () => clearHoverTimer(), [clearHoverTimer]);
   useEffect(() => {
-    if (!enabled) dismiss(false);
-  }, [enabled, dismiss]);
+    if (!isEnabled) {
+      dismiss(false);
+      setInRegion((old) => (old ? false : old));
+      return;
+    }
+    // Keep any active/pinned lens inside valid regions when frame regions change.
+    setLens((old) => {
+      if (old.mode === "off") return old;
+      const idx = clamp(old.regionIndex, 0, effectiveRegions.length - 1);
+      const reg = effectiveRegions[idx];
+      if (inRect(old.u, old.v, reg)) {
+        return idx === old.regionIndex ? old : { ...old, regionIndex: idx };
+      }
+      const hit = findRegionAt(old.u, old.v, effectiveRegions);
+      if (hit >= 0) {
+        return { ...old, regionIndex: hit };
+      }
+      const center = regionCenter(reg);
+      return { ...old, regionIndex: idx, u: center.u, v: center.v };
+    });
+  }, [isEnabled, effectiveRegions, dismiss]);
 
   // Escape dismisses any active or pinned lens from anywhere on the page.
   useEffect(() => {
@@ -196,7 +297,7 @@ export default function Magnifier({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [lens.mode, dismiss]);
 
-  // Listen to scroll/resize and async image loads while active without calling setState recursively.
+  // Listen to scroll/resize and async image loads while active.
   useEffect(() => {
     if (lens.mode === "off") return;
     const bump = () => setLayoutTick((n) => n + 1);
@@ -212,53 +313,73 @@ export default function Magnifier({
     };
   }, [lens.mode, contentKey]);
 
-  // Phase 1: compute lens viewport box & media kind (guarded so unchanged coordinates never re-trigger state).
+  // Single-phase layout effect: positions portal + reticle and renders lens pixels directly onto DOM refs
+  // before first paint, with ZERO setState calls (immune to React #185 and first-frame blank canvases).
+  const active = isEnabled && lens.mode !== "off";
   useLayoutEffect(() => {
-    if (lens.mode === "off") {
-      setBox((old) => (old === null ? old : null));
+    if (!active) return;
+    const surface = surfaceRef.current;
+    const portal = portalRef.current;
+    const media = findMedia(surface);
+    if (!surface || !portal || !media) return;
+
+    const rect = media.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) {
+      portal.style.visibility = "hidden";
+      if (reticleRef.current) reticleRef.current.style.visibility = "hidden";
       return;
     }
-    const media = findMedia(surfaceRef.current);
-    if (!media) return;
-    const rect = media.getBoundingClientRect();
-    if (rect.width < 2 || rect.height < 2) return;
 
+    const surfRect = surface.getBoundingClientRect();
     const anchorX = rect.left + lens.u * rect.width;
     const anchorY = rect.top + lens.v * rect.height;
     const pinned = lens.mode === "pin" || lens.mode === "keyboard";
-    const nextPos = placeLens(anchorX, anchorY, lensSize, pinned);
-    setBox((old) => (old && old.left === nextPos.left && old.top === nextPos.top ? old : nextPos));
-    const nextKind: "raster" | "svg" = media instanceof SVGSVGElement ? "svg" : "raster";
-    setMediaKind((old) => (old === nextKind ? old : nextKind));
-  }, [lens, lensSize, layoutTick]);
+    const pos = placeLens(anchorX, anchorY, lensSize, pinned);
 
-  // Phase 2: draw into the mounted portal canvas/SVG host (runs immediately on first portal mount too!).
-  const portalMounted = lens.mode !== "off" && box !== null;
-  useLayoutEffect(() => {
-    if (!portalMounted) return;
-    const media = findMedia(surfaceRef.current);
-    if (!media) return;
-    const rect = media.getBoundingClientRect();
-    if (rect.width < 2 || rect.height < 2) return;
+    portal.style.left = `${pos.left}px`;
+    portal.style.top = `${pos.top}px`;
+    portal.style.visibility = "visible";
+
+    if (reticleRef.current) {
+      reticleRef.current.style.left = `${anchorX - surfRect.left}px`;
+      reticleRef.current.style.top = `${anchorY - surfRect.top}px`;
+      reticleRef.current.style.visibility = "visible";
+    }
+
+    const activeReg = effectiveRegions[clamp(lens.regionIndex, 0, effectiveRegions.length - 1)];
+    const outCanvas = canvasRef.current;
+    const svgHost = svgHostRef.current;
 
     if (media instanceof SVGSVGElement) {
-      const host = svgHostRef.current;
-      if (!host) return;
-      let clone = host.firstElementChild as SVGSVGElement | null;
-      const sig = `${contentKey ?? ""}:${Math.round(rect.width)}x${Math.round(rect.height)}:${media.childElementCount}:${media.innerHTML.length}`;
-      if (!clone || host.dataset.sig !== sig) {
+      if (outCanvas) outCanvas.style.display = "none";
+      if (!svgHost) return;
+      svgHost.style.display = "block";
+      let clone = svgHost.firstElementChild as SVGSVGElement | null;
+      const sig = `${contentKey ?? ""}:${regionsSig}:${Math.round(rect.width)}x${Math.round(rect.height)}:${media.childElementCount}:${media.innerHTML.length}`;
+      if (!clone || svgHost.dataset.sig !== sig) {
         clone = media.cloneNode(true) as SVGSVGElement;
         clone.removeAttribute("id");
         clone.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+        // Strip explanatory callout elements marked non-magnifiable so they never appear inside the lens.
+        clone.querySelectorAll('[data-mag-exclude="true"]').forEach((el) => el.remove());
         clone.setAttribute("aria-hidden", "true");
         clone.style.width = `${rect.width}px`;
         clone.style.height = `${rect.height}px`;
         clone.style.maxWidth = "none";
         clone.style.display = "block";
         clone.style.pointerEvents = "none";
-        host.innerHTML = "";
-        host.appendChild(clone);
-        host.dataset.sig = sig;
+        svgHost.innerHTML = "";
+        svgHost.appendChild(clone);
+        svgHost.dataset.sig = sig;
+      }
+      if (hasExplicitRegions) {
+        const topPct = (activeReg.y * 100).toFixed(3);
+        const rightPct = (Math.max(0, 1 - activeReg.x - activeReg.w) * 100).toFixed(3);
+        const bottomPct = (Math.max(0, 1 - activeReg.y - activeReg.h) * 100).toFixed(3);
+        const leftPct = (activeReg.x * 100).toFixed(3);
+        clone.style.clipPath = `inset(${topPct}% ${rightPct}% ${bottomPct}% ${leftPct}%)`;
+      } else {
+        clone.style.clipPath = "";
       }
       const tx = lensSize / 2 - lens.u * rect.width * zoom;
       const ty = lensSize / 2 - lens.v * rect.height * zoom;
@@ -267,15 +388,17 @@ export default function Magnifier({
       return;
     }
 
-    const out = canvasRef.current;
-    if (!out) return;
+    if (svgHost) svgHost.style.display = "none";
+    if (!outCanvas) return;
+    outCanvas.style.display = "block";
+
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const pxSize = Math.round(lensSize * dpr);
-    if (out.width !== pxSize || out.height !== pxSize) {
-      out.width = pxSize;
-      out.height = pxSize;
+    if (outCanvas.width !== pxSize || outCanvas.height !== pxSize) {
+      outCanvas.width = pxSize;
+      outCanvas.height = pxSize;
     }
-    const ctx = out.getContext("2d");
+    const ctx = outCanvas.getContext("2d");
     if (!ctx) return;
 
     ctx.save();
@@ -310,11 +433,16 @@ export default function Magnifier({
     const sx = lens.u * natW - sw / 2;
     const sy = lens.v * natH - sh / 2;
 
-    // Boundary-safe clipping: never stretch or distort edge pixels near the 4 borders.
-    const csx = Math.max(0, sx);
-    const csy = Math.max(0, sy);
-    const cex = Math.min(natW, sx + sw);
-    const cey = Math.min(natH, sy + sh);
+    // Strict region clipping: never sample surrounding explanatory text or empty margins even near region edges.
+    const regLeft = activeReg.x * natW;
+    const regTop = activeReg.y * natH;
+    const regRight = (activeReg.x + activeReg.w) * natW;
+    const regBottom = (activeReg.y + activeReg.h) * natH;
+
+    const csx = Math.max(regLeft, sx);
+    const csy = Math.max(regTop, sy);
+    const cex = Math.min(regRight, sx + sw);
+    const cey = Math.min(regBottom, sy + sh);
     if (cex > csx && cey > csy) {
       const dx = ((csx - sx) / sw) * pxSize;
       const dy = ((csy - sy) / sh) * pxSize;
@@ -323,9 +451,13 @@ export default function Magnifier({
       ctx.drawImage(media, csx, csy, cex - csx, cey - csy, dx, dy, dw, dh);
     }
     ctx.restore();
-  }, [portalMounted, mediaKind, lens, lensSize, zoom, pixelated, contentKey, layoutTick]);
+  }, [active, lens, lensSize, zoom, pixelated, contentKey, layoutTick, effectiveRegions, hasExplicitRegions, regionsSig]);
 
-  function coordsFromPointer(event: ReactMouseEvent<HTMLDivElement>): { u: number; v: number } | null {
+  function coordsFromPointer(event: ReactMouseEvent<HTMLDivElement>): { u: number; v: number; regionIndex: number } | null {
+    const targetEl = event.target as Element | null;
+    if (targetEl?.closest?.(".mag-bar") || targetEl?.closest?.('[data-mag-exclude="true"]')) {
+      return null;
+    }
     const media = findMedia(surfaceRef.current);
     if (!media) return null;
     const rect = media.getBoundingClientRect();
@@ -338,16 +470,19 @@ export default function Magnifier({
     ) {
       return null;
     }
-    return {
-      u: clamp((event.clientX - rect.left) / rect.width, 0, 1),
-      v: clamp((event.clientY - rect.top) / rect.height, 0, 1),
-    };
+    const u = clamp((event.clientX - rect.left) / rect.width, 0, 1);
+    const v = clamp((event.clientY - rect.top) / rect.height, 0, 1);
+    const regionIndex = findRegionAt(u, v, effectiveRegions);
+    if (regionIndex < 0) return null;
+    return { u, v, regionIndex };
   }
 
   function handleMouseMove(event: ReactMouseEvent<HTMLDivElement>) {
-    if (!enabled) return;
-    if (lens.mode === "pin" || lens.mode === "keyboard") return;
+    if (!isEnabled) return;
     const pt = coordsFromPointer(event);
+    const inside = pt !== null;
+    setInRegion((old) => (old === inside ? old : inside));
+    if (lens.mode === "pin" || lens.mode === "keyboard") return;
     if (!pt) {
       if (lens.mode === "hover") {
         clearHoverTimer();
@@ -357,13 +492,17 @@ export default function Magnifier({
     }
     scheduleHoverLog();
     setLens((old) =>
-      old.mode === "hover" && Math.abs(old.u - pt.u) < 1e-4 && Math.abs(old.v - pt.v) < 1e-4
+      old.mode === "hover" &&
+      old.regionIndex === pt.regionIndex &&
+      Math.abs(old.u - pt.u) < 1e-4 &&
+      Math.abs(old.v - pt.v) < 1e-4
         ? old
-        : { mode: "hover", u: pt.u, v: pt.v },
+        : { mode: "hover", u: pt.u, v: pt.v, regionIndex: pt.regionIndex },
     );
   }
 
   function handleMouseLeave() {
+    setInRegion(false);
     if (lens.mode === "hover") {
       clearHoverTimer();
       setLens(OFF);
@@ -371,33 +510,56 @@ export default function Magnifier({
   }
 
   function handleClick(event: ReactMouseEvent<HTMLDivElement>) {
-    if (!enabled || !allowPin) return;
-    if ((event.target as HTMLElement)?.closest(".mag-toggle")) return;
+    if (!isEnabled || !allowPin) return;
+    if ((event.target as Element | null)?.closest?.(".mag-bar")) return;
     const pt = coordsFromPointer(event);
     if (!pt) return;
     clearHoverTimer();
     if (lens.mode === "pin") {
       const dist = Math.hypot(pt.u - lens.u, pt.v - lens.v);
-      if (dist < 0.04) {
+      if (pt.regionIndex === lens.regionIndex && dist < 0.04) {
         dismiss(false);
       } else {
-        setLens({ mode: "pin", u: pt.u, v: pt.v });
+        setLens({ mode: "pin", u: pt.u, v: pt.v, regionIndex: pt.regionIndex });
       }
     } else {
       recordFirstActivation("pin");
-      setLens({ mode: "pin", u: pt.u, v: pt.v });
+      setLens({ mode: "pin", u: pt.u, v: pt.v, regionIndex: pt.regionIndex });
     }
   }
 
   function toggleKeyboard() {
-    if (!enabled) return;
+    if (!isEnabled) return;
     clearHoverTimer();
     if (lens.mode === "keyboard" || lens.mode === "pin") {
       dismiss(false);
     } else {
+      const start = regionCenter(effectiveRegions[0]);
       recordFirstActivation("keyboard");
-      setLens({ mode: "keyboard", u: 0.5, v: 0.5 });
+      setLens({ mode: "keyboard", u: start.u, v: start.v, regionIndex: 0 });
     }
+  }
+
+  function stepKeyboard(dx: number, dy: number) {
+    setLens((old) => {
+      const idx = clamp(old.regionIndex, 0, effectiveRegions.length - 1);
+      const reg = effectiveRegions[idx];
+      const nextU = old.u + dx;
+      const nextV = old.v + dy;
+      const clamped = clampToRect(nextU, nextV, reg);
+      const hitEdge =
+        (dx < 0 && old.u <= reg.x + 1e-4) ||
+        (dx > 0 && old.u >= reg.x + reg.w - 1e-4) ||
+        (dy < 0 && old.v <= reg.y + 1e-4) ||
+        (dy > 0 && old.v >= reg.y + reg.h - 1e-4);
+      if (hitEdge && effectiveRegions.length > 1) {
+        const jump = findAdjacentRegion(idx, dx, dy, old.u, old.v, effectiveRegions);
+        if (jump) {
+          return { ...old, regionIndex: jump.regionIndex, u: jump.u, v: jump.v };
+        }
+      }
+      return { ...old, regionIndex: idx, u: clamped.u, v: clamped.v };
+    });
   }
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -405,46 +567,62 @@ export default function Magnifier({
     const step = event.shiftKey ? 0.02 : 0.06;
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      setLens((old) => ({ ...old, u: clamp(old.u - step, 0, 1) }));
+      stepKeyboard(-step, 0);
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
-      setLens((old) => ({ ...old, u: clamp(old.u + step, 0, 1) }));
+      stepKeyboard(step, 0);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setLens((old) => ({ ...old, v: clamp(old.v - step, 0, 1) }));
+      stepKeyboard(0, -step);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
-      setLens((old) => ({ ...old, v: clamp(old.v + step, 0, 1) }));
+      stepKeyboard(0, step);
+    } else if ((event.key === "]" || event.key === "PageDown") && effectiveRegions.length > 1) {
+      event.preventDefault();
+      setLens((old) => {
+        const nextIdx = (old.regionIndex + 1) % effectiveRegions.length;
+        const c = regionCenter(effectiveRegions[nextIdx]);
+        return { ...old, regionIndex: nextIdx, u: c.u, v: c.v };
+      });
+    } else if ((event.key === "[" || event.key === "PageUp") && effectiveRegions.length > 1) {
+      event.preventDefault();
+      setLens((old) => {
+        const nextIdx = (old.regionIndex - 1 + effectiveRegions.length) % effectiveRegions.length;
+        const c = regionCenter(effectiveRegions[nextIdx]);
+        return { ...old, regionIndex: nextIdx, u: c.u, v: c.v };
+      });
     } else if (event.key === "Home") {
       event.preventDefault();
-      setLens((old) => ({ ...old, u: 0.5, v: 0.5 }));
+      setLens((old) => {
+        const reg = effectiveRegions[clamp(old.regionIndex, 0, effectiveRegions.length - 1)];
+        const c = regionCenter(reg);
+        return { ...old, u: c.u, v: c.v };
+      });
     } else if (event.key === "Escape") {
       event.preventDefault();
       dismiss(true);
     }
   }
 
-  if (!enabled) {
+  if (!isEnabled) {
     return <>{children}</>;
   }
 
-  const active = lens.mode !== "off";
   const pinned = lens.mode === "pin" || lens.mode === "keyboard";
-  const media = surfaceRef.current ? findMedia(surfaceRef.current) : null;
-  const surfRect = surfaceRef.current?.getBoundingClientRect();
-  const mediaRect = media?.getBoundingClientRect();
-  const ringStyle =
-    active && surfRect && mediaRect
-      ? {
-          left: `${mediaRect.left - surfRect.left + lens.u * mediaRect.width}px`,
-          top: `${mediaRect.top - surfRect.top + lens.v * mediaRect.height}px`,
-        }
-      : null;
+  const activeReg = effectiveRegions[clamp(lens.regionIndex, 0, effectiveRegions.length - 1)];
+  const multiRegion = effectiveRegions.length > 1;
+  const pinLabel = activeReg.label
+    ? `${lens.mode === "keyboard" ? "Arrows" : "Pinned"} · ${activeReg.label}`
+    : lens.mode === "keyboard"
+      ? "Arrows move"
+      : "Pinned";
 
   return (
     <div
       ref={surfaceRef}
-      className={`mag-surface${active ? " mag-active" : ""}${pinned ? " mag-pinned" : ""}${allowPin ? " mag-pinnable" : ""}${className ? ` ${className}` : ""}`}
+      className={`mag-surface${active ? " mag-active" : ""}${pinned ? " mag-pinned" : ""}${allowPin ? " mag-pinnable" : ""}${inRegion ? " mag-in-region" : ""}${className ? ` ${className}` : ""}`}
+      data-in-region={inRegion ? "true" : "false"}
+      data-mag-regions={hasExplicitRegions ? String(effectiveRegions.length) : "full"}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       onClick={handleClick}
@@ -452,8 +630,13 @@ export default function Magnifier({
     >
       {children}
 
-      {ringStyle && (
-        <span className={`mag-reticle${pinned ? " pinned" : ""}`} style={ringStyle} aria-hidden="true" />
+      {active && (
+        <span
+          ref={reticleRef}
+          className={`mag-reticle${pinned ? " pinned" : ""}`}
+          style={{ visibility: "hidden" }}
+          aria-hidden="true"
+        />
       )}
 
       {showAffordance && (
@@ -477,20 +660,23 @@ export default function Magnifier({
           </button>
           <span className="mag-hint" aria-live="polite">
             {lens.mode === "keyboard"
-              ? "Arrow keys move · Esc closes"
+              ? multiRegion
+                ? "Arrows move · [ ] switch region · Esc closes"
+                : "Arrow keys move · Esc closes"
               : lens.mode === "pin"
                 ? "Pinned · click to move · Esc closes"
                 : allowPin
-                  ? "Hover to magnify · click to pin"
-                  : "Hover to magnify"}
+                  ? "Hover visual to magnify · click to pin"
+                  : "Hover visual to magnify"}
           </span>
         </div>
       )}
 
-      {portalMounted && box && typeof document !== "undefined" && createPortal(
+      {active && typeof document !== "undefined" && createPortal(
         <div
+          ref={portalRef}
           className={`mag-portal${pinned ? " pinned" : ""}`}
-          style={{ left: `${box.left}px`, top: `${box.top}px`, width: `${lensSize}px` }}
+          style={{ left: "-9999px", top: "-9999px", width: `${lensSize}px`, visibility: "hidden" }}
           role={pinned ? "region" : undefined}
           aria-label={pinned ? `Magnified view (${zoom}x)` : undefined}
         >
@@ -499,14 +685,14 @@ export default function Magnifier({
               ref={canvasRef}
               className="mag-canvas"
               style={{
-                display: mediaKind === "raster" ? "block" : "none",
+                display: "none",
                 imageRendering: pixelated ? "pixelated" : "auto",
               }}
             />
             <div
               ref={svgHostRef}
               className="mag-svg-host"
-              style={{ display: mediaKind === "svg" ? "block" : "none" }}
+              style={{ display: "none" }}
             />
             <svg className="mag-crosshair" viewBox="0 0 100 100" aria-hidden="true">
               <line x1="50" y1="34" x2="50" y2="43" />
@@ -518,7 +704,7 @@ export default function Magnifier({
           </div>
           {pinned && (
             <div className="mag-pin-bar">
-              <span>{lens.mode === "keyboard" ? "Arrows move" : "Pinned"}</span>
+              <span>{pinLabel}</span>
               <button
                 type="button"
                 className="mag-close"

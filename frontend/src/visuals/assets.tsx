@@ -12,6 +12,10 @@ const AssetContext = createContext<AssetResolver>((filename) => filename);
 
 export const AssetProvider = AssetContext.Provider;
 
+export function useAssetResolver(): AssetResolver {
+  return useContext(AssetContext);
+}
+
 export function useAssetUrl(filename: string | undefined): string | null {
   const resolve = useContext(AssetContext);
   if (!filename) return null;

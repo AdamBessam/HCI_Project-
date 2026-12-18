@@ -3177,6 +3177,11 @@ button.large {
   height: auto;
 }
 
+.img-media-box {
+  position: relative;
+  width: 100%;
+}
+
 .img-overlay {
   position: absolute;
   inset: 0;
@@ -3189,13 +3194,54 @@ button.large {
   fill: transparent;
   stroke: transparent;
   stroke-width: 1.2;
-  pointer-events: auto;
+  pointer-events: none;
+  transition: fill 180ms ease, stroke 180ms ease;
 }
 
 .img-region.on {
   fill: color-mix(in srgb, var(--color-tutor) 16%, transparent);
   stroke: var(--color-tutor);
   stroke-width: 1.4;
+}
+
+.img-frame-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--topic, var(--color-accent));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-surface) 82%, var(--color-bg));
+  color: var(--color-text);
+  font-size: 0.94rem;
+  line-height: 1.48;
+  text-align: left;
+}
+
+.scene.image.small .img-frame-caption {
+  padding: 8px 11px;
+  font-size: 0.86rem;
+  line-height: 1.42;
+}
+
+.img-frame-step {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+
+.img-frame-copy {
+  color: var(--color-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .img-region {
+    transition: none;
+  }
 }
 
 .img-wipe-handle {
@@ -3813,6 +3859,10 @@ button.large {
 .mag-surface {
   position: relative;
   width: 100%;
+  cursor: default;
+}
+
+.mag-surface.mag-in-region {
   cursor: zoom-in;
 }
 
@@ -3820,7 +3870,7 @@ button.large {
   height: 100%;
 }
 
-.mag-surface.mag-pinned {
+.mag-surface.mag-pinned.mag-in-region {
   cursor: crosshair;
 }
 

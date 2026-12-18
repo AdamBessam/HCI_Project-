@@ -7,13 +7,21 @@
 // explain mode (lessons and revealed hints): beat-driven plays via useTimeline + PlayerControls.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { useAssetUrl, useAssetUrl as resolveSingleAsset } from "../assets";
-import { useHighlight } from "../highlight";
+import { useAssetResolver, useAssetUrl, useAssetUrl as resolveSingleAsset } from "../assets";
+import { LinkedText, useHighlight } from "../highlight";
 import Magnifier from "../Magnifier";
 import { PlayerControls, useMotion, useTimeline } from "../motion";
 import { wrap } from "../PixelScene";
-import type { FocusTarget, ImageScene as ImageSceneData, Play, SceneMode } from "../types";
+import type { FocusTarget, ImageScene as ImageSceneData, MagnifyRect, Play, SceneMode } from "../types";
 import { addDust, filter, findFocalPatch, mean, median, patch, runPipeline, type FilterMethod } from "./imageModel";
+
+function resolveMagnify(spec: boolean | MagnifyRect[] | undefined): { enabled: boolean; regions?: MagnifyRect[] } {
+  if (spec === false) return { enabled: false };
+  if (Array.isArray(spec)) {
+    return spec.length > 0 ? { enabled: true, regions: spec } : { enabled: false };
+  }
+  return { enabled: true, regions: undefined };
+}
 
 interface Props {
   scene: ImageSceneData;
@@ -326,38 +334,50 @@ function StaticImage({ scene, focus, size, pulse }: { scene: ImageSceneData; foc
       .filter((f) => !matchedRegions.some((r) => f === `region:${r.id}` || f === `patch:${r.id}`))
       .map((f) => f.replace(/^patch:/, "Patch ").replace(/^region:/, ""));
 
+    const mag = resolveMagnify(scene.magnify);
     return (
       <figure className={`scene image static ${size}${pulse ? " pulse-focus" : ""}`} role="img" aria-label={describeImage(scene, "situation")}>
         <div className="img-exhibit">
           {assetUrl && !failed ? (
-            <Magnifier zoom={3} pixelated allowPin showAffordance contentKey={assetUrl} label={scene.alt ?? "photograph"}>
-              <img src={assetUrl} alt={describeImage(scene, "situation")} className="img-bitmap" onError={() => setFailed(true)} />
+            <Magnifier
+              zoom={3}
+              pixelated
+              allowPin
+              showAffordance={mag.enabled}
+              enabled={mag.enabled}
+              regions={mag.regions}
+              contentKey={assetUrl}
+              label={scene.alt ?? "photograph"}
+            >
+              <div className="img-media-box">
+                <img src={assetUrl} alt={describeImage(scene, "situation")} className="img-bitmap" onError={() => setFailed(true)} />
+                {scene.regions && scene.regions.length > 0 && (
+                  <svg className="img-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                    {scene.regions.map((region) => {
+                      const on = activeTargets.has(`region:${region.id}`) || activeTargets.has(`patch:${region.id}`);
+                      return (
+                        <rect
+                          key={region.id}
+                          x={region.x * 100}
+                          y={region.y * 100}
+                          width={region.w * 100}
+                          height={region.h * 100}
+                          rx={1.5}
+                          className={`img-region${on ? " on" : ""}`}
+                          onMouseEnter={onTarget ? () => onTarget(`region:${region.id}`) : undefined}
+                          onMouseLeave={onTarget ? () => onTarget(null) : undefined}
+                        />
+                      );
+                    })}
+                  </svg>
+                )}
+              </div>
             </Magnifier>
           ) : (
             <div className="img-missing-asset">
               <span>Asset <code>{scene.asset}</code> not loaded</span>
               <small>In /kit, use "Load assets…" to select the topic's image folder.</small>
             </div>
-          )}
-          {scene.regions && scene.regions.length > 0 && (
-            <svg className="img-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              {scene.regions.map((region) => {
-                const on = activeTargets.has(`region:${region.id}`) || activeTargets.has(`patch:${region.id}`);
-                return (
-                  <rect
-                    key={region.id}
-                    x={region.x * 100}
-                    y={region.y * 100}
-                    width={region.w * 100}
-                    height={region.h * 100}
-                    rx={1.5}
-                    className={`img-region${on ? " on" : ""}`}
-                    onMouseEnter={onTarget ? () => onTarget(`region:${region.id}`) : undefined}
-                    onMouseLeave={onTarget ? () => onTarget(null) : undefined}
-                  />
-                );
-              })}
-            </svg>
           )}
         </div>
         {unmatchedFocusLabels.length > 0 && (
@@ -741,14 +761,20 @@ function PipelinePlay({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, 
 
 // --- Ordered Frame Sequence Play (Stage 1 multi-frame PNG exhibits) ----------------------------------
 
-function SequencePlay({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, onSkip, size = "medium" }: Props) {
+function SequencePlay({ scene, options, autoPlay, startAtEnd, onPlayedThrough, onReplay, onSkip, size = "medium" }: Props) {
   const { reduced } = useMotion();
+  const { highlight, onTarget } = useHighlight();
+  const resolveAsset = useAssetResolver();
   const frames = useMemo(() => {
     if (scene.frames?.length) return scene.frames;
     return scene.asset ? [scene.asset] : [];
   }, [scene.frames, scene.asset]);
+  const captions = Array.isArray(options?.captions) ? (options.captions as string[]) : null;
   const end = Math.max(1, frames.length - 1);
-  const timeline = useTimeline({ end, speed: 0.55, autoPlay, startAtEnd, reduced, onPlayedThrough });
+  // Captioned sequences run at ~5 s per frame (0.20 fps) so learners can read each step comfortably;
+  // pause, step, replay, and skip remain available at all times with zero forced wait.
+  const speed = captions ? 0.2 : 0.55;
+  const timeline = useTimeline({ end, speed, autoPlay, startAtEnd, reduced, onPlayedThrough });
   const frameIndex = frames.length <= 1 ? 0 : Math.min(frames.length - 1, Math.floor(timeline.t + 1e-6));
   const currentAsset = frames[frameIndex];
   const url = resolveSingleAsset(currentAsset);
@@ -756,17 +782,69 @@ function SequencePlay({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, 
 
   useEffect(() => setFailed(false), [url]);
 
+  // Preload sibling frames so stepping and replay transitions stay smooth with zero decode lag.
+  useEffect(() => {
+    if (frames.length <= 1) return;
+    for (const name of frames) {
+      const targetUrl = resolveAsset(name);
+      if (targetUrl) {
+        const pre = new Image();
+        pre.src = targetUrl;
+      }
+    }
+  }, [frames, resolveAsset]);
+
+  const activeCaption = captions && captions[frameIndex] ? captions[frameIndex] : null;
+  const perFrameMagnify = Array.isArray(options?.magnify) ? (options.magnify as (boolean | MagnifyRect[])[]) : null;
+  const mag = resolveMagnify(perFrameMagnify ? perFrameMagnify[frameIndex] : scene.magnify);
+  const frameRegions = Array.isArray(options?.frameRegions) ? (options.frameRegions as string[][]) : null;
+  const activeRegionIds = useMemo(() => {
+    const set = new Set<string>(frameRegions?.[frameIndex] ?? []);
+    if (highlight) {
+      if (highlight.startsWith("region:")) set.add(highlight.slice(7));
+      else if (highlight.startsWith("patch:")) set.add(highlight.slice(6));
+    }
+    return set;
+  }, [frameRegions, frameIndex, highlight]);
+
   return (
     <figure className={`scene image explain sequence ${size}`} aria-label={describeImage(scene, "explain")}>
       <div className="img-exhibit">
         {url && !failed ? (
-          <Magnifier zoom={3} pixelated allowPin showAffordance={size !== "small"} lensSize={size === "small" ? 172 : 196} contentKey={url} label={scene.alt ?? "image step"}>
-            <img
-              src={url}
-              alt={`${describeImage(scene, "explain")} (Step ${frameIndex + 1} of ${frames.length})`}
-              className="img-bitmap"
-              onError={() => setFailed(true)}
-            />
+          <Magnifier
+            zoom={3}
+            pixelated
+            allowPin
+            showAffordance={mag.enabled}
+            enabled={mag.enabled}
+            regions={mag.regions}
+            lensSize={size === "small" ? 172 : 196}
+            contentKey={`${url}:${frameIndex}`}
+            label={scene.alt ?? "image step"}
+          >
+            <div className="img-media-box">
+              <img
+                src={url}
+                alt={activeCaption ? `${activeCaption} (Step ${frameIndex + 1} of ${frames.length})` : `${describeImage(scene, "explain")} (Step ${frameIndex + 1} of ${frames.length})`}
+                className={`img-bitmap${!reduced && options?.transition !== "none" ? " img-frame-smooth" : ""}`}
+                onError={() => setFailed(true)}
+              />
+              {scene.regions && scene.regions.length > 0 && (
+                <svg className="img-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                  {scene.regions.map((region) => (
+                    <rect
+                      key={region.id}
+                      x={region.x * 100}
+                      y={region.y * 100}
+                      width={region.w * 100}
+                      height={region.h * 100}
+                      rx={1.5}
+                      className={`img-region${activeRegionIds.has(region.id) ? " on" : ""}`}
+                    />
+                  ))}
+                </svg>
+              )}
+            </div>
           </Magnifier>
         ) : (
           <div className="img-missing-asset">
@@ -775,13 +853,20 @@ function SequencePlay({ scene, autoPlay, startAtEnd, onPlayedThrough, onReplay, 
           </div>
         )}
       </div>
+      {activeCaption ? (
+        <figcaption className="img-frame-caption" aria-live="polite">
+          {frames.length > 1 && <span className="img-frame-step">Step {frameIndex + 1} of {frames.length}</span>}
+          <span className="img-frame-copy">
+            <LinkedText text={activeCaption} scene={scene} active={highlight} onTarget={onTarget ?? (() => {})} />
+          </span>
+        </figcaption>
+      ) : frames.length > 1 ? (
+        <figcaption className="img-caption" aria-live="polite">
+          Frame {frameIndex + 1} of {frames.length}
+        </figcaption>
+      ) : null}
       {frames.length > 1 && (
-        <>
-          <figcaption className="img-caption" aria-live="polite">
-            Frame {frameIndex + 1} of {frames.length}
-          </figcaption>
-          <PlayerControls timeline={wrap(timeline, onReplay, onSkip)} stepLabel="Next frame" />
-        </>
+        <PlayerControls timeline={wrap(timeline, onReplay, onSkip)} stepLabel="Next frame" />
       )}
     </figure>
   );
