@@ -3785,14 +3785,28 @@ button.large {
 .pf-line { fill: none; stroke: #e8cda0; stroke-width: 2.4; stroke-linejoin: round; }
 .pf-line.r1 { stroke: var(--route-1); }
 .pf-area.r1 { fill: rgba(255, 138, 101, 0.14); }
+.pf-area.r1.compare { fill: rgba(255, 138, 101, 0.08); }
 .pf-line.r2 { stroke: var(--route-2); stroke-dasharray: 10 6; }
 .pf-area.r2 { fill: rgba(142, 197, 255, 0.12); }
+.pf-area.r2.compare { fill: rgba(142, 197, 255, 0.07); }
 .pf-line.r3 { stroke: var(--route-3); stroke-dasharray: 2 6; stroke-linecap: round; }
 .pf-area.r3 { fill: rgba(227, 207, 106, 0.12); }
+.pf-area.r3.compare { fill: rgba(227, 207, 106, 0.07); }
 .pf-dot { fill: var(--map-focus); stroke: #111214; stroke-width: 2; }
 .pf-x { stroke: #111214; stroke-width: 1.2; }
 .pf-x.up { fill: #ffd166; }
 .pf-x.down { fill: #9aa3ad; }
+.tm-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-radius: 2px;
+}
+.tm-swatch.r1 { background: var(--route-1); }
+.tm-swatch.r2 { background: var(--route-2); }
+.tm-swatch.r3 { background: var(--route-3); }
 .pf-limit { stroke: #ff6b5c; stroke-width: 1.6; stroke-dasharray: 6 4; }
 .pf-limitlab { font: 600 12px var(--font-text); fill: #ff8f84; }
 .pf-mark { stroke: rgba(255, 255, 255, 0.5); stroke-dasharray: 3 3; }

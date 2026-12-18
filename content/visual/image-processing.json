@@ -591,7 +591,37 @@
         "visual": {
           "kind": "image",
           "asset": "ix5.png",
-          "alt": "A and B inside cup opening. C on saucer. Photo and original two-tone samples. Gold square outlines the centre. A, white white white white black white black black black B, black black black black black black black black white C, black white white black white black black black black"
+          "alt": "A and B inside cup opening. C on saucer. Photo and original two-tone samples. Gold square outlines the centre. A, white white white white black white black black black B, black black black black black black black black white C, black white white black white black black black black",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.4261,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch A"
+            },
+            {
+              "x": 0.6203,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch B"
+            },
+            {
+              "x": 0.8145,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch C"
+            }
+          ]
         }
       },
       {
@@ -607,7 +637,23 @@
         "visual": {
           "kind": "image",
           "asset": "ix2.png",
-          "alt": "A and C on coat, B and D in background. Brightness in order 25, 228, 28, 162."
+          "alt": "A and C on coat, B and D in background. Brightness in order 25, 228, 28, 162.",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.4367,
+              "y": 0.1897,
+              "w": 0.5495,
+              "h": 0.4986,
+              "label": "Pixel values"
+            }
+          ]
         }
       },
       {
@@ -623,7 +669,23 @@
         "visual": {
           "kind": "image",
           "asset": "ix6.png",
-          "alt": "Clean 220, 243, 168, 55. Scan 220, 90, 168, 55. Gaps A, B and C run from left to right."
+          "alt": "Clean 220, 243, 168, 55. Scan 220, 90, 168, 55. Gaps A, B and C run from left to right.",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.4229,
+              "y": 0.0298,
+              "w": 0.567,
+              "h": 0.8862,
+              "label": "Pixel rows"
+            }
+          ]
         }
       },
       {
@@ -639,7 +701,30 @@
         "visual": {
           "kind": "image",
           "asset": "ix3.png",
-          "alt": "Photo and original two-tone samples. Gold square outlines the centre. A, black black black black black black black black white B, black white white black white black black white black"
+          "alt": "Photo and original two-tone samples. Gold square outlines the centre. A, black black black black black black black black white B, black white white black white black black white black",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.4743,
+              "y": 0.0434,
+              "w": 0.1698,
+              "h": 0.916,
+              "label": "Patch A"
+            },
+            {
+              "x": 0.7657,
+              "y": 0.0434,
+              "w": 0.1698,
+              "h": 0.916,
+              "label": "Patch B"
+            }
+          ]
         }
       },
       {
@@ -655,7 +740,23 @@
         "visual": {
           "kind": "image",
           "asset": "ix4.png",
-          "alt": "Row 101, 25, 78, 131. Gaps A, B and C run from left to right."
+          "alt": "Row 101, 25, 78, 131. Gaps A, B and C run from left to right.",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.433,
+              "y": 0.2818,
+              "w": 0.557,
+              "h": 0.4065,
+              "label": "Pixel row"
+            }
+          ]
         }
       },
       {
@@ -671,7 +772,37 @@
         "visual": {
           "kind": "image",
           "asset": "ix7.png",
-          "alt": "Clean print on left, magnified centres. New scan on right. A master white, scan black white black black white white white black black. B master black, scan black white black white white white white white black. C master black, scan black white black black white white white black black"
+          "alt": "Clean print on left, magnified centres. New scan on right. A master white, scan black white black black white white white black black. B master black, scan black white black white white white white white black. C master black, scan black white black black white white white black black",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.4261,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch A"
+            },
+            {
+              "x": 0.6203,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch B"
+            },
+            {
+              "x": 0.8145,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch C"
+            }
+          ]
         }
       },
       {
@@ -687,7 +818,23 @@
         "visual": {
           "kind": "image",
           "asset": "ix1.png",
-          "alt": "Shot 1 coat 22 and background 115. Shot 2 coat 102 and background 195"
+          "alt": "Shot 1 coat 22 and background 115. Shot 2 coat 102 and background 195",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Shot 1"
+            },
+            {
+              "x": 0.5038,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Shot 2"
+            }
+          ]
         }
       },
       {
@@ -703,7 +850,23 @@
         "visual": {
           "kind": "image",
           "asset": "ix8.png",
-          "alt": "Row 129, 183, 138, 103. Pixels from left to right."
+          "alt": "Row 129, 183, 138, 103. Pixels from left to right.",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.433,
+              "y": 0.2005,
+              "w": 0.557,
+              "h": 0.4878,
+              "label": "Pixel row"
+            }
+          ]
         }
       }
     ],
@@ -721,7 +884,23 @@
         "visual": {
           "kind": "image",
           "asset": "iy2.png",
-          "alt": "A and C in sky, B and D on rocket. Brightness in order 42, 166, 75, 113."
+          "alt": "A and C in sky, B and D on rocket. Brightness in order 42, 166, 75, 113.",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.4367,
+              "y": 0.1897,
+              "w": 0.5495,
+              "h": 0.4986,
+              "label": "Pixel values"
+            }
+          ]
         }
       },
       {
@@ -737,7 +916,23 @@
         "visual": {
           "kind": "image",
           "asset": "iy6.png",
-          "alt": "Clean 87, 81, 145, 207. Scan 87, 81, 120, 207. Gaps A, B and C run from left to right."
+          "alt": "Clean 87, 81, 145, 207. Scan 87, 81, 120, 207. Gaps A, B and C run from left to right.",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.4229,
+              "y": 0.0298,
+              "w": 0.567,
+              "h": 0.8862,
+              "label": "Pixel rows"
+            }
+          ]
         }
       },
       {
@@ -753,7 +948,37 @@
         "visual": {
           "kind": "image",
           "asset": "iy5.png",
-          "alt": "A on left eye. B on cheek. C below right eye. Photo and original two-tone samples. Gold square outlines the centre. A, black black black black white black white white white B, white black black white black black white white white C, black white white white white white white white white"
+          "alt": "A on left eye. B on cheek. C below right eye. Photo and original two-tone samples. Gold square outlines the centre. A, black black black black white black white white white B, white black black white black black white white white C, black white white white white white white white white",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.4261,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch A"
+            },
+            {
+              "x": 0.6203,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch B"
+            },
+            {
+              "x": 0.8145,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch C"
+            }
+          ]
         }
       },
       {
@@ -769,7 +994,30 @@
         "visual": {
           "kind": "image",
           "asset": "iy3.png",
-          "alt": "Photo and original two-tone samples. Gold square outlines the centre. A, white white white black white black black black black B, white white white white black white white white white"
+          "alt": "Photo and original two-tone samples. Gold square outlines the centre. A, white white white black white black black black black B, white white white white black white white white white",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.4743,
+              "y": 0.0434,
+              "w": 0.1698,
+              "h": 0.916,
+              "label": "Patch A"
+            },
+            {
+              "x": 0.7657,
+              "y": 0.0434,
+              "w": 0.1698,
+              "h": 0.916,
+              "label": "Patch B"
+            }
+          ]
         }
       },
       {
@@ -785,7 +1033,37 @@
         "visual": {
           "kind": "image",
           "asset": "iy7.png",
-          "alt": "Clean print on left, magnified centres. New scan on right. A master black, scan white black black black white black black black black. B master white, scan white black black black white black black black black. C master white, scan black white black white white white black white black"
+          "alt": "Clean print on left, magnified centres. New scan on right. A master black, scan white black black black white black black black black. B master white, scan white black black black white black black black black. C master white, scan black white black white white white black white black",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.4261,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch A"
+            },
+            {
+              "x": 0.6203,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch B"
+            },
+            {
+              "x": 0.8145,
+              "y": 0.0434,
+              "w": 0.1692,
+              "h": 0.916,
+              "label": "Patch C"
+            }
+          ]
         }
       },
       {
@@ -801,7 +1079,23 @@
         "visual": {
           "kind": "image",
           "asset": "iy8.png",
-          "alt": "Row 135, 137, 131, 109. Pixels from left to right."
+          "alt": "Row 135, 137, 131, 109. Pixels from left to right.",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.433,
+              "y": 0.2005,
+              "w": 0.557,
+              "h": 0.4878,
+              "label": "Pixel row"
+            }
+          ]
         }
       },
       {
@@ -817,7 +1111,23 @@
         "visual": {
           "kind": "image",
           "asset": "iy4.png",
-          "alt": "Row 135, 105, 200, 161. Gaps A, B and C run from left to right."
+          "alt": "Row 135, 105, 200, 161. Gaps A, B and C run from left to right.",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Photograph"
+            },
+            {
+              "x": 0.433,
+              "y": 0.2818,
+              "w": 0.557,
+              "h": 0.4065,
+              "label": "Pixel row"
+            }
+          ]
         }
       },
       {
@@ -833,7 +1143,23 @@
         "visual": {
           "kind": "image",
           "asset": "iy1.png",
-          "alt": "Shot 1 sky 143 and rocket 210. Shot 2 sky 83 and rocket 150"
+          "alt": "Shot 1 sky 143 and rocket 210. Shot 2 sky 83 and rocket 150",
+          "magnify": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Shot 1"
+            },
+            {
+              "x": 0.5038,
+              "y": 0.0,
+              "w": 0.406,
+              "h": 1.0,
+              "label": "Shot 2"
+            }
+          ]
         }
       }
     ]
@@ -846,7 +1172,37 @@
       "visual": {
         "kind": "image",
         "asset": "it1.png",
-        "alt": "Photo and original two-tone samples. Gold square outlines the centre. A, white black black white black black white white black B, black black white black black white white white white C, black black white black white white black white white"
+        "alt": "Photo and original two-tone samples. Gold square outlines the centre. A, white black black white black black white white black B, black black white black black white white white white C, black black white black white white black white white",
+        "magnify": [
+          {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 0.406,
+            "h": 1.0,
+            "label": "Photograph"
+          },
+          {
+            "x": 0.4261,
+            "y": 0.0434,
+            "w": 0.1692,
+            "h": 0.916,
+            "label": "Patch A"
+          },
+          {
+            "x": 0.6203,
+            "y": 0.0434,
+            "w": 0.1692,
+            "h": 0.916,
+            "label": "Patch B"
+          },
+          {
+            "x": 0.8145,
+            "y": 0.0434,
+            "w": 0.1692,
+            "h": 0.916,
+            "label": "Patch C"
+          }
+        ]
       },
       "questions": [
         {
@@ -986,7 +1342,23 @@
       "visual": {
         "kind": "image",
         "asset": "it2.png",
-        "alt": "1 255, 169, 62, 51. 2 90, 138, 65, 34. Gaps A, B and C run from left to right."
+        "alt": "1 255, 169, 62, 51. 2 90, 138, 65, 34. Gaps A, B and C run from left to right.",
+        "magnify": [
+          {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 0.406,
+            "h": 1.0,
+            "label": "Photograph"
+          },
+          {
+            "x": 0.4536,
+            "y": 0.0298,
+            "w": 0.5363,
+            "h": 0.8862,
+            "label": "Pixel rows"
+          }
+        ]
       },
       "questions": [
         {

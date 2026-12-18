@@ -608,12 +608,20 @@ function ReliefView({ land, params, res = 84, opacity, className = "", alt = "3D
 
 // --- Elevation Profile SVG ---------------------------------------------------------------------------
 
+interface CompareProfileSeries {
+  id: string;
+  data: ProfilePoint[];
+  crossings?: Crossing[];
+  cls: string;
+}
+
 function ProfileView({
   data,
   progress = 1,
   interval = 50,
   ymin,
   ymax,
+  xmax,
   limit,
   limitLabel,
   crossings: xs,
@@ -624,12 +632,14 @@ function ProfileView({
   startLabel,
   endLabel,
   dot = false,
+  compareSeries,
 }: {
   data: ProfilePoint[];
   progress?: number;
   interval?: number;
   ymin?: number;
   ymax?: number;
+  xmax?: number;
   limit?: number;
   limitLabel?: string;
   crossings?: Crossing[];
@@ -640,15 +650,21 @@ function ProfileView({
   startLabel?: string;
   endLabel?: string;
   dot?: boolean;
+  compareSeries?: CompareProfileSeries[];
 }) {
-  if (!data.length) return null;
+  const hasCompare = Boolean(compareSeries && compareSeries.length > 0);
+  if (!data.length && !hasCompare) return null;
   const W = small ? 240 : 520;
   const H = small ? 124 : 165;
   const ml = small ? 48 : 54, mr = 10, mt = 12, mb = small ? 22 : 26;
-  const zs = data.map((p) => p.z);
+  const allPoints = hasCompare ? compareSeries!.flatMap((s) => s.data) : data;
+  const zs = allPoints.map((p) => p.z);
   const lo = ymin ?? Math.floor((Math.min(...zs) - 10) / 100) * 100;
   const hi = ymax ?? Math.ceil((Math.max(...zs) + 10) / 100) * 100;
-  const len = data[data.length - 1].d || 1;
+  const maxSeriesLen = hasCompare
+    ? Math.max(...compareSeries!.map((s) => s.data[s.data.length - 1]?.d || 0), 1)
+    : data[data.length - 1]?.d || 1;
+  const len = xmax && xmax > 0 ? xmax : maxSeriesLen;
   const X = (d: number) => ml + ((W - ml - mr) * d) / len;
   const Y = (z: number) => mt + ((H - mt - mb) * (hi - z)) / (hi - lo || 1);
 
@@ -657,11 +673,24 @@ function ProfileView({
   for (let z = Math.ceil(lo / interval) * interval; z <= hi; z += interval) gridLevels.push(z);
   const topLabelLevel = [...gridLevels].reverse().find((z) => z % labStep === 0);
 
-  const n = Math.max(2, Math.round(data.length * clamp(progress, 0, 1)));
-  const pts = data.slice(0, n);
-  const lineD = "M" + pts.map((p) => `${X(p.d).toFixed(1)},${Y(p.z).toFixed(1)}`).join("L");
-  const areaD = `M${X(pts[0].d).toFixed(1)},${Y(lo).toFixed(1)}` + pts.map((p) => `L${X(p.d).toFixed(1)},${Y(p.z).toFixed(1)}`).join("") + `L${X(pts[pts.length - 1].d).toFixed(1)},${Y(lo).toFixed(1)}Z`;
+  const n = data.length ? Math.max(2, Math.round(data.length * clamp(progress, 0, 1))) : 0;
+  const pts = data.length ? data.slice(0, n) : [];
+  const lineD = pts.length ? "M" + pts.map((p) => `${X(p.d).toFixed(1)},${Y(p.z).toFixed(1)}`).join("L") : "";
+  const areaD = pts.length
+    ? `M${X(pts[0].d).toFixed(1)},${Y(lo).toFixed(1)}` + pts.map((p) => `L${X(p.d).toFixed(1)},${Y(p.z).toFixed(1)}`).join("") + `L${X(pts[pts.length - 1].d).toFixed(1)},${Y(lo).toFixed(1)}Z`
+    : "";
   const tip = pts[pts.length - 1];
+
+  const comparePaths = hasCompare
+    ? compareSeries!.map((s) => {
+        const sLine = "M" + s.data.map((p) => `${X(p.d).toFixed(1)},${Y(p.z).toFixed(1)}`).join("L");
+        const sArea =
+          `M${X(s.data[0].d).toFixed(1)},${Y(lo).toFixed(1)}` +
+          s.data.map((p) => `L${X(p.d).toFixed(1)},${Y(p.z).toFixed(1)}`).join("") +
+          `L${X(s.data[s.data.length - 1].d).toFixed(1)},${Y(lo).toFixed(1)}Z`;
+        return { ...s, lineD: sLine, areaD: sArea };
+      })
+    : [];
 
   const km = len / 1000;
   const stepKm = km > 3 ? 1 : 0.5;
@@ -670,18 +699,22 @@ function ProfileView({
     for (let d = 0; d <= len + 1; d += stepKm * 1000) kmTicks.push(d);
   }
 
+  const contentSig = hasCompare
+    ? `${W}x${H}:cmp:${comparePaths.map((s) => s.id).join(",")}`
+    : `${W}x${H}:${n}:${lineD}`;
+
   return (
-    <div className={`tm-profile${small ? " small" : ""}`}>
+    <div className={`tm-profile${small ? " small" : ""}${hasCompare ? " compare" : ""}`}>
       <Magnifier
         zoom={3}
         pixelated={false}
         lensSize={small ? 172 : 196}
         allowPin={!small}
         showAffordance={!small}
-        contentKey={`${W}x${H}:${n}:${lineD}`}
-        label="elevation profile"
+        contentKey={contentSig}
+        label={hasCompare ? "route elevation comparison" : "elevation profile"}
       >
-      <svg className="pf" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Elevation profile from ${startLabel ?? "start"} to ${endLabel ?? "end"}`}>
+      <svg className="pf" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={hasCompare ? `Elevation profile comparing routes ${compareSeries!.map((s) => s.id).join(" and ")}` : `Elevation profile from ${startLabel ?? "start"} to ${endLabel ?? "end"}`}>
         {gridLevels.map((z) => (
           <g key={z}>
             <line x1={ml} x2={W - mr} y1={Y(z)} y2={Y(z)} className={z % (interval * 2) === 0 ? "pf-grid idx" : "pf-grid"} />
@@ -712,12 +745,30 @@ function ProfileView({
         )}
         {endLabel && <text x={W - mr} y={H - 5} className="pf-xlab end" textAnchor="end">{endLabel}</text>}
 
-        <path d={areaD} className={`pf-area ${cls}`} />
-        <path d={lineD} className={`pf-line ${cls}`} />
+        {hasCompare ? (
+          <>
+            {comparePaths.map((s) => (
+              <g key={s.id} className="pf-compare-series" data-route={s.id}>
+                <path d={s.areaD} className={`pf-area ${s.cls} compare`} />
+                <path d={s.lineD} className={`pf-line ${s.cls}`} />
+              </g>
+            ))}
+            {comparePaths.map((s) =>
+              s.crossings?.filter((c) => c.dir > 0).map((c, i) => (
+                <circle key={`${s.id}-up-${i}`} cx={X(c.d)} cy={Y(c.level)} r={3.6} className={`pf-x up ${s.cls}`} />
+              )),
+            )}
+          </>
+        ) : (
+          <>
+            <path d={areaD} className={`pf-area ${cls}`} />
+            <path d={lineD} className={`pf-line ${cls}`} />
 
-        {xs?.filter((c) => c.d <= tip.d + 1e-6).map((c, i) => (
-          <circle key={i} cx={X(c.d)} cy={Y(c.level)} r={3} className={`pf-x ${c.dir > 0 ? "up" : "down"}`} />
-        ))}
+            {tip && xs?.filter((c) => c.d <= tip.d + 1e-6).map((c, i) => (
+              <circle key={i} cx={X(c.d)} cy={Y(c.level)} r={3} className={`pf-x ${c.dir > 0 ? "up" : "down"}`} />
+            ))}
+          </>
+        )}
 
         {marks?.map((m, i) => (
           <g key={i}>
@@ -733,7 +784,7 @@ function ProfileView({
           </g>
         )}
 
-        {(progress < 1 || dot) && <circle cx={X(tip.d)} cy={Y(tip.z)} r={4.5} className="pf-dot" />}
+        {!hasCompare && tip && (progress < 1 || dot) && <circle cx={X(tip.d)} cy={Y(tip.z)} r={4.5} className="pf-dot" />}
       </svg>
       </Magnifier>
     </div>
@@ -911,11 +962,14 @@ function AnimatedTerrain(props: Props) {
       const xs = crossings(prof, L.interval);
       return { ...r, prof, xs, len: prof[prof.length - 1]?.d || 1 };
     });
-    let zmin = Infinity, zmax = -Infinity;
-    for (const r of list) for (const p of r.prof) { if (p.z < zmin) zmin = p.z; if (p.z > zmax) zmax = p.z; }
+    let zmin = Infinity, zmax = -Infinity, maxLen = 1;
+    for (const r of list) {
+      if (r.len > maxLen) maxLen = r.len;
+      for (const p of r.prof) { if (p.z < zmin) zmin = p.z; if (p.z > zmax) zmax = p.z; }
+    }
     const ymin = Number.isFinite(zmin) ? Math.floor((zmin - 20) / 100) * 100 : 100;
     const ymax = Number.isFinite(zmax) ? Math.ceil((zmax + 20) / 100) * 100 : 700;
-    return { list, ymin, ymax };
+    return { list, ymin, ymax, maxLen };
   }, [L, scene.marks?.routes]);
 
   const beats = play === "rise" ? Math.max(2, riseLevels.length + 1)
@@ -1146,18 +1200,26 @@ function AnimatedTerrain(props: Props) {
     );
   } else if (play === "routes" && routesData.list.length > 0) {
     const list = routesData.list;
-    const cur = clamp(Math.floor(b), 0, list.length - 1);
     const limit = scene.limit;
+    const isLessonCompare = size === "large" && limit == null && list.length >= 2;
+    const atCompletedEnd = b >= list.length - 1e-4;
+    // Manual stepping (paused at an exact integer beat 0, 1, ...) shows that route's COMPLETED state
+    // rather than an almost-empty 1% stub profile, while continuous playback traces each route smoothly.
+    const cur = clamp(Math.floor(b), 0, list.length - 1);
+    const frac = clamp(b - cur, 0, 1);
+    const manualCompletedStill = !timeline.playing && !atCompletedEnd && frac < 0.02;
+    const showSimultaneous = isLessonCompare && atCompletedEnd;
     const fx: MapFxItem[] = [];
     const colours = ["#ff8a65", "#8ec5ff", "#e3cf6a"];
-    const tally: { id: string; ups: number; broke: boolean }[] = [];
+    const tally: { id: string; cls: string; ups: number; broke: boolean }[] = [];
 
     list.forEach((r, i) => {
-      if (i > cur && b < list.length) return;
-      const p = i < cur || b >= list.length ? 1 : ease(clamp(b - i, 0, 1));
+      if (i > cur && !atCompletedEnd) return;
+      const p = atCompletedEnd || i < cur || (i === cur && manualCompletedStill) ? 1 : ease(frac);
       const d = p * r.len;
+      const cls = `r${(i % 3) + 1}`;
       if (d <= 0) {
-        tally.push({ id: r.id, ups: 0, broke: false });
+        tally.push({ id: r.id, cls, ups: 0, broke: false });
         return;
       }
       fx.push({ kind: "path", pts: upTo(r.prof, d), className: "fx-trace", style: { stroke: colours[i % 3], strokeWidth: 4.5 } });
@@ -1171,13 +1233,21 @@ function AnimatedTerrain(props: Props) {
         fx.push({ kind: "dot", x: over.x, y: over.y, r: 6.5, className: "fx-x bad" });
         fx.push({ kind: "note", x: over.x + 160, y: over.y + 90, text: `above ${limit} m`, className: "fx-note" });
       }
-      tally.push({ id: r.id, ups: r.xs.filter((c) => c.dir > 0 && c.d <= d).length, broke });
+      tally.push({ id: r.id, cls, ups: r.xs.filter((c) => c.dir > 0 && c.d <= d).length, broke });
     });
 
     const active = list[cur];
-    const progress = b >= list.length ? 1 : Math.max(0.01, ease(clamp(b - cur, 0, 1)));
+    const progress = atCompletedEnd || manualCompletedStill ? 1 : Math.max(0.01, ease(frac));
     const startPt = scene.marks?.points?.[0]?.id ?? "S";
     const endPt = scene.marks?.points?.[1]?.id ?? "H";
+    const compareSeries: CompareProfileSeries[] | undefined = showSimultaneous
+      ? list.map((r, i) => ({
+          id: r.id,
+          data: r.prof,
+          crossings: r.xs,
+          cls: `r${(i % 3) + 1}`,
+        }))
+      : undefined;
 
     content = (
       <div className="tm-stage map-profile">
@@ -1188,17 +1258,20 @@ function AnimatedTerrain(props: Props) {
           interval={L.interval}
           ymin={routesData.ymin}
           ymax={routesData.ymax}
+          xmax={isLessonCompare ? routesData.maxLen : undefined}
           limit={limit}
           crossings={active.xs}
           cls={`r${(cur % 3) + 1}`}
           small={size === "small"}
           startLabel={startPt}
-          endLabel={`${endPt} · route ${active.id}`}
-          dot
+          endLabel={showSimultaneous ? `${endPt} · all routes` : `${endPt} · route ${active.id}`}
+          dot={!showSimultaneous}
+          compareSeries={compareSeries}
         />
         <div className="tm-tally-row" aria-live="polite">
           {tally.map((item) => (
-            <span key={item.id} className={`tm-tally-chip${item.broke ? " bad" : ""}`}>
+            <span key={item.id} className={`tm-tally-chip ${item.cls}${item.broke ? " bad" : ""}`}>
+              <i className={`tm-swatch ${item.cls}`} aria-hidden="true" />
               Route {item.id}: {item.ups * L.interval} m climb ({item.ups} up){item.broke && limit ? ` · breaks ${limit} m` : ""}
             </span>
           ))}

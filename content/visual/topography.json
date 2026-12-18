@@ -174,8 +174,8 @@
           ],
           "walk": [
             [
-              3300,
-              2420
+              3175,
+              2265
             ],
             [
               2950,
@@ -249,7 +249,7 @@
     {
       "id": "rise",
       "title": "Horizontal slices make contour lines",
-      "text": "Imagine flat horizontal planes slicing the hill every 50 m upward in height. Wherever a plane cuts the hillside, it traces a level ring: every point along that line is at the exact same elevation. Those rings are [[line:500|contour lines]]. Consecutive lines differ by 50 m vertically, not horizontally.",
+      "text": "Imagine slicing the hill with flat level sheets every 50 m going up. Wherever a sheet meets the ground, it draws a level ring where every point has the exact same height. Those rings are [[line:500|contour lines]]. Each next line is 50 m higher or lower in height, not 50 m sideways on the ground.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -387,8 +387,8 @@
           ],
           "walk": [
             [
-              3300,
-              2420
+              3175,
+              2265
             ],
             [
               2950,
@@ -462,7 +462,7 @@
     {
       "id": "flatten",
       "title": "3D hill to 2D map, uphill and downhill",
-      "text": "Now look straight down from above. The horizontal rings stay in place and become the contour map. [[line:500|The 500 m line]] on the map is the exact same ring on the 3D hill. Bold lines are labelled every 100 m; each unlabelled line halfway between them is a 50 m step (for example, 450 m lies between 400 and 500). Moving toward larger numbers goes uphill; moving toward smaller numbers goes downhill.",
+      "text": "Now look straight down from above. The level rings stay in place and become the contour map. [[line:500|The 500 m line]] on the map is the exact same ring as on the 3D hill. Bold lines are numbered every 100 m; each plain line between them marks a 50 m step (so 450 m sits between 400 and 500). Moving toward bigger numbers goes uphill; moving toward smaller numbers goes downhill.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -600,8 +600,8 @@
           ],
           "walk": [
             [
-              3300,
-              2420
+              3175,
+              2265
             ],
             [
               2950,
@@ -675,7 +675,7 @@
     {
       "id": "spacing",
       "title": "Why close lines mean steep ground",
-      "text": "Slice straight across the hill along the [[path:section|dashed line]] and view the cut from the side. Every contour line is the same 50 m vertical step. On the [[feature:east|steep east face]], the ground drops fast over 400 m, packing 7 lines close together. On the [[feature:west|gentle west side]], the same 400 m crosses only 2 lines, spread far apart.",
+      "text": "Cut straight across the hill along the [[path:section|dashed line]] and look at the cut from the side. Every contour line marks the same 50 m height step. On the [[feature:east|steep east face]], the ground drops quickly over 400 m, packing 7 lines close together. On the [[feature:west|gentle west side]], the same 400 m crosses only 2 lines, spaced wide apart.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -825,8 +825,8 @@
           ],
           "walk": [
             [
-              3300,
-              2420
+              3175,
+              2265
             ],
             [
               2950,
@@ -900,7 +900,7 @@
     {
       "id": "route",
       "title": "Reading a path as an elevation profile",
-      "text": "An elevation profile plots height along a path in travel order, from left (start) to right (finish). Follow the [[route:walk|path]] leaving the lake: each time it crosses a contour line toward a higher number, the profile climbs above that height; toward a lower number, it drops below it. A path can cross the same contour line again without crossing the next line above it.",
+      "text": "An elevation profile is a side view showing how height changes along a path from start (left) to finish (right). Follow the [[route:walk|path]] starting on the shore beside the lake: crossing a line toward a higher number takes the path above that height; crossing toward a lower number takes it below. Going down and back up can cross the same line twice without ever reaching the next higher line.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -1032,8 +1032,8 @@
               "style": 1,
               "via": [
                 [
-                  3300,
-                  2420
+                  3175,
+                  2265
                 ],
                 [
                   2950,
@@ -1055,6 +1055,20 @@
                   1300,
                   2200
                 ]
+              ],
+              "labelAt": -1
+            }
+          ],
+          "points": [
+            {
+              "id": "shore",
+              "label": "start",
+              "kind": "start",
+              "x": 3175,
+              "y": 2265,
+              "dir": [
+                -1.5,
+                0.9
               ]
             }
           ]
@@ -1072,8 +1086,8 @@
           ],
           "walk": [
             [
-              3300,
-              2420
+              3175,
+              2265
             ],
             [
               2950,
@@ -1147,7 +1161,7 @@
     {
       "id": "climb",
       "title": "Highest point vs total climbing",
-      "text": "A route with a lower highest point does not always require less total climbing. Compare [[route:High|High]] and [[route:Low|Low]] from S to E. To count total climbing, add 50 m for each contour line crossed going uphill (toward a higher number); downhill crossings add 0 m. [[route:High|High]] rises smoothly over a higher hill (3 lines uphill = 150 m), while [[route:Low|Low]] stays lower everywhere yet dips and climbs back up for 6 lines uphill (300 m).",
+      "text": "Staying lower does not always mean less total climbing. Compare [[route:High|High]] (red) and [[route:Low|Low]] (blue) from S to E on the shared graph below. Count +50 m for every contour line crossed going uphill (toward a higher number); downhill crossings add 0 m. [[route:High|High]] climbs smoothly over one taller hill (3 lines uphill = 150 m), while [[route:Low|Low]] stays lower everywhere yet dips and climbs back up for 6 lines uphill (300 m).",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -1310,7 +1324,7 @@
     {
       "id": "landforms",
       "title": "Telling valleys from ridges",
-      "text": "Where contour lines bend into a V, check which way the sharp tip points relative to the numbers. Where the V tip points uphill (toward higher numbers), the ground dips inward: a [[feature:valley|valley]]. Where the V tip points downhill (toward lower numbers), the ground sticks outward: a [[feature:ridge|ridge]]. Watch both views light up together.",
+      "text": "Where contour lines bend into a V, check whether the tip points toward higher or lower numbers. When the V tip points uphill (toward higher numbers), the ground dips inward — a [[feature:valley|valley]]. When the V tip points downhill (toward lower numbers), the ground sticks outward — a [[feature:ridge|ridge]]. Watch both views light up together.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -1478,8 +1492,8 @@
           ],
           "walk": [
             [
-              3300,
-              2420
+              3175,
+              2265
             ],
             [
               2950,
@@ -1553,7 +1567,7 @@
     {
       "id": "water",
       "title": "How water follows the land",
-      "text": "Water always runs downhill along the steepest local drop. On a map, it crosses straight across each contour line (at a right angle) toward lower numbers and turns as the lines bend. It gathers along [[feature:valley|valley]] floors, never climbs over a ridge, and flows down into the [[lake:L|lake]]. Any water that reaches the edge of the map flows out of the mapped area and does not return.",
+      "text": "Water always runs downhill the steepest way it can. On a map, it heads straight across each contour line (at a right angle) toward lower numbers and turns as the lines curve. It collects along [[feature:valley|valley]] floors, never climbs over a ridge, and runs down into the [[lake:L|lake]]. If water reaches the edge of the map, it flows off the mapped area and does not come back.",
       "visual": {
         "kind": "terrain",
         "size": [
@@ -1706,8 +1720,8 @@
           ],
           "walk": [
             [
-              3300,
-              2420
+              3175,
+              2265
             ],
             [
               2950,

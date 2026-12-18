@@ -519,7 +519,13 @@ def test_magnifier_updates_across_same_size_exhibits_and_frames(tmp_path_factory
             expect(q2_img).to_be_visible()
             q2_box = q2_img.bounding_box()
             assert q2_box is not None
-            page.mouse.move(q2_box["x"] + q2_box["width"] * 0.5, q2_box["y"] + q2_box["height"] * 0.5)
+            # Empty dark margins around static exhibit ix2.png must NOT activate the magnifier
+            page.mouse.move(q2_box["x"] + q2_box["width"] * 0.98, q2_box["y"] + q2_box["height"] * 0.05)
+            expect(page.locator(".mag-lens")).to_have_count(0)
+            page.mouse.move(q2_box["x"] + q2_box["width"] * 0.98, q2_box["y"] + q2_box["height"] * 0.95)
+            expect(page.locator(".mag-lens")).to_have_count(0)
+            # Valid photograph region activates on first hover with distinct non-blank pixels
+            page.mouse.move(q2_box["x"] + q2_box["width"] * 0.20, q2_box["y"] + q2_box["height"] * 0.50)
             expect(page.locator(".mag-lens")).to_be_visible()
             page.wait_for_timeout(150)
             s_q2 = sample_lens(page)
@@ -858,6 +864,33 @@ def test_topography_drainage_drop_marks_and_tallies(tmp_path_factory, browser): 
                         else:
                             assert "7 of 7" in txt and "Lake B" in txt, f"Order {order} L4 unexpected tally: {txt}"
                 page.close()
+
+            # Verify Topography Lesson 6 (climb) simultaneous profiles at end & meaningful completed manual stepping
+            page = context.new_page()
+            page.goto(origin + "/kit")
+            page.locator('input[type="file"][accept*="json"]').set_input_files(str(banks / "topography.json"))
+            for _ in range(5):
+                page.get_by_role("button", name="Next step", exact=True).click()
+            # Under reduced motion, Lesson 6 starts at completed simultaneous comparison of High and Low
+            expect(page.locator(".tm-profile.compare")).to_be_visible()
+            expect(page.locator('.pf-compare-series[data-route="High"] .pf-line.r1')).to_have_count(1)
+            expect(page.locator('.pf-compare-series[data-route="Low"] .pf-line.r2')).to_have_count(1)
+            expect(page.locator(".pf-x.up.r1")).to_have_count(3)
+            expect(page.locator(".pf-x.up.r2")).to_have_count(6)
+            # Step from the start -> Route High 100% completed (not an empty stub)
+            page.get_by_role("button", name="Step from the start", exact=True).click()
+            expect(page.locator(".tm-profile.compare")).to_have_count(0)
+            expect(page.locator(".pf-line.r1")).to_have_count(1)
+            expect(page.locator(".pf-x.up")).to_have_count(3)
+            # Next route -> Route Low 100% completed (not an empty stub)
+            page.get_by_role("button", name="Next route", exact=True).click()
+            expect(page.locator(".tm-profile.compare")).to_have_count(0)
+            expect(page.locator(".pf-line.r2")).to_have_count(1)
+            expect(page.locator(".pf-x.up")).to_have_count(6)
+            # Next route -> back to simultaneous comparison
+            page.get_by_role("button", name="Next route", exact=True).click()
+            expect(page.locator(".tm-profile.compare")).to_be_visible()
+            page.close()
     finally:
         process.terminate()
         process.wait(timeout=10)
