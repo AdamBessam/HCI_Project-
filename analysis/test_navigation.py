@@ -150,3 +150,17 @@ def test_display_sensitivity_keeps_primary_denominator():
     assert (linked["n"], linked["mean_difference"]) == (1, 25)
     rows[0]["group_trace"] = "interrupted"
     assert list(display_sensitivity(blocks, rows))[2]["mean_difference"] is None
+
+
+def test_published_reload_is_a_remount_not_a_voluntary_return():
+    step = {"type": "pre_test", "question_ids": ["x5", "x6", "x7", "x8"]}
+    restored = event(1)
+    restored["payload"].update(trigger="reload", answered=True)
+    validate_view(step, restored["payload"])
+    rows = positions(
+        [event(0), event(2, source=0), event(1, source=2), restored, event(3, source=1)]
+    )
+    assert all(r["group_trace"] == "interrupted" for r in rows)
+    assert all(r["recorded_returns"] is None for r in rows)
+    assert rows[1]["display_evidence"] == "recorded"
+    assert rows[0]["correct"]

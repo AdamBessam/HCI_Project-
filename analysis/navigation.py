@@ -14,7 +14,7 @@ def validate_view(step, data):
         or source is not None
         and (type(source) is not int or not 0 <= source < 4)
         or data["trigger"]
-        not in ("initial", "next", "prev", "jump", "review", "keyboard")
+        not in ("initial", "reload", "next", "prev", "jump", "review", "keyboard")
         or type(data["visit"]) is not int
         or not 1 <= data["visit"] <= 1000
         or type(data["answered"]) is not bool
