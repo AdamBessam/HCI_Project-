@@ -416,3 +416,111 @@ def test_kit_renders_both_visual_domains(visual_server, browser):  # noqa: F811
             expect(page.locator(".hint-figure.example")).to_be_visible()
 
         assert not errors
+
+
+def test_magnifier_updates_across_same_size_exhibits_and_frames(tmp_path_factory, browser):  # noqa: F811
+    """Verify magnifier initial keyboard draw, same-size exhibit switching, and pinned frame updates on real banks."""
+    if not INDEX_HTML.exists():
+        pytest.skip("frontend not built: run npm --prefix frontend run build")
+    root = tmp_path_factory.mktemp("visual_v3_mag_switch")
+    banks = ROOT / "content" / "visual"
+    port = free_port()
+    origin = f"http://127.0.0.1:{port}"
+    env = {
+        **os.environ,
+        "STUDY_PROTOCOL": "visual-mcq-v3",
+        "STUDY_CONTENT_DIR": str(banks),
+        "DB_PATH": str(root / "mag.db"),
+        "ADMIN_PIN": PIN,
+        "TIME_SCALE": "1",
+    }
+    process = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(100):
+            try:
+                httpx.get(f"{origin}/api/health").raise_for_status()
+                break
+            except httpx.TransportError:
+                time.sleep(0.1)
+        else:
+            pytest.fail("Magnifier test server did not start.")
+
+        def sample_lens(page):
+            return page.evaluate(
+                """() => {
+                    const c = document.querySelector('.mag-lens canvas');
+                    if (!c || !c.width || !c.height) return null;
+                    const ctx = c.getContext('2d');
+                    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+                    const mid = ((Math.floor(c.height / 2) * c.width) + Math.floor(c.width / 2)) * 4;
+                    let h = 2166136261;
+                    for (let i = 0; i < d.length; i += 29) {
+                        h ^= d[i];
+                        h = Math.imul(h, 16777619) >>> 0;
+                    }
+                    return { alpha: d[mid + 3], hash: h };
+                }"""
+            )
+
+        with browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=2) as context:
+            context.set_default_timeout(10_000)
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda err: errors.append(str(err)))
+            page.goto(origin + "/kit")
+            page.locator('input[type="file"][accept*="json"]').set_input_files(str(banks / "image-processing.json"))
+            expect(page.locator(".lesson-text")).to_be_visible()
+
+            # Pinned lens on Lesson 7 sequence redraws automatically when advancing frames
+            for _ in range(6):
+                page.get_by_role("button", name="Next step", exact=True).click()
+            pause_btn = page.get_by_role("button", name="Pause", exact=True)
+            if pause_btn.count() > 0:
+                pause_btn.click()
+            img = page.locator(".scene.image.sequence img").first
+            expect(img).to_be_visible()
+            box = img.bounding_box()
+            assert box is not None
+            page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
+            page.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
+            expect(page.locator(".mag-lens")).to_be_visible()
+            expect(page.get_by_role("region", name="Magnified view (3x)")).to_contain_text("Pinned")
+            page.wait_for_timeout(150)
+            s_frame0 = sample_lens(page)
+            assert s_frame0 and s_frame0["alpha"] == 255
+            page.get_by_role("button", name="Next frame", exact=True).click()
+            page.wait_for_timeout(250)
+            s_frame1 = sample_lens(page)
+            assert s_frame1 and s_frame1["alpha"] == 255 and s_frame1["hash"] != s_frame0["hash"]
+            page.keyboard.press("Escape")
+
+            # Check page: initial keyboard toggle on Q1 (before hover) + single hover on same-size Q2
+            page.get_by_role("button", name="Check page").click()
+            expect(page.locator(".sq-pill")).to_have_count(4)
+            page.mouse.move(5, 5)
+            page.locator(".sq-stage .mag-toggle").first.click()
+            expect(page.locator(".mag-lens")).to_be_visible()
+            page.wait_for_timeout(150)
+            s_q1 = sample_lens(page)
+            assert s_q1 and s_q1["alpha"] == 255
+            page.keyboard.press("Escape")
+
+            page.locator(".sq-pill").nth(1).click()
+            expect(page.locator(".sq-pill").nth(1)).to_have_attribute("aria-current", "step")
+            expect(page.locator(".mag-lens")).to_have_count(0)
+            q2_img = page.locator(".sq-stage .scene.image img").first
+            expect(q2_img).to_be_visible()
+            q2_box = q2_img.bounding_box()
+            assert q2_box is not None
+            page.mouse.move(q2_box["x"] + q2_box["width"] * 0.5, q2_box["y"] + q2_box["height"] * 0.5)
+            expect(page.locator(".mag-lens")).to_be_visible()
+            page.wait_for_timeout(150)
+            s_q2 = sample_lens(page)
+            assert s_q2 and s_q2["alpha"] == 255 and s_q2["hash"] != s_q1["hash"]
+            assert not errors
+    finally:
+        process.terminate()
+        process.wait(timeout=10)

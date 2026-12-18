@@ -196,17 +196,21 @@ export default function Magnifier({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [lens.mode, dismiss]);
 
-  // Listen to scroll/resize while active without calling setState recursively.
+  // Listen to scroll/resize and async image loads while active without calling setState recursively.
   useEffect(() => {
     if (lens.mode === "off") return;
     const bump = () => setLayoutTick((n) => n + 1);
     window.addEventListener("scroll", bump, true);
     window.addEventListener("resize", bump);
+    const media = findMedia(surfaceRef.current);
+    const img = media instanceof HTMLImageElement ? media : null;
+    if (img) img.addEventListener("load", bump);
     return () => {
       window.removeEventListener("scroll", bump, true);
       window.removeEventListener("resize", bump);
+      if (img) img.removeEventListener("load", bump);
     };
-  }, [lens.mode]);
+  }, [lens.mode, contentKey]);
 
   // Phase 1: compute lens viewport box & media kind (guarded so unchanged coordinates never re-trigger state).
   useLayoutEffect(() => {
